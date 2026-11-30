@@ -75,28 +75,11 @@ fun GenerateFoodAiDialog(
     var description by remember { mutableStateOf("") }
     var attachedBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
-    // Camera Launcher
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap: Bitmap? ->
-        if (bitmap != null) {
-            attachedBitmap = bitmap
-        }
-    }
-
-    // Gallery Picker Launcher
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    val bmp = BitmapFactory.decodeStream(stream)
-                    attachedBitmap = bmp
-                }
-            } catch (_: Exception) {}
-        }
-    }
+    // Camera / gallery: full-resolution photos (TakePicturePreview only returns a thumbnail too small to read)
+    val photoCapture = com.bytelog.app.ui.logging.rememberMealPhotoCapture(
+        onPhoto = { attachedBitmap = it },
+        onError = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+    )
 
     fun convertBitmapToBase64(bitmap: Bitmap): String {
         return com.bytelog.app.util.ImageUtils.convertBitmapToBase64(bitmap)
@@ -196,7 +179,7 @@ fun GenerateFoodAiDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { cameraLauncher.launch(null) },
+                            onClick = { photoCapture.takePhoto() },
                             enabled = !isGenerating,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(50),
@@ -208,7 +191,7 @@ fun GenerateFoodAiDialog(
                         }
 
                         OutlinedButton(
-                            onClick = { galleryLauncher.launch("image/*") },
+                            onClick = { photoCapture.pickFromGallery() },
                             enabled = !isGenerating,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(50),

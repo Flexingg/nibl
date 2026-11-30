@@ -144,26 +144,11 @@ fun SparkyChatScreen(
 
     val listState = rememberLazyListState()
 
-    // Camera launcher
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap: Bitmap? ->
-        if (bitmap != null) {
-            attachedBitmap = bitmap
-        }
-    }
-
-    // Gallery launcher
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val bmp = ImageUtils.loadBitmapFromUri(context, uri)
-            if (bmp != null) {
-                attachedBitmap = bmp
-            }
-        }
-    }
+    // Camera / gallery: full-resolution photos (TakePicturePreview only returns a thumbnail too small to read)
+    val photoCapture = com.bytelog.app.ui.logging.rememberMealPhotoCapture(
+        onPhoto = { attachedBitmap = it },
+        onError = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+    )
 
     // Auto-scroll to the newest message
     // Keep the answer in view while it's being written
@@ -236,7 +221,7 @@ fun SparkyChatScreen(
                         OutlinedButton(
                             onClick = {
                                 showImageSourceDialog = false
-                                cameraLauncher.launch(null)
+                                photoCapture.takePhoto()
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(50),
@@ -250,7 +235,7 @@ fun SparkyChatScreen(
                         OutlinedButton(
                             onClick = {
                                 showImageSourceDialog = false
-                                galleryLauncher.launch("image/*")
+                                photoCapture.pickFromGallery()
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(50),
@@ -570,10 +555,9 @@ fun SparkyChatScreen(
                             .clickable(interactionSource = sendSource, indication = androidx.compose.material3.ripple(), enabled = canSend) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 val textToSend = inputText
-                                // The assistant may read a nutrition table off the photo, so it gets a sharper copy
+                                // Sized to Settings → AI photo quality, so nutrition tables stay legible
                                 val base64ToSend = attachedBitmap?.let {
-                                    if (webMode && researchConfig.provider.readsImages) ImageUtils.convertBitmapToBase64(it, maxDim = 2048, quality = 90)
-                                    else ImageUtils.convertBitmapToBase64(it)
+                                    ImageUtils.convertBitmapToBase64(it)
                                 }
 
                                 inputText = ""

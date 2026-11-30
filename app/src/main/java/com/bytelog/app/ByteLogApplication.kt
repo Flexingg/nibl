@@ -218,6 +218,11 @@ class ByteLogApplication : Application() {
         // Sparky credentials saved in plain text by older versions are encrypted now
         applicationScope.launch(Dispatchers.IO) { runCatching { settingsRepository.migrateSecrets() } }
 
+        // Photos sent to the AI are sized and compressed to the chosen quality
+        applicationScope.launch {
+            settingsRepository.photoUploadQuality.collect { com.bytelog.app.util.ImageUtils.uploadQuality = it }
+        }
+
         // 1. Purge any leftover demo starter foods
         applicationScope.launch(Dispatchers.IO) {
             database.foodDao().deleteDemoFoods()

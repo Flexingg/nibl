@@ -854,6 +854,9 @@ fun SettingsScreen(
             // Web research assistant (own API key, web search + Sparky tools)
             com.bytelog.app.ui.components.ResearchAssistantCard(settings = settingsRepository)
 
+            // How much detail photos keep when they're sent to an AI
+            com.bytelog.app.ui.components.PhotoQualityCard(settings = settingsRepository)
+
             // Launcher / search bar commands (nibl:// links, intents for Shizuku and gesture apps)
             com.bytelog.app.ui.components.QuickCommandsCard(settings = settingsRepository)
 

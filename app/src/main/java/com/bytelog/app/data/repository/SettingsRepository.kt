@@ -49,6 +49,7 @@ class SettingsRepository(
         val KEY_DEVICE_COLORS = androidx.datastore.preferences.core.booleanPreferencesKey("device_colors")
         val KEY_REDUCE_TRANSPARENCY = androidx.datastore.preferences.core.booleanPreferencesKey("reduce_transparency")
         val KEY_UI_SIZE = stringPreferencesKey("ui_size")
+        val KEY_PHOTO_UPLOAD_QUALITY = stringPreferencesKey("photo_upload_quality")
         val KEY_HOME_LAYOUT = stringPreferencesKey("home_layout")
         val KEY_HOME_TILES = stringPreferencesKey("home_tiles")
         val KEY_HC_LEAVE_TO_SPARKY_APP = androidx.datastore.preferences.core.booleanPreferencesKey("hc_leave_to_sparky_app")
@@ -249,6 +250,14 @@ class SettingsRepository(
 
     suspend fun saveUiSize(size: com.bytelog.app.ui.theme.UiSize) {
         context.dataStore.edit { it[KEY_UI_SIZE] = size.name }
+    }
+
+    /** How much detail photos keep when sent to an AI (Settings → AI photo quality). */
+    val photoUploadQuality: Flow<com.bytelog.app.util.PhotoUploadQuality> =
+        context.dataStore.data.map { com.bytelog.app.util.PhotoUploadQuality.fromName(it[KEY_PHOTO_UPLOAD_QUALITY]) }
+
+    suspend fun savePhotoUploadQuality(q: com.bytelog.app.util.PhotoUploadQuality) {
+        context.dataStore.edit { it[KEY_PHOTO_UPLOAD_QUALITY] = q.name }
     }
 
     /** Write the diary's food and water to Health Connect. */
