@@ -29,6 +29,7 @@ import androidx.wear.protolayout.material3.materialScope
 import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.material3.textDataCard
+import androidx.wear.protolayout.material3.Typography
 import androidx.wear.protolayout.modifiers.LayoutModifier
 import androidx.wear.protolayout.modifiers.contentDescription
 import androidx.wear.protolayout.types.argb
@@ -195,8 +196,8 @@ class NiblTileService : TileService() {
                             ),
                             height = weight(1f),
                             colors = calorieColors,
-                            title = { text("%,d".format(if (over) s.over else s.left).layoutString) },
-                            content = { text((if (over) "kcal over" else "kcal left").layoutString) },
+                            title = { text("%,d".format(if (over) s.over else s.left).layoutString, typography = Typography.NUMERAL_EXTRA_SMALL) },
+                            content = { text((if (over) "kcal over" else "kcal left").layoutString, typography = Typography.LABEL_SMALL) },
                             graphic = {
                                 circularProgressIndicator(staticProgress = s.calorieProgress)
                             }
@@ -212,8 +213,8 @@ class NiblTileService : TileService() {
                                     width = expand(),
                                     height = expand(),
                                     colors = proteinColors,
-                                    title = { text("${s.protein}g".layoutString) },
-                                    content = { text("Protein".layoutString) }
+                                    title = { text("${s.protein}g".layoutString, typography = Typography.LABEL_LARGE) },
+                                    content = { text("Protein".layoutString, typography = Typography.LABEL_SMALL) }
                                 )
                             }
                             buttonGroupItem {
