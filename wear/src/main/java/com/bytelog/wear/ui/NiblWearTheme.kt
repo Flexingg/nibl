@@ -1,140 +1,130 @@
 package com.bytelog.wear.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.wear.compose.material.Colors
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material3.ColorScheme as M3ColorScheme
+import androidx.wear.compose.material3.ColorScheme
+import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.dynamicColorScheme
 
 /**
- * Resolved Wear OS color tokens: follows the Pixel Watch's Material 3 Expressive dynamic theme
- * (Settings -> Display -> Color theme / Match watch face on Wear OS 6+) and falls back to Nibl's
- * tomato seed palette when dynamic theming is off or unavailable.
+ * Nibl's Wear OS theme, built entirely on Wear Compose Material 3 Expressive.
+ *
+ * Follows the watch's dynamic color theme (Settings -> Display -> Color theme / Match watch face
+ * on Wear OS 6+) and falls back to a tomato-seeded tonal palette when dynamic color is off.
+ * Shapes and typography come straight from the Material 3 defaults so the app sits next to the
+ * system apps (Fitbit, Weather, Messages) without looking out of place.
  */
-@Immutable
-data class NiblWearPalette(
-    val primary: Color,
-    val primarySoft: Color,
-    val onPrimary: Color,
-    val surface: Color,
-    val surfaceHigh: Color,
-    val onSurface: Color,
-    val muted: Color,
-    val error: Color
-)
-
-private val FallbackPalette = NiblWearPalette(
-    primary = Color(0xFFF2542D),
-    primarySoft = Color(0xFFFFB4A1),
-    onPrimary = Color(0xFFFFFFFF),
-    surface = Color(0xFF1F1715),
-    surfaceHigh = Color(0xFF2D221F),
-    onSurface = Color(0xFFF1DFDA),
-    muted = Color(0xFFC5B1AB),
-    error = Color(0xFFFF897D)
-)
-
-private val FallbackM3ColorScheme = M3ColorScheme(
-    primary = FallbackPalette.primary,
-    primaryDim = FallbackPalette.primarySoft,
-    primaryContainer = Color(0xFF862200),
-    onPrimary = FallbackPalette.onPrimary,
+private val FallbackColorScheme = ColorScheme(
+    primary = Color(0xFFFFB4A1),
+    primaryDim = Color(0xFFF2876B),
+    primaryContainer = Color(0xFF8C2A12),
+    onPrimary = Color(0xFF5C1500),
     onPrimaryContainer = Color(0xFFFFDBD1),
-    secondary = Color(0xFF8CCDFF),
-    secondaryDim = Color(0xFF5FA8E0),
-    secondaryContainer = Color(0xFF004B70),
-    onSecondary = Color(0xFF001D32),
-    onSecondaryContainer = Color(0xFFCDE5FF),
-    tertiary = Color(0xFFF5C46B),
-    tertiaryDim = Color(0xFFD8A850),
-    tertiaryContainer = Color(0xFF534619),
-    onTertiary = Color(0xFF261900),
-    onTertiaryContainer = Color(0xFFF5E1A7),
-    surfaceContainerLow = Color(0xFF171110),
-    surfaceContainer = FallbackPalette.surface,
-    surfaceContainerHigh = FallbackPalette.surfaceHigh,
-    onSurface = FallbackPalette.onSurface,
-    onSurfaceVariant = FallbackPalette.muted,
+    secondary = Color(0xFFE7BDB2),
+    secondaryDim = Color(0xFFC9A197),
+    secondaryContainer = Color(0xFF5D3F36),
+    onSecondary = Color(0xFF442A22),
+    onSecondaryContainer = Color(0xFFFFDBD1),
+    tertiary = Color(0xFFDDC48C),
+    tertiaryDim = Color(0xFFC0A870),
+    tertiaryContainer = Color(0xFF574500),
+    onTertiary = Color(0xFF3D2F04),
+    onTertiaryContainer = Color(0xFFFAE0A6),
+    surfaceContainerLow = Color(0xFF1A1110),
+    surfaceContainer = Color(0xFF261D1B),
+    surfaceContainerHigh = Color(0xFF332825),
+    onSurface = Color(0xFFF1DFDA),
+    onSurfaceVariant = Color(0xFFD8C2BC),
     outline = Color(0xFFA08C87),
     outlineVariant = Color(0xFF53433F),
     background = Color.Black,
-    onBackground = FallbackPalette.onSurface,
-    error = FallbackPalette.error,
-    errorDim = Color(0xFFFFB4AB),
+    onBackground = Color(0xFFF1DFDA),
+    error = Color(0xFFFFB4AB),
+    errorDim = Color(0xFFFF897D),
     errorContainer = Color(0xFF93000A),
     onError = Color(0xFF690005),
     onErrorContainer = Color(0xFFFFDAD6)
 )
 
-private val LocalNiblWearPalette = staticCompositionLocalOf { FallbackPalette }
+/**
+ * A bold tonal swatch for a metric tile: [container] is the tile body, [fill] the brighter band
+ * that grows with progress, [content] the text/icon color and [accent] a softer highlight.
+ */
+@Immutable
+data class MetricTone(
+    val container: Color,
+    val fill: Color,
+    val content: Color,
+    val accent: Color
+)
 
-object NiblWearColors {
-    val Tomato: Color @Composable @ReadOnlyComposable get() = LocalNiblWearPalette.current.primary
-    val TomatoSoft: Color @Composable @ReadOnlyComposable get() = LocalNiblWearPalette.current.primarySoft
-    val OnTomato: Color @Composable @ReadOnlyComposable get() = LocalNiblWearPalette.current.onPrimary
-    val Surface: Color @Composable @ReadOnlyComposable get() = LocalNiblWearPalette.current.surface
-    val SurfaceHigh: Color @Composable @ReadOnlyComposable get() = LocalNiblWearPalette.current.surfaceHigh
-    val Cream: Color @Composable @ReadOnlyComposable get() = LocalNiblWearPalette.current.onSurface
-    val Muted: Color @Composable @ReadOnlyComposable get() = LocalNiblWearPalette.current.muted
-    val Error: Color @Composable @ReadOnlyComposable get() = LocalNiblWearPalette.current.error
+/**
+ * Semantic metric tones. Macros and water keep fixed hues so "blue = protein" stays learnable
+ * across every watch theme; the calorie hero follows the dynamic primary color instead.
+ */
+object NiblTones {
+    val Protein = MetricTone(
+        container = Color(0xFF2A44B8),
+        fill = Color(0xFF4262E0),
+        content = Color(0xFFE6EBFF),
+        accent = Color(0xFFB4C5FF)
+    )
+    val Carbs = MetricTone(
+        container = Color(0xFF6A4F00),
+        fill = Color(0xFF8C6B00),
+        content = Color(0xFFFFEFC7),
+        accent = Color(0xFFFFD86B)
+    )
+    val Fat = MetricTone(
+        container = Color(0xFF7E2453),
+        fill = Color(0xFFA2356D),
+        content = Color(0xFFFFE3EE),
+        accent = Color(0xFFFFB0CF)
+    )
+    val Water = MetricTone(
+        container = Color(0xFF0B5A54),
+        fill = Color(0xFF13786F),
+        content = Color(0xFFDDFFF8),
+        accent = Color(0xFF8EF1E1)
+    )
+    val Sparky = MetricTone(
+        container = Color(0xFF5A35B0),
+        fill = Color(0xFF7650D6),
+        content = Color(0xFFF2EAFF),
+        accent = Color(0xFFD5C2FF)
+    )
 
-    // Semantic macro & hydration colors stay distinct and readable across every watch theme
-    val Protein = Color(0xFF8CCDFF)
-    val Carbs = Color(0xFFF5C46B)
-    val Fat = Color(0xFFFFB1C1)
-    val Water = Color(0xFF8CCDFF)
-    val Success = Color(0xFF7DDC9A)
+    /** The calorie tone is derived from the live (possibly dynamic) color scheme. */
+    @Composable
+    fun calories(over: Boolean): MetricTone {
+        val scheme = MaterialTheme.colorScheme
+        return if (over) {
+            MetricTone(
+                container = scheme.errorContainer,
+                fill = scheme.errorDim.copy(alpha = 0.55f),
+                content = scheme.onErrorContainer,
+                accent = scheme.error
+            )
+        } else {
+            MetricTone(
+                container = scheme.primaryContainer,
+                fill = scheme.primaryDim.copy(alpha = 0.45f),
+                content = scheme.onPrimaryContainer,
+                accent = scheme.primary
+            )
+        }
+    }
 }
+
+/** Success green for confirmations (kept constant so it always reads as "done"). */
+val NiblSuccess = Color(0xFF7DDC9A)
+val NiblSuccessContainer = Color(0xFF0F5223)
 
 @Composable
 fun NiblWearTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val dynamicScheme = dynamicColorScheme(context)
-    val m3Scheme = dynamicScheme ?: FallbackM3ColorScheme
-
-    val palette = if (dynamicScheme != null) {
-        NiblWearPalette(
-            primary = dynamicScheme.primary,
-            primarySoft = dynamicScheme.primaryDim,
-            onPrimary = dynamicScheme.onPrimary,
-            surface = dynamicScheme.surfaceContainer,
-            surfaceHigh = dynamicScheme.surfaceContainerHigh,
-            onSurface = dynamicScheme.onSurface,
-            muted = dynamicScheme.onSurfaceVariant,
-            error = dynamicScheme.error
-        )
-    } else {
-        FallbackPalette
-    }
-
-    val m25Colors = Colors(
-        primary = palette.primary,
-        primaryVariant = palette.primarySoft,
-        secondary = m3Scheme.secondary,
-        secondaryVariant = m3Scheme.tertiary,
-        background = Color.Black,
-        surface = palette.surface,
-        error = palette.error,
-        onPrimary = palette.onPrimary,
-        onSecondary = m3Scheme.onSecondary,
-        onBackground = palette.onSurface,
-        onSurface = palette.onSurface,
-        onSurfaceVariant = palette.muted,
-        onError = m3Scheme.onError
-    )
-
-    CompositionLocalProvider(LocalNiblWearPalette provides palette) {
-        androidx.wear.compose.material3.MaterialTheme(colorScheme = m3Scheme) {
-            MaterialTheme(
-                colors = m25Colors,
-                content = content
-            )
-        }
-    }
+    val scheme = dynamicColorScheme(context) ?: FallbackColorScheme
+    MaterialTheme(colorScheme = scheme, content = content)
 }

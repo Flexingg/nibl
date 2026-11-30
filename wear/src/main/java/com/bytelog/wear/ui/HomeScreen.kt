@@ -1,45 +1,48 @@
 package com.bytelog.wear.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.CompactChip
-import androidx.wear.compose.material.Icon
-import androidx.wear.compose.material.PositionIndicator
-import androidx.wear.compose.material.Scaffold
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.TimeText
-import androidx.wear.compose.material.Vignette
-import androidx.wear.compose.material.VignettePosition
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.EdgeButton
+import androidx.wear.compose.material3.EdgeButtonSize
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
+import com.bytelog.wear.R
 import com.bytelog.wear.shared.WearTodaySummary
 import kotlin.math.roundToInt
 
@@ -53,155 +56,147 @@ fun HomeScreen(
     onAddWater: () -> Unit,
     onRefresh: () -> Unit
 ) {
-    val listState = rememberScalingLazyListState()
+    val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
 
-    Scaffold(
-        timeText = { TimeText() },
-        vignette = { Vignette(vignettePosition = VignettePosition.TopAndBottom) },
-        positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
-    ) {
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxSize(),
+    ScreenScaffold(
+        scrollState = listState,
+        edgeButton = {
+            EdgeButton(
+                onClick = onLogFoodVoice,
+                buttonSize = EdgeButtonSize.Medium
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text("Log food", modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+    ) { contentPadding ->
+        TransformingLazyColumn(
             state = listState,
-            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // 1. Compact Today Nutrition Header
+            // Header: brand mark + title, like the system "Focus metrics" tile header
             item {
-                NutritionHeaderCard(summary = summary)
-            }
-
-            // 2. Primary Action: Voice to Ask Sparky
-            item {
-                Chip(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onAskSparkyVoice,
-                    label = {
-                        Text(
-                            text = "Ask Sparky",
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    secondaryLabel = {
-                        Text(
-                            text = "Voice AI & quick log",
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Mic,
-                            contentDescription = "Ask Sparky",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    colors = ChipDefaults.primaryChipColors(
-                        backgroundColor = NiblWearColors.Tomato,
-                        contentColor = NiblWearColors.OnTomato
-                    )
-                )
-            }
-
-            // 3. Voice Food Search & Portion Picker
-            item {
-                Chip(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onLogFoodVoice,
-                    label = {
-                        Text(
-                            text = "Log Food",
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    secondaryLabel = {
-                        Text(
-                            text = "Voice search · ${summary.suggestedMealName}",
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Log Food",
-                            tint = NiblWearColors.TomatoSoft,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    colors = ChipDefaults.secondaryChipColors(
-                        backgroundColor = NiblWearColors.SurfaceHigh,
-                        contentColor = NiblWearColors.Cream
-                    )
-                )
-            }
-
-            // 4. Quick Water Log
-            item {
-                Chip(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onAddWater,
-                    label = {
-                        Text(
-                            text = if (waterJustLogged) "Added ${summary.bottleOz.roundToInt()} oz ✓" else "+${summary.bottleOz.roundToInt()} oz Water",
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    },
-                    secondaryLabel = {
-                        Text(
-                            text = "${summary.waterOz.roundToInt()} / ${summary.waterGoalOz.roundToInt()} oz today",
-                            fontSize = 11.sp,
-                            color = NiblWearColors.Water
-                        )
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.WaterDrop,
-                            contentDescription = "Add Water",
-                            tint = NiblWearColors.Water,
+                ListHeader(
+                    modifier = Modifier.transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_nibl_logo),
+                            contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
-                    },
-                    colors = ChipDefaults.secondaryChipColors(
-                        backgroundColor = NiblWearColors.Surface,
-                        contentColor = NiblWearColors.Cream
-                    )
+                        Text(
+                            text = "Today",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            // Hero grid: calorie ring tile + protein & water progress tiles
+            item {
+                TodayMetricsGrid(
+                    summary = summary,
+                    waterJustLogged = waterJustLogged,
+                    onAddWater = onAddWater,
+                    modifier = Modifier.transformedHeight(this, spec)
                 )
             }
 
-            // 5. Macro Progress Breakdown
+            // Ask Sparky: the voice assistant, in its own expressive purple
             item {
-                MacroBreakdownCard(summary = summary)
+                Button(
+                    onClick = onAskSparkyVoice,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = NiblTones.Sparky.container,
+                        contentColor = NiblTones.Sparky.content,
+                        secondaryContentColor = NiblTones.Sparky.accent,
+                        iconColor = NiblTones.Sparky.accent
+                    ),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null
+                        )
+                    },
+                    secondaryLabel = {
+                        Text("Voice AI & quick log", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    label = { Text("Ask Sparky", maxLines = 1) }
+                )
             }
 
-            // 6. Sync / Connection status
+            // Macro trio
             item {
-                CompactChip(
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, spec)
+                        .clip(MetricTileShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        MiniRing(
+                            tone = NiblTones.Protein,
+                            progress = ratio(summary.protein, summary.proteinGoal),
+                            centerLabel = "${summary.protein}",
+                            caption = "Protein"
+                        )
+                        MiniRing(
+                            tone = NiblTones.Carbs,
+                            progress = ratio(summary.carbs, summary.carbsGoal),
+                            centerLabel = "${summary.carbs}",
+                            caption = "Carbs"
+                        )
+                        MiniRing(
+                            tone = NiblTones.Fat,
+                            progress = ratio(summary.fat, summary.fatGoal),
+                            centerLabel = "${summary.fat}",
+                            caption = "Fat"
+                        )
+                    }
+                }
+            }
+
+            // Sync / connection status
+            item {
+                CompactButton(
                     onClick = onRefresh,
-                    label = {
-                        Text(
-                            text = if (phoneConnected) "Sync" else "Phone offline · Retry",
-                            fontSize = 11.sp
+                    modifier = Modifier.transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    colors = if (phoneConnected) {
+                        ButtonDefaults.filledTonalButtonColors()
+                    } else {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            iconColor = MaterialTheme.colorScheme.onErrorContainer
                         )
                     },
                     icon = {
                         Icon(
-                            imageVector = if (phoneConnected) Icons.Rounded.Refresh else Icons.Rounded.AutoAwesome,
-                            contentDescription = "Sync",
-                            modifier = Modifier.size(14.dp)
+                            imageVector = if (phoneConnected) Icons.Rounded.Sync else Icons.Rounded.CloudOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(ButtonDefaults.ExtraSmallIconSize)
                         )
                     },
-                    colors = ChipDefaults.secondaryChipColors(
-                        backgroundColor = NiblWearColors.Surface,
-                        contentColor = if (phoneConnected) NiblWearColors.Muted else NiblWearColors.Error
-                    )
+                    label = { Text(if (phoneConnected) "Sync" else "Phone offline · Retry") }
                 )
             }
         }
@@ -209,96 +204,78 @@ fun HomeScreen(
 }
 
 @Composable
-private fun NutritionHeaderCard(summary: WearTodaySummary) {
-    Column(
-        modifier = Modifier
+private fun TodayMetricsGrid(
+    summary: WearTodaySummary,
+    waterJustLogged: Boolean,
+    onAddWater: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val over = summary.over > 0
+    val calorieTone = NiblTones.calories(over)
+    val bottle = summary.bottleOz.roundToInt()
+
+    Row(
+        modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .height(124.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        val hero = if (summary.over > 0) "+${summary.over} over" else "${summary.left} left"
-        Text(
-            text = hero,
-            color = if (summary.over > 0) NiblWearColors.Error else NiblWearColors.Cream,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            text = "${summary.eaten} / ${summary.goal} kcal",
-            color = NiblWearColors.Muted,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(4.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MacroPill("P", "${summary.protein}g", NiblWearColors.Protein)
-            MacroPill("C", "${summary.carbs}g", NiblWearColors.Carbs)
-            MacroPill("F", "${summary.fat}g", NiblWearColors.Fat)
-        }
-    }
-}
-
-@Composable
-private fun MacroPill(label: String, value: String, color: Color) {
-    Text(
-        text = "$label $value",
-        color = color,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold
-    )
-}
-
-@Composable
-private fun MacroBreakdownCard(summary: WearTodaySummary) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(NiblWearColors.Surface)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = "Today's Macros",
-            color = NiblWearColors.Muted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        MacroBarRow("Protein", summary.protein, summary.proteinGoal, NiblWearColors.Protein)
-        MacroBarRow("Carbs", summary.carbs, summary.carbsGoal, NiblWearColors.Carbs)
-        MacroBarRow("Fat", summary.fat, summary.fatGoal, NiblWearColors.Fat)
-    }
-}
-
-@Composable
-private fun MacroBarRow(name: String, value: Int, goal: Int, color: Color) {
-    val fraction = if (goal > 0) (value.toFloat() / goal).coerceIn(0f, 1f) else 0f
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(text = name, color = NiblWearColors.Cream, fontSize = 11.sp)
-            Text(text = "${value}/${goal}g", color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Box(
+        RingMetricTile(
+            tone = calorieTone,
+            progress = summary.calorieProgress,
+            icon = Icons.Rounded.LocalFireDepartment,
+            value = "%,d".format(if (over) summary.over else summary.left),
+            label = if (over) "kcal over" else "kcal left",
+            badge = null,
             modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(NiblWearColors.SurfaceHigh)
+                .weight(0.92f)
+                .fillMaxHeight()
+        )
+        Column(
+            modifier = Modifier
+                .weight(1.08f)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(
+            MetricTile(
+                tone = NiblTones.Protein,
+                progress = ratio(summary.protein, summary.proteinGoal),
                 modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(color)
-            )
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                MetricValueRow(icon = Icons.Rounded.FitnessCenter, value = "${summary.protein}g", iconTint = NiblTones.Protein.accent)
+                Text(
+                    text = "Protein",
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            MetricTile(
+                tone = NiblTones.Water,
+                progress = if (summary.waterGoalOz > 0f) summary.waterOz / summary.waterGoalOz else 0f,
+                onClick = onAddWater,
+                onClickLabel = "Add $bottle ounces of water",
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                MetricValueRow(
+                    icon = if (waterJustLogged) Icons.Rounded.CheckCircle else Icons.Rounded.WaterDrop,
+                    value = "${summary.waterOz.roundToInt()} oz",
+                    iconTint = NiblTones.Water.accent
+                )
+                Text(
+                    text = if (waterJustLogged) "Added $bottle oz" else "Tap +$bottle oz",
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
+
+private fun ratio(value: Int, goal: Int): Float =
+    if (goal > 0) (value.toFloat() / goal).coerceIn(0f, 1f) else 0f
