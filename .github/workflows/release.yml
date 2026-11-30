@@ -89,6 +89,14 @@ jobs:
             cp app/build/outputs/apk/release/app-release-unsigned.apk "dist/Nibl-${TAG}-unsigned.apk"
           fi
           cp app/build/outputs/apk/debug/app-debug.apk "dist/Nibl-${TAG}-debug.apk"
+          if [ -f wear/build/outputs/apk/release/wear-release.apk ]; then
+            cp wear/build/outputs/apk/release/wear-release.apk "dist/Nibl-Wear-${TAG}.apk"
+          elif [ -f wear/build/outputs/apk/release/wear-release-unsigned.apk ]; then
+            cp wear/build/outputs/apk/release/wear-release-unsigned.apk "dist/Nibl-Wear-${TAG}-unsigned.apk"
+          fi
+          if [ -f wear/build/outputs/apk/debug/wear-debug.apk ]; then
+            cp wear/build/outputs/apk/debug/wear-debug.apk "dist/Nibl-Wear-${TAG}-debug.apk"
+          fi
           ls -lh dist
 
       - name: Write Release Notes
@@ -110,7 +118,10 @@ jobs:
             fi
             echo
             echo "### 📱 Install"
-            echo "Download **\`Nibl-${TAG}.apk\`** below to install, or to update in place without uninstalling."
+            echo "Download **\`Nibl-${TAG}.apk\`** below to install on your phone, or to update in place without uninstalling."
+            echo
+            echo "### ⌚ Pixel Watch / Wear OS"
+            echo "Download **\`Nibl-Wear-${TAG}.apk\`** to install the Nibl Wear OS companion app (signed with the same key as the phone app)."
           } > release_notes.md
           cat release_notes.md
 
