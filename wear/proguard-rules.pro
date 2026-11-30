@@ -1,0 +1,5 @@
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keep class com.bytelog.wear.shared.** { *; }
+-keep class com.bytelog.wear.data.WearDataListenerService { *; }
+-keep class com.bytelog.wear.tile.NiblTileService { *; }
+-keep class com.bytelog.wear.complication.NiblComplicationService { *; }

@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ByteLog"
-include(":app")
+include(":app", ":wear-shared", ":wear")

@@ -35,6 +35,7 @@ object WidgetSync {
                 .collect {
                     runCatching { WidgetUpdater.updateAll(app) }
                     runCatching { com.bytelog.app.tiles.QuickSettingsTileUpdater.requestTileUpdates(app) }
+                    runCatching { com.bytelog.app.wear.WearSync.pushToday(app) }
                 }
         }
     }
