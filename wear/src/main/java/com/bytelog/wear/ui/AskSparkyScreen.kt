@@ -2,44 +2,48 @@ package com.bytelog.wear.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.CircularProgressIndicator
-import androidx.wear.compose.material.CompactChip
-import androidx.wear.compose.material.Icon
-import androidx.wear.compose.material.PositionIndicator
-import androidx.wear.compose.material.Scaffold
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.TimeText
-import androidx.wear.compose.material.Vignette
-import androidx.wear.compose.material.VignettePosition
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.EdgeButton
+import androidx.wear.compose.material3.EdgeButtonSize
+import androidx.wear.compose.material3.FilledIconButton
+import androidx.wear.compose.material3.FilledTonalButton
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.IconButtonDefaults
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import com.bytelog.wear.shared.WearPendingApproval
+
+/** Chat bubble shapes: the "tail" corner is tighter on the speaker's side. */
+private val UserBubbleShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
+private val SparkyBubbleShape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
 
 @Composable
 fun AskSparkyScreen(
@@ -50,41 +54,65 @@ fun AskSparkyScreen(
     onResolveApproval: (String, Boolean) -> Unit,
     onDone: () -> Unit
 ) {
-    val listState = rememberScalingLazyListState()
+    val listState = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
+    val scheme = MaterialTheme.colorScheme
+    val tone = NiblTones.Sparky
 
-    Scaffold(
-        timeText = { TimeText() },
-        vignette = { Vignette(vignettePosition = VignettePosition.TopAndBottom) },
-        positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
-    ) {
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxSize(),
+    ScreenScaffold(
+        scrollState = listState,
+        edgeButton = {
+            EdgeButton(
+                onClick = onVoiceReply,
+                enabled = !state.isLoading,
+                buttonSize = EdgeButtonSize.Medium,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = tone.container,
+                    contentColor = tone.content,
+                    iconColor = tone.content
+                )
+            ) {
+                Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(
+                    text = if (state.answer != null) "Reply" else "Ask",
+                    modifier = Modifier.padding(start = 6.dp)
+                )
+            }
+        }
+    ) { contentPadding ->
+        TransformingLazyColumn(
             state = listState,
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item {
-                Text(
-                    text = "Sparky",
-                    color = NiblWearColors.TomatoSoft,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                ListHeader(
+                    modifier = Modifier.transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    contentColor = tone.accent
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Sparky", modifier = Modifier.padding(start = 6.dp))
+                }
             }
 
             if (state.prompt.isNotBlank()) {
                 item {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(NiblWearColors.SurfaceHigh)
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .transformedHeight(this, spec),
+                        contentAlignment = Alignment.CenterEnd
                     ) {
                         Text(
-                            text = "“${state.prompt}”",
-                            color = NiblWearColors.Muted,
-                            fontSize = 12.sp
+                            text = state.prompt,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurface,
+                            modifier = Modifier
+                                .padding(start = 18.dp)
+                                .clip(UserBubbleShape)
+                                .background(scheme.surfaceContainerHigh)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
                 }
@@ -95,148 +123,122 @@ fun AskSparkyScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(NiblWearColors.Surface)
-                            .padding(10.dp),
+                            .transformedHeight(this, spec)
+                            .clip(MetricTileShape)
+                            .background(tone.container)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = pendingApproval.summary,
-                            color = NiblWearColors.Cream,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = tone.content,
                             textAlign = TextAlign.Center
                         )
                         pendingApproval.items.take(3).forEach { line ->
                             Text(
                                 text = "• $line",
-                                color = NiblWearColors.Muted,
-                                fontSize = 11.sp
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tone.content.copy(alpha = 0.85f)
                             )
                         }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier.transformedHeight(this, spec),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledIconButton(
+                            onClick = { onResolveApproval(pendingApproval.requestId, false) },
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = scheme.errorContainer,
+                                contentColor = scheme.onErrorContainer
+                            )
                         ) {
-                            Button(
-                                onClick = { onResolveApproval(pendingApproval.requestId, false) },
-                                colors = ButtonDefaults.secondaryButtonColors(
-                                    backgroundColor = NiblWearColors.SurfaceHigh
-                                )
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Deny", tint = NiblWearColors.Error)
-                            }
-                            Button(
-                                onClick = { onResolveApproval(pendingApproval.requestId, true) },
-                                colors = ButtonDefaults.primaryButtonColors(
-                                    backgroundColor = NiblWearColors.Tomato
-                                )
-                            ) {
-                                Icon(Icons.Rounded.Check, contentDescription = "Approve", tint = NiblWearColors.OnTomato)
-                            }
+                            Icon(Icons.Rounded.Close, contentDescription = "Deny")
+                        }
+                        FilledIconButton(
+                            onClick = { onResolveApproval(pendingApproval.requestId, true) },
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = NiblSuccessContainer,
+                                contentColor = NiblSuccess
+                            )
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = "Approve")
                         }
                     }
                 }
             } else if (state.isLoading) {
-                item {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            indicatorColor = NiblWearColors.Tomato,
-                            trackColor = NiblWearColors.SurfaceHigh,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Text(
-                            text = "Asking Sparky…",
-                            color = NiblWearColors.Cream,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
+                item { LoadingBlock("Thinking…") }
             }
 
             if (state.error != null) {
                 item {
-                    Text(
-                        text = state.error,
-                        color = NiblWearColors.Error,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 6.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec)
+                            .clip(SparkyBubbleShape)
+                            .background(scheme.errorContainer)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = scheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = state.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onErrorContainer,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
                 }
             }
 
             if (state.answer != null) {
                 item {
-                    Column(
+                    Text(
+                        text = state.answer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tone.content,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(NiblWearColors.Surface)
+                            .transformedHeight(this, spec)
+                            .padding(end = 10.dp)
+                            .clip(SparkyBubbleShape)
+                            .background(tone.container)
                             .padding(horizontal = 12.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = state.answer,
-                            color = NiblWearColors.Cream,
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp
-                        )
-                    }
+                    )
                 }
             }
 
             if (state.options.isNotEmpty() && !state.isLoading) {
                 items(state.options) { option ->
-                    Chip(
-                        modifier = Modifier.fillMaxWidth(),
+                    FilledTonalButton(
                         onClick = { onSelectOption(option) },
-                        label = { Text(text = option, fontSize = 12.sp) },
-                        colors = ChipDefaults.secondaryChipColors(
-                            backgroundColor = NiblWearColors.SurfaceHigh,
-                            contentColor = NiblWearColors.Cream
-                        )
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                        label = { Text(option, maxLines = 3) }
                     )
                 }
             }
 
             if (!state.isLoading) {
                 item {
-                    Spacer(Modifier.height(2.dp))
-                    Chip(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = onVoiceReply,
-                        label = {
-                            Text(
-                                text = if (state.answer != null) "Reply by Voice" else "Ask by Voice",
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Mic,
-                                contentDescription = "Voice reply",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        colors = ChipDefaults.primaryChipColors(
-                            backgroundColor = NiblWearColors.Tomato,
-                            contentColor = NiblWearColors.OnTomato
-                        )
-                    )
-                }
-                item {
-                    CompactChip(
+                    CompactButton(
                         onClick = onDone,
-                        label = { Text("Done", fontSize = 12.sp) },
-                        colors = ChipDefaults.secondaryChipColors(
-                            backgroundColor = NiblWearColors.Surface,
-                            contentColor = NiblWearColors.Muted
-                        )
+                        modifier = Modifier.transformedHeight(this, spec),
+                        colors = ButtonDefaults.filledTonalButtonColors(),
+                        label = { Text("Done") }
                     )
                 }
             }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -107,90 +108,92 @@ fun NiblWearApp(
     }
 
     NiblWearTheme {
-        SwipeDismissableNavHost(
-            navController = navController,
-            startDestination = WearRoutes.HOME
-        ) {
-            composable(WearRoutes.HOME) {
-                HomeScreen(
-                    summary = summary,
-                    phoneConnected = phoneConnected,
-                    waterJustLogged = waterJustLogged,
-                    onAskSparkyVoice = { startVoice(VoiceTarget.ASK_SPARKY) },
-                    onLogFoodVoice = { startVoice(VoiceTarget.LOG_FOOD) },
-                    onAddWater = { viewModel.addWaterBottle() },
-                    onRefresh = { viewModel.refreshToday() }
-                )
-            }
+        AppScaffold {
+            SwipeDismissableNavHost(
+                navController = navController,
+                startDestination = WearRoutes.HOME
+            ) {
+                composable(WearRoutes.HOME) {
+                    HomeScreen(
+                        summary = summary,
+                        phoneConnected = phoneConnected,
+                        waterJustLogged = waterJustLogged,
+                        onAskSparkyVoice = { startVoice(VoiceTarget.ASK_SPARKY) },
+                        onLogFoodVoice = { startVoice(VoiceTarget.LOG_FOOD) },
+                        onAddWater = { viewModel.addWaterBottle() },
+                        onRefresh = { viewModel.refreshToday() }
+                    )
+                }
 
-            composable(WearRoutes.ASK_SPARKY) {
-                AskSparkyScreen(
-                    state = sparkyState,
-                    pendingApproval = pendingApproval,
-                    onVoiceReply = { startVoice(VoiceTarget.ASK_SPARKY) },
-                    onSelectOption = { option -> viewModel.askSparky(option) },
-                    onResolveApproval = { id, approved -> viewModel.resolveApproval(id, approved) },
-                    onDone = { navController.popBackStack(WearRoutes.HOME, inclusive = false) }
-                )
-            }
+                composable(WearRoutes.ASK_SPARKY) {
+                    AskSparkyScreen(
+                        state = sparkyState,
+                        pendingApproval = pendingApproval,
+                        onVoiceReply = { startVoice(VoiceTarget.ASK_SPARKY) },
+                        onSelectOption = { option -> viewModel.askSparky(option) },
+                        onResolveApproval = { id, approved -> viewModel.resolveApproval(id, approved) },
+                        onDone = { navController.popBackStack(WearRoutes.HOME, inclusive = false) }
+                    )
+                }
 
-            composable(WearRoutes.SEARCH_RESULTS) {
-                SearchResultsScreen(
-                    state = searchState,
-                    onSelectFood = { food ->
-                        viewModel.selectFood(food)
-                        navController.navigate(WearRoutes.PORTION_EDITOR)
-                    },
-                    onSearchAgain = { startVoice(VoiceTarget.LOG_FOOD) }
-                )
-            }
+                composable(WearRoutes.SEARCH_RESULTS) {
+                    SearchResultsScreen(
+                        state = searchState,
+                        onSelectFood = { food ->
+                            viewModel.selectFood(food)
+                            navController.navigate(WearRoutes.PORTION_EDITOR)
+                        },
+                        onSearchAgain = { startVoice(VoiceTarget.LOG_FOOD) }
+                    )
+                }
 
-            composable(WearRoutes.PORTION_EDITOR) {
-                PortionEditorScreen(
-                    state = portionState,
-                    onStepQuantity = { delta -> viewModel.stepQuantity(delta) },
-                    onQuickQuantity = { qty -> viewModel.setQuickQuantity(qty) },
-                    onPickUnit = { navController.navigate(WearRoutes.UNIT_PICKER) },
-                    onPickMeal = { navController.navigate(WearRoutes.MEAL_PICKER) },
-                    onLog = {
-                        viewModel.logSelectedFood {
-                            navController.navigate(WearRoutes.LOG_CONFIRM) {
-                                popUpTo(WearRoutes.HOME) { inclusive = false }
+                composable(WearRoutes.PORTION_EDITOR) {
+                    PortionEditorScreen(
+                        state = portionState,
+                        onStepQuantity = { delta -> viewModel.stepQuantity(delta) },
+                        onQuickQuantity = { qty -> viewModel.setQuickQuantity(qty) },
+                        onPickUnit = { navController.navigate(WearRoutes.UNIT_PICKER) },
+                        onPickMeal = { navController.navigate(WearRoutes.MEAL_PICKER) },
+                        onLog = {
+                            viewModel.logSelectedFood {
+                                navController.navigate(WearRoutes.LOG_CONFIRM) {
+                                    popUpTo(WearRoutes.HOME) { inclusive = false }
+                                }
                             }
                         }
-                    }
-                )
-            }
+                    )
+                }
 
-            composable(WearRoutes.UNIT_PICKER) {
-                val units = portionState.food?.units?.map { it.unit }.orEmpty()
-                UnitPickerScreen(
-                    units = units,
-                    selectedUnit = portionState.unit,
-                    onSelect = { unit ->
-                        viewModel.setUnit(unit)
-                        navController.popBackStack()
-                    }
-                )
-            }
+                composable(WearRoutes.UNIT_PICKER) {
+                    val units = portionState.food?.units?.map { it.unit }.orEmpty()
+                    UnitPickerScreen(
+                        units = units,
+                        selectedUnit = portionState.unit,
+                        onSelect = { unit ->
+                            viewModel.setUnit(unit)
+                            navController.popBackStack()
+                        }
+                    )
+                }
 
-            composable(WearRoutes.MEAL_PICKER) {
-                MealPickerScreen(
-                    meals = portionState.meals,
-                    selectedMealId = portionState.meal.id,
-                    onSelect = { meal ->
-                        viewModel.setMeal(meal)
-                        navController.popBackStack()
-                    }
-                )
-            }
+                composable(WearRoutes.MEAL_PICKER) {
+                    MealPickerScreen(
+                        meals = portionState.meals,
+                        selectedMealId = portionState.meal.id,
+                        onSelect = { meal ->
+                            viewModel.setMeal(meal)
+                            navController.popBackStack()
+                        }
+                    )
+                }
 
-            composable(WearRoutes.LOG_CONFIRM) {
-                LogConfirmationScreen(
-                    state = portionState,
-                    onUndo = { viewModel.undoLastLog() },
-                    onDone = { navController.popBackStack(WearRoutes.HOME, inclusive = false) }
-                )
+                composable(WearRoutes.LOG_CONFIRM) {
+                    LogConfirmationScreen(
+                        state = portionState,
+                        onUndo = { viewModel.undoLastLog() },
+                        onDone = { navController.popBackStack(WearRoutes.HOME, inclusive = false) }
+                    )
+                }
             }
         }
     }

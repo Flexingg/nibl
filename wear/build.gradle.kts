@@ -27,8 +27,8 @@ android {
         applicationId = "com.bytelog.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 70
-        versionName = "1.41.0"
+        versionCode = 72
+        versionName = "1.43.0"
     }
 
     signingConfigs {
@@ -72,6 +72,17 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        unitTests {
+            // Robolectric renders of the Compose screens need resources and the merged manifest.
+            isIncludeAndroidResources = true
+            all { test ->
+                // ./gradlew :wear:testDebugUnitTest -Pbytelog.screenshots=/some/dir saves round-watch renders as PNGs.
+                project.findProperty("bytelog.screenshots")?.let { test.systemProperty("bytelog.screenshots", it) }
+            }
+        }
+    }
 }
 
 dependencies {
@@ -89,7 +100,6 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material.icons.extended)
-    implementation(libs.wear.compose.material)
     implementation(libs.wear.compose.material3)
     implementation(libs.wear.compose.foundation)
     implementation(libs.wear.compose.navigation)
@@ -112,4 +122,11 @@ dependencies {
     implementation(libs.wear.complications.data.source.ktx)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
+    // The real Tiles renderer, so unit tests can inflate the tile (debug-only: its resources must be merged)
+    debugImplementation(libs.wear.tiles.renderer)
+    debugImplementation(libs.androidx.ui.test.manifest)
 }
