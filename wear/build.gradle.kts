@@ -27,8 +27,8 @@ android {
         applicationId = "com.bytelog.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 69
-        versionName = "1.40.0"
+        versionCode = 70
+        versionName = "1.41.0"
     }
 
     signingConfigs {
@@ -90,6 +90,7 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.wear.compose.material)
+    implementation(libs.wear.compose.material3)
     implementation(libs.wear.compose.foundation)
     implementation(libs.wear.compose.navigation)
     debugImplementation(libs.androidx.ui.tooling)
@@ -101,11 +102,12 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.guava)
 
-    // Wear OS Tile (ProtoLayout) & Watch Face Complication
+    // Wear OS Tile (ProtoLayout Material 3) & Watch Face Complication
     implementation(libs.wear.tiles)
     implementation(libs.wear.tiles.material)
     implementation(libs.wear.protolayout)
     implementation(libs.wear.protolayout.material)
+    implementation(libs.wear.protolayout.material3)
     implementation(libs.wear.protolayout.expression)
     implementation(libs.wear.complications.data.source.ktx)
 
