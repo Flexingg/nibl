@@ -296,7 +296,9 @@ fun DiaryScreen(
         val mealTypeId: String,
         val mealName: String,
         val calories: Float,
-        val entries: List<FoodEntry>
+        val entries: List<FoodEntry>,
+        /** The meal's usual hour (Breakfast 8, Lunch 12…); null when it isn't one of the meal types. */
+        val defaultHour: Int? = null
     )
 
     data class MoveCopyTarget(
@@ -400,6 +402,10 @@ fun DiaryScreen(
     val templatesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val recipeBuilderSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    // The clock, to the minute, so meals fold away on their own once their time has passed
+    val nowTime by androidx.compose.runtime.produceState(java.time.LocalTime.now()) {
+        while (true) { kotlinx.coroutines.delay(60_000); value = java.time.LocalTime.now() }
+    }
     val loggedMealGroups: List<DisplayMealGroup> = remember(entries, mealTypes) {
         if (entries.isEmpty()) return@remember emptyList()
 
@@ -417,7 +423,8 @@ fun DiaryScreen(
                 mealTypeId = mealId,
                 mealName = displayName,
                 calories = mealEntries.sumOf { it.calories.toDouble() }.toFloat(),
-                entries = mealEntries
+                entries = mealEntries,
+                defaultHour = matchedMealType?.defaultHour
             )
         }.sortedBy { group ->
             val sortIdx = mealTypes.indexOfFirst { it.name.trim().equals(group.mealName, ignoreCase = true) }
@@ -1038,6 +1045,7 @@ fun DiaryScreen(
                                     mealName = group.mealName,
                                     mealCalories = group.calories,
                                     entries = group.entries,
+                                    collapsedByDefault = mealTimePassed(selectedDate, group.defaultHour, nowTime),
                                     onAddFood = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onNavigateToSearch(group.mealTypeId, group.mealName, selectedDate)
@@ -1597,5 +1605,22 @@ fun DiaryScreen(
                 showRecipeBuilderSheet = false
             }
         )
+    }
+}
+
+/** How long after a meal's usual hour it stays open on the diary before folding away. */
+private const val MEAL_OPEN_HOURS = 3
+
+/**
+ * Whether a meal's time has gone by: on an earlier day always; today once [MEAL_OPEN_HOURS] have passed since its
+ * usual hour (Breakfast at 8 folds at 11); never on a later day or for a meal without a usual hour.
+ */
+internal fun mealTimePassed(date: String, defaultHour: Int?, now: java.time.LocalTime, today: java.time.LocalDate = java.time.LocalDate.now()): Boolean {
+    if (defaultHour == null) return false
+    val day = runCatching { java.time.LocalDate.parse(date.take(10)) }.getOrNull() ?: return false
+    return when {
+        day.isBefore(today) -> true
+        day.isAfter(today) -> false
+        else -> now.hour >= defaultHour + MEAL_OPEN_HOURS
     }
 }

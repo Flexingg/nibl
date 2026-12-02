@@ -112,6 +112,7 @@ import com.bytelog.app.ui.theme.ByteCream
 import com.bytelog.app.ui.theme.blurSource
 import com.bytelog.app.ui.theme.glass
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import com.bytelog.app.ui.theme.ByteCreamMuted
 import com.bytelog.app.ui.theme.ByteInkDark
 import com.bytelog.app.ui.theme.ByteSurfaceDark
@@ -157,7 +158,9 @@ fun MealCard(
     onBatchCopy: (List<FoodEntry>) -> Unit,
     onBatchDelete: (List<FoodEntry>) -> Unit,
     /** Amount editor opened under a food by tapping it: (entry, close, delete). Null opens [onEditEntry] instead. */
-    inlineEditor: (@Composable (FoodEntry, () -> Unit, () -> Unit) -> Unit)? = null
+    inlineEditor: (@Composable (FoodEntry, () -> Unit, () -> Unit) -> Unit)? = null,
+    /** The meal's time has passed: its foods start folded away under the header; a tap on the header opens them. */
+    collapsedByDefault: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     var isSelectionMode by remember { mutableStateOf(false) }
@@ -165,6 +168,13 @@ fun MealCard(
     var expandedKey by remember { mutableStateOf<String?>(null) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var menuExpanded by remember { mutableStateOf(false) }
+    // Follows the clock (folds when the meal's time passes, and opens again on a day where it hasn't), but a tap wins
+    // until that changes
+    var collapsed by androidx.compose.runtime.saveable.rememberSaveable(mealName, collapsedByDefault) { mutableStateOf(collapsedByDefault) }
+    val showEntries = entries.isNotEmpty() && (!collapsed || isSelectionMode)
+    val protein = entries.sumOf { it.protein.toDouble() }.toFloat()
+    val carbs = entries.sumOf { it.carbs.toDouble() }.toFloat()
+    val fat = entries.sumOf { it.fat.toDouble() }.toFloat()
 
     LaunchedEffect(entries.isEmpty()) {
         if (entries.isEmpty()) {
@@ -174,7 +184,7 @@ fun MealCard(
     }
 
     // Expressive segmented group: the header and each food are separate rounded pieces with small gaps.
-    val hasBottom = entries.isNotEmpty()
+    val hasBottom = showEntries
     val segOuter = 24.dp
     val segInner = 6.dp
     Column(
@@ -263,7 +273,13 @@ fun MealCard(
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
                         .combinedClickable(
-                            onClick = onCopyMeal,
+                            onClickLabel = if (collapsed) "Show foods" else "Hide foods",
+                            onClick = {
+                                if (entries.isNotEmpty()) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    collapsed = !collapsed
+                                }
+                            },
                             onDoubleClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onHeaderDoubleClick()
@@ -280,11 +296,27 @@ fun MealCard(
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = "${mealCalories.roundToInt()} kcal",
-                        color = ByteCreamMuted,
-                        fontSize = 12.sp
-                    )
+                    // Calories and the meal's macros, in the macro colours
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(text = "${mealCalories.roundToInt()} kcal", color = ByteCreamMuted, fontSize = 12.sp)
+                        if (entries.isNotEmpty()) {
+                            Text("P ${protein.roundToInt()}g", color = MacroProtein, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("C ${carbs.roundToInt()}g", color = MacroCarbs, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("F ${fat.roundToInt()}g", color = MacroFat, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (collapsed && entries.isNotEmpty() && !isSelectionMode) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${entries.size} ${if (entries.size == 1) "food" else "foods"} · tap to show",
+                                color = ByteCreamMuted, fontSize = 11.sp
+                            )
+                            Icon(
+                                Icons.Default.KeyboardArrowDown, contentDescription = null,
+                                tint = ByteCreamMuted, modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
 
                 Row(
@@ -492,8 +524,12 @@ fun MealCard(
 
       }
 
-        // Entries List
-        if (entries.isNotEmpty()) {
+        // Entries List (folded away once the meal's time has passed, until the header is tapped)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showEntries,
+            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 entries.forEachIndexed { index, entry ->
                     val isLast = index == entries.lastIndex && !isSelectionMode

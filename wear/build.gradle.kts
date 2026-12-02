@@ -27,8 +27,8 @@ android {
         applicationId = "com.bytelog.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 74
-        versionName = "1.43.2"
+        versionCode = 75
+        versionName = "1.44.0"
     }
 
     signingConfigs {
