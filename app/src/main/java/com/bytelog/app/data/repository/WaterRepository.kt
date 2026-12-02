@@ -150,13 +150,35 @@ class WaterRepository(
     private suspend fun removeLog(log: WaterLogEntry) {
         if (log.syncStatus == WaterLogEntry.SYNC_STATUS_PENDING_INSERT) {
             waterLogDao.deleteLogById(log.id)
-        } else {
-            waterLogDao.updateSyncStatus(log.id, WaterLogEntry.SYNC_STATUS_PENDING_DELETE)
-            try {
-                pushPendingWater()
-                syncWaterLogs(log.entryDate)
-            } catch (_: Exception) {}
+            return
         }
+        val target = asSparkyHasIt(log) ?: return
+        waterLogDao.updateSyncStatus(target.id, WaterLogEntry.SYNC_STATUS_PENDING_DELETE)
+        try {
+            pushPendingWater()
+            syncWaterLogs(target.entryDate)
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * [log] under the id Sparky knows it by. Sparky gives each drink its own id and doesn't send it back, so a drink
+     * sent moments ago still has the phone's id until the day is next downloaded; removing it by that id would fail
+     * every time and the drink would keep coming back. So the day is brought in first and the drink found in it
+     * (by id, else the same amount logged closest in time). Offline, it stays as it is. Null: Sparky no longer has it.
+     */
+    private suspend fun asSparkyHasIt(log: WaterLogEntry): WaterLogEntry? {
+        try { syncWaterLogs(log.entryDate) } catch (_: Exception) { return log }
+        val day = waterLogDao.getLogsForDate(log.entryDate).first()
+        day.firstOrNull { it.id == log.id }?.let { return it }
+        return day.filter { it.syncStatus == WaterLogEntry.SYNC_STATUS_SYNCED && abs(it.waterMl - log.waterMl) < 5f }
+            .minByOrNull { gapMillis(it.loggedAt, log.loggedAt) }
+    }
+
+    private fun gapMillis(a: String?, b: String?): Long {
+        fun at(t: String?) = t?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() ?: runCatching { java.time.Instant.parse(it) }.getOrNull() }
+        val x = at(a) ?: return Long.MAX_VALUE
+        val y = at(b) ?: return Long.MAX_VALUE
+        return kotlin.math.abs(x.toEpochMilli() - y.toEpochMilli())
     }
 
     /** Sends one drink to Sparky, creating a matching container if needed. True when Sparky accepted it. */

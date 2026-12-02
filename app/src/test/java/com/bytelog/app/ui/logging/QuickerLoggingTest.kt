@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.logging
 
+import com.bytelog.app.ui.openFoldedMeals
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
@@ -252,6 +253,7 @@ class QuickerLoggingTest {
 
         // Tapping a food opens its amount editor in place; + changes it, saved after a short pause
         scrollTo("Lunch")
+        compose.openFoldedMeals()   // lunch is folded away once its time has passed
         compose.onNodeWithText("Chicken Breast").performClick()
         compose.mainClock.advanceTimeBy(400) // past the double-tap window (a double tap still adds a serving)
         waitFor { compose.onAllNodesWithContentDescription("More").fetchSemanticsNodes().isNotEmpty() }

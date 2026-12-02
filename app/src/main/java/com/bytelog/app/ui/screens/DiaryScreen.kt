@@ -284,7 +284,6 @@ fun DiaryScreen(
 
     val activeBatches by recipesViewModel.activeBatches.collectAsState()
     val recipeViews by recipesViewModel.recipes.collectAsState()
-    var openBatch by remember { mutableStateOf<com.bytelog.app.data.repository.BatchStatus?>(null) }
     // Not remembered: the right meal changes with the time of day while the app stays open.
     val quickLogMeal = com.bytelog.app.ui.viewmodel.RecipesViewModel.mealForNow(mealTypes)
 
@@ -292,37 +291,21 @@ fun DiaryScreen(
         selectedDate == LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
     }
 
-    data class DisplayMealGroup(
-        val mealTypeId: String,
-        val mealName: String,
-        val calories: Float,
-        val entries: List<FoodEntry>,
-        /** The meal's usual hour (Breakfast 8, Lunch 12…); null when it isn't one of the meal types. */
-        val defaultHour: Int? = null
-    )
-
-    data class MoveCopyTarget(
-        val mode: MoveCopyMode,
-        val title: String,
-        val subtitle: String? = null,
-        val defaultMealName: String,
-        val entries: List<FoodEntry>,
-        val isEntireMeal: Boolean = false,
-        val sourceMealName: String = defaultMealName
-    )
-
-    var editingEntry by remember { mutableStateOf<FoodEntry?>(null) }
-    var activeMoveCopy by remember { mutableStateOf<MoveCopyTarget?>(null) }
-    var mealToClear by remember { mutableStateOf<DisplayMealGroup?>(null) }
-    var showHydrationSheet by remember { mutableStateOf(false) }
-    var showWeightDialog by remember { mutableStateOf(false) }
-    var showGoalAdjustDialog by remember { mutableStateOf(false) }
-    var copyingMealName by remember { mutableStateOf<String?>(null) }
-    var savingTemplateMealName by remember { mutableStateOf<String?>(null) }
-    var showTemplatesSheet by remember { mutableStateOf(false) }
-    var templateTargetMeal by remember { mutableStateOf<DisplayMealGroup?>(null) }
-    var shareTarget by remember { mutableStateOf<DisplayMealGroup?>(null) }
-    var showRecipeBuilderSheet by remember { mutableStateOf(false) }
+    // The sheets and dialogs over the diary (see DiaryOverlays.kt) and what each is showing
+    val overlays = rememberDiaryOverlayState()
+    var openBatch by overlays::openBatch
+    var editingEntry by overlays::editingEntry
+    var activeMoveCopy by overlays::activeMoveCopy
+    var mealToClear by overlays::mealToClear
+    var showHydrationSheet by overlays::showHydrationSheet
+    var showWeightDialog by overlays::showWeightDialog
+    var showGoalAdjustDialog by overlays::showGoalAdjustDialog
+    var copyingMealName by overlays::copyingMealName
+    var savingTemplateMealName by overlays::savingTemplateMealName
+    var showTemplatesSheet by overlays::showTemplatesSheet
+    var templateTargetMeal by overlays::templateTargetMeal
+    var shareTarget by overlays::shareTarget
+    var showRecipeBuilderSheet by overlays::showRecipeBuilderSheet
 
     // Changing day: the new day's cards slide in from the side you moved towards and settle with a bounce.
     val reduceMotion = com.bytelog.app.ui.theme.LocalReduceMotion.current
@@ -399,8 +382,6 @@ fun DiaryScreen(
         .scrollable(listState, androidx.compose.foundation.gestures.Orientation.Vertical, reverseDirection = true)
     val poppedKeys = remember { mutableSetOf<Any>() }
 
-    val templatesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val recipeBuilderSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // The clock, to the minute, so meals fold away on their own once their time has passed
     val nowTime by androidx.compose.runtime.produceState(java.time.LocalTime.now()) {
@@ -1041,158 +1022,11 @@ fun DiaryScreen(
                         } else {
                             items(loggedMealGroups, key = { it.mealName }) { group ->
                               Box(Modifier.homeItem(this, listState, group.mealName).popIn(group.mealName, poppedKeys)) {
-                                MealCard(
-                                    mealName = group.mealName,
-                                    mealCalories = group.calories,
-                                    entries = group.entries,
-                                    collapsedByDefault = mealTimePassed(selectedDate, group.defaultHour, nowTime),
-                                    onAddFood = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onNavigateToSearch(group.mealTypeId, group.mealName, selectedDate)
-                                    },
-                                    onAddFoodLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onNavigateToBarcode(group.mealTypeId, group.mealName, selectedDate)
-                                    },
-                                    onHeaderDoubleClick = {
-                                        viewModel.copyMealFromYesterday(group.mealName)
-                                    },
-                                    onCopyMeal = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        activeMoveCopy = MoveCopyTarget(
-                                            mode = MoveCopyMode.COPY,
-                                            title = "Meal: ${group.mealName}",
-                                            subtitle = "${group.entries.size} items • ${group.calories.roundToInt()} kcal",
-                                            defaultMealName = group.mealName,
-                                            entries = group.entries,
-                                            isEntireMeal = true,
-                                            sourceMealName = group.mealName
-                                        )
-                                    },
-                                    onMoveMeal = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        activeMoveCopy = MoveCopyTarget(
-                                            mode = MoveCopyMode.MOVE,
-                                            title = "Meal: ${group.mealName}",
-                                            subtitle = "${group.entries.size} items • ${group.calories.roundToInt()} kcal",
-                                            defaultMealName = group.mealName,
-                                            entries = group.entries,
-                                            isEntireMeal = true,
-                                            sourceMealName = group.mealName
-                                        )
-                                    },
-                                    onClearMeal = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        mealToClear = group
-                                    },
-                                    onSaveTemplate = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        savingTemplateMealName = group.mealName
-                                    },
-                                    onShare = if (family.members.any { it.canWriteDiary }) ({
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        shareTarget = group
-                                    }) else null,
-                                    onOpenTemplates = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        templateTargetMeal = group
-                                        showTemplatesSheet = true
-                                    },
-                                    onEditEntry = { entry ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        editingEntry = entry
-                                    },
-                                    inlineEditor = { entry, onClose, onDelete ->
-                                        InlineEntryEditor(
-                                            entry = entry,
-                                            viewModel = viewModel,
-                                            onDelete = onDelete,
-                                            onMore = { onClose(); editingEntry = entry },
-                                            onDone = onClose
-                                        )
-                                    },
-                                    onMoveEntry = { entry ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        activeMoveCopy = MoveCopyTarget(
-                                            mode = MoveCopyMode.MOVE,
-                                            title = entry.foodName,
-                                            subtitle = "${entry.quantity.roundToInt()}${entry.unit} • ${entry.calories.roundToInt()} kcal",
-                                            defaultMealName = entry.mealName,
-                                            entries = listOf(entry),
-                                            isEntireMeal = false,
-                                            sourceMealName = entry.mealName
-                                        )
-                                    },
-                                    onCopyEntry = { entry ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        activeMoveCopy = MoveCopyTarget(
-                                            mode = MoveCopyMode.COPY,
-                                            title = entry.foodName,
-                                            subtitle = "${entry.quantity.roundToInt()}${entry.unit} • ${entry.calories.roundToInt()} kcal",
-                                            defaultMealName = entry.mealName,
-                                            entries = listOf(entry),
-                                            isEntireMeal = false,
-                                            sourceMealName = entry.mealName
-                                        )
-                                    },
-                                    onDuplicateEntry = { entry ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.duplicateEntryToNow(entry)
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Duplicated ${entry.foodName}")
-                                        }
-                                    },
-                                    onQuickIncrementEntry = { entry ->
-                                        viewModel.quickIncrementServing(entry)
-                                    },
-                                    onDeleteEntry = { entry ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        viewModel.deleteEntry(entry)
-                                        scope.launch {
-                                            val result = snackbarHostState.showSnackbar(
-                                                message = "Deleted ${entry.foodName}",
-                                                actionLabel = "Undo"
-                                            )
-                                            if (result == SnackbarResult.ActionPerformed) {
-                                                viewModel.duplicateEntryToNow(entry)
-                                            }
-                                        }
-                                    },
-                                    onBatchMove = { selectedEntries ->
-                                        activeMoveCopy = MoveCopyTarget(
-                                            mode = MoveCopyMode.MOVE,
-                                            title = "${selectedEntries.size} Items",
-                                            subtitle = "${selectedEntries.sumOf { it.calories.toDouble() }.roundToInt()} kcal from ${group.mealName}",
-                                            defaultMealName = group.mealName,
-                                            entries = selectedEntries,
-                                            isEntireMeal = false,
-                                            sourceMealName = group.mealName
-                                        )
-                                    },
-                                    onBatchCopy = { selectedEntries ->
-                                        activeMoveCopy = MoveCopyTarget(
-                                            mode = MoveCopyMode.COPY,
-                                            title = "${selectedEntries.size} Items",
-                                            subtitle = "${selectedEntries.sumOf { it.calories.toDouble() }.roundToInt()} kcal from ${group.mealName}",
-                                            defaultMealName = group.mealName,
-                                            entries = selectedEntries,
-                                            isEntireMeal = false,
-                                            sourceMealName = group.mealName
-                                        )
-                                    },
-                                    onBatchDelete = { selectedEntries ->
-                                        viewModel.deleteEntries(selectedEntries) { deleted ->
-                                            scope.launch {
-                                                val result = snackbarHostState.showSnackbar(
-                                                    message = "Deleted ${deleted.size} items from ${group.mealName}",
-                                                    actionLabel = "Undo"
-                                                )
-                                                if (result == SnackbarResult.ActionPerformed) {
-                                                    viewModel.restoreEntries(deleted)
-                                                }
-                                            }
-                                        }
-                                    }
+                                DiaryMealItem(
+                                    group = group, collapsedByDefault = mealTimePassed(selectedDate, group.defaultHour, nowTime),
+                                    selectedDate = selectedDate, overlays = overlays, viewModel = viewModel,
+                                    canShare = family.members.any { it.canWriteDiary }, snackbarHostState = snackbarHostState, scope = scope,
+                                    onNavigateToSearch = onNavigateToSearch, onNavigateToBarcode = onNavigateToBarcode
                                 )
                               }
                             }
@@ -1310,155 +1144,13 @@ fun DiaryScreen(
       }
     }
 
-    // Edit Food Entry Modal Bottom Sheet
-    editingEntry?.let { entry ->
-        ModalBottomSheet(
-            onDismissRequest = { editingEntry = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ByteSurfaceDark
-        ) {
-            EditFoodEntrySheet(
-                entry = entry,
-                availableMealTypes = mealTypes,
-                entryPhotos = entryPhotos,
-                onEditFood = onEditFood?.let { open -> { foodId -> editingEntry = null; open(foodId) } },
-                onSave = { updatedEntry ->
-                    viewModel.updateEntry(updatedEntry)
-                    editingEntry = null
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Updated ${updatedEntry.foodName}")
-                    }
-                },
-                onDelete = { entryToDelete ->
-                    viewModel.deleteEntry(entryToDelete)
-                    editingEntry = null
-                    scope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = "Deleted ${entryToDelete.foodName}",
-                            actionLabel = "Undo"
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            viewModel.duplicateEntryToNow(entryToDelete)
-                        }
-                    }
-                },
-                onCopy = { entryToCopy ->
-                    activeMoveCopy = MoveCopyTarget(
-                        mode = MoveCopyMode.COPY,
-                        title = entryToCopy.foodName,
-                        subtitle = "${entryToCopy.quantity.roundToInt()}${entryToCopy.unit} • ${entryToCopy.calories.roundToInt()} kcal",
-                        defaultMealName = entryToCopy.mealName,
-                        entries = listOf(entryToCopy),
-                        isEntireMeal = false,
-                        sourceMealName = entryToCopy.mealName
-                    )
-                    editingEntry = null
-                },
-                onDismiss = { editingEntry = null }
-            )
-        }
-    }
+    DiaryOverlays(
+        state = overlays, viewModel = viewModel, recipesViewModel = recipesViewModel, familyViewModel = familyViewModel,
+        family = family, selectedDate = selectedDate, mealTypes = mealTypes, quickLogMeal = quickLogMeal,
+        snackbarHostState = snackbarHostState, scope = scope, entryPhotos = entryPhotos, onEditFood = onEditFood,
+        onOpenRecipe = onOpenRecipe, onImportRecipe = onImportRecipe
+    )
 
-    // Move / Copy Dialog (For Meals, Single Items, or Batch Selected Items)
-    activeMoveCopy?.let { target ->
-        MoveCopyItemsDialog(
-            initialMode = target.mode,
-            title = target.title,
-            subtitle = target.subtitle,
-            sourceDate = selectedDate,
-            defaultMealName = target.defaultMealName,
-            mealTypes = mealTypes,
-            entries = target.entries,
-            onDismiss = { activeMoveCopy = null },
-            onConfirm = { chosenMode, targetDate, targetTypeId, targetMealName, scale ->
-                if (chosenMode == MoveCopyMode.MOVE) {
-                    if (target.isEntireMeal) {
-                        viewModel.moveMeal(selectedDate, target.sourceMealName, targetDate, targetMealName)
-                    } else {
-                        viewModel.moveEntries(target.entries, targetDate, targetTypeId, targetMealName)
-                    }
-                } else {
-                    // A whole meal at its own amount is copied by Sparky; at another amount, food by food
-                    if (target.isEntireMeal && scale == 1f) {
-                        viewModel.copyMeal(selectedDate, target.sourceMealName, targetDate, targetMealName)
-                    } else {
-                        viewModel.copyEntries(target.entries, targetDate, targetTypeId, targetMealName, scale)
-                    }
-                }
-                activeMoveCopy = null
-            }
-        )
-    }
-
-    // Delete / Clear Meal Confirmation Dialog
-    mealToClear?.let { group ->
-        DeleteMealConfirmDialog(
-            mealName = group.mealName,
-            itemCount = group.entries.size,
-            calories = group.calories,
-            onDismiss = { mealToClear = null },
-            onConfirmDelete = {
-                val groupEntries = group.entries
-                viewModel.deleteMeal(selectedDate, group.mealName) {
-                    scope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = "Cleared ${group.mealName} (${groupEntries.size} items)",
-                            actionLabel = "Undo"
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            viewModel.restoreEntries(groupEntries)
-                        }
-                    }
-                }
-                mealToClear = null
-            }
-        )
-    }
-
-    // Hydration Modal Bottom Sheet
-    if (showHydrationSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showHydrationSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ByteSurfaceDark
-        ) {
-            HydrationSheet(
-                todayLogs = waterLogs,
-                containers = waterContainers,
-                currentTotalOz = waterTotalOz,
-                targetOz = waterGoalOz,
-                defaultContainerOz = defaultContainerOz,
-                defaultContainerName = defaultContainerName,
-                onLogWaterOz = { amount, containerId, containerName ->
-                    viewModel.quickAddWaterOz(amount, containerId, containerName)
-                },
-                onSetDefaultContainer = { oz, name ->
-                    viewModel.setDefaultContainer(oz, name)
-                },
-                onDeleteLog = { log ->
-                    viewModel.deleteWaterLog(log)
-                },
-                onDismiss = { showHydrationSheet = false }
-            )
-        }
-    }
-
-    // Bodyweight Log Dialog
-    if (showWeightDialog) {
-        WeightLogDialog(
-            initialWeight = currentWeight?.weight ?: previousWeight?.weight,
-            currentUnit = weightUnit,
-            dateString = selectedDate,
-            onDismiss = { showWeightDialog = false },
-            onSaveWeight = { weight, unit ->
-                viewModel.logWeight(weight = weight, unit = unit)
-                viewModel.saveWeightUnit(unit)
-                showWeightDialog = false
-            }
-        )
-    }
-
-    // Adaptive Calorie & Macro Goal Adjust Dialog
     // A widget asked to share a meal: open the sheet for it once that meal shows up in the day
     LaunchedEffect(openShareFor, loggedMealGroups) {
         val wanted = openShareFor ?: return@LaunchedEffect
@@ -1473,139 +1165,6 @@ fun DiaryScreen(
         }
     }
 
-    // Share a meal with family: split by percent or copy
-    shareTarget?.let { group ->
-        com.bytelog.app.ui.family.ShareMealSheet(
-            mealName = group.mealName,
-            entries = group.entries,
-            members = family.members,
-            onDismiss = { shareTarget = null },
-            onConfirm = { shares, mode ->
-                shareTarget = null
-                familyViewModel?.share(group.entries, shares, mode) { outcomes ->
-                    scope.launch {
-                        val msg = if (outcomes.all { it.ok }) {
-                            outcomes.joinToString("; ") { "${it.member?.displayName}: ${it.sent} item${if (it.sent == 1) "" else "s"}" }.let { "Shared ${group.mealName} — $it" }
-                        } else {
-                            outcomes.filter { !it.ok }.joinToString("; ") { "${it.member?.displayName}: ${it.error?.take(90)}" }.let { "Couldn't share with $it" }
-                        }
-                        snackbarHostState.showSnackbar(msg)
-                    }
-                }
-            }
-        )
-    }
-
-    if (showGoalAdjustDialog) {
-        GoalAdjustDialog(
-            currentTdee = adaptiveCalc.tdee,
-            isAutoAdjustEnabled = autoAdjustEnabled,
-            currentGoalMode = calorieGoalMode,
-            currentGoalOffset = calorieGoalOffset,
-            confidence = adaptiveCalc.confidence,
-            onDismiss = { showGoalAdjustDialog = false },
-            onSaveGoal = { enabled, mode, offset ->
-                viewModel.saveGoalSettings(enabled, mode, offset)
-                showGoalAdjustDialog = false
-            }
-        )
-    }
-
-    // Copy Meal Dialog (Per-meal copy)
-    copyingMealName?.let { mealName ->
-        CopyMealDialog(
-            sourceMealName = mealName,
-            sourceDate = selectedDate,
-            mealTypes = mealTypes,
-            onDismiss = { copyingMealName = null },
-            onCopyMeal = { targetDate, targetMeal ->
-                viewModel.copyMeal(
-                    sourceDate = selectedDate,
-                    sourceMeal = mealName,
-                    targetDate = targetDate,
-                    targetMeal = targetMeal
-                )
-                copyingMealName = null
-            }
-        )
-    }
-
-    // Save Meal Template Dialog
-    savingTemplateMealName?.let { mealName ->
-        SaveMealTemplateDialog(
-            mealName = mealName,
-            dateString = selectedDate,
-            onDismiss = { savingTemplateMealName = null },
-            onSaveTemplate = { tName, desc ->
-                viewModel.saveMealAsTemplate(mealName, desc)
-                savingTemplateMealName = null
-            }
-        )
-    }
-
-    openBatch?.let { opened ->
-        // Show live numbers: the batch may change while the sheet is open.
-        val status = activeBatches.firstOrNull { it.batch.id == opened.batch.id } ?: opened
-        com.bytelog.app.ui.recipes.BatchSheet(
-            status = status,
-            mealTypes = mealTypes,
-            defaultMeal = quickLogMeal,
-            onLog = { meal, portions, grams ->
-                recipesViewModel.logFromBatch(status, selectedDate, meal, portions, grams)
-                openBatch = null
-            },
-            onMove = { location, days -> recipesViewModel.moveBatch(status.batch.id, location, days); openBatch = null },
-            onDiscard = { recipesViewModel.discardBatch(status.batch.id); openBatch = null },
-            onArchive = { recipesViewModel.archiveBatch(status.batch.id); openBatch = null },
-            onDelete = { recipesViewModel.deleteBatch(status.batch.id); openBatch = null },
-            onDismiss = { openBatch = null }
-        )
-    }
-
-    // Meal Templates & Recipes Sheet
-    if (showTemplatesSheet) {
-        val targetName = templateTargetMeal?.mealName ?: mealTypes.firstOrNull()?.name ?: "Meal"
-        val targetId = templateTargetMeal?.mealTypeId ?: mealTypes.firstOrNull()?.id
-        MealTemplatesSheet(
-            sheetState = templatesSheetState,
-            templates = mealTemplates,
-            targetMealName = targetName,
-            onDismiss = { showTemplatesSheet = false },
-            onLogTemplate = { template ->
-                viewModel.logTemplateToDiary(template, targetName, targetId)
-                showTemplatesSheet = false
-            },
-            onDeleteTemplate = { templateId ->
-                viewModel.deleteTemplate(templateId)
-            },
-            onOpenRecipeBuilder = {
-                showTemplatesSheet = false
-                showRecipeBuilderSheet = true
-            },
-            perServing = remember(recipeViews) { recipeViews.associate { it.template.id to it.perServing } },
-            onOpenRecipe = { id ->
-                showTemplatesSheet = false
-                onOpenRecipe(id)
-            },
-            onImportRecipe = {
-                showTemplatesSheet = false
-                onImportRecipe()
-            }
-        )
-    }
-
-    // Recipe Builder Sheet
-    if (showRecipeBuilderSheet) {
-        RecipeBuilderSheet(
-            sheetState = recipeBuilderSheetState,
-            searchFoods = recipesViewModel::searchFoods,
-            onDismiss = { showRecipeBuilderSheet = false },
-            onSaveRecipe = { built ->
-                recipesViewModel.saveBuiltRecipe(built)
-                showRecipeBuilderSheet = false
-            }
-        )
-    }
 }
 
 /** How long after a meal's usual hour it stays open on the diary before folding away. */
