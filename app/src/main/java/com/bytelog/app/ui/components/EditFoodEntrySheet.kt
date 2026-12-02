@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +70,8 @@ fun EditFoodEntrySheet(
     onDelete: (entry: FoodEntry) -> Unit,
     onCopy: ((entry: FoodEntry) -> Unit)? = null,
     entryPhotos: com.bytelog.app.data.remote.SparkyEntryPhotos? = null,
+    /** Opens the food itself (name, nutrition, picture) in the food editor; hidden for entries without a food. */
+    onEditFood: ((foodId: String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -125,6 +129,15 @@ fun EditFoodEntrySheet(
                         color = ByteCreamMuted,
                         fontSize = 13.sp
                     )
+                }
+            }
+            val foodId = entry.foodId?.takeIf { it.isNotBlank() }
+            if (onEditFood != null && foodId != null) {
+                // This entry's amount is edited below; the food it comes from (macros, name, picture) is edited here
+                TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onEditFood(foodId) }) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = ByteTomato, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Edit food", color = ByteTomato, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             IconButton(onClick = onDismiss) {

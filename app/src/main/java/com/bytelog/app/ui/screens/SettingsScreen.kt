@@ -1023,7 +1023,7 @@ fun SettingsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "${oz.toInt()} oz",
+                                text = "${oz.roundToInt()} oz",
                                 color = if (isSelected) MacroProtein else ByteCream,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold

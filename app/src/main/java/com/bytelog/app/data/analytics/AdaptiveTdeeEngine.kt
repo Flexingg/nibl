@@ -1,5 +1,6 @@
 package com.bytelog.app.data.analytics
 
+import kotlin.math.roundToInt
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.WeightEntry
 import java.time.LocalDate
@@ -49,9 +50,9 @@ object AdaptiveTdeeEngine {
         return weights.filter { it.weight > 0f }.map { entry ->
             val entryUnit = entry.unit.ifBlank { targetUnit }
             val converted = if (entryUnit.equals("kg", ignoreCase = true) && isLbs) {
-                (entry.weight * KG_TO_LBS * 10).toInt() / 10f
+                (entry.weight * KG_TO_LBS * 10).roundToInt() / 10f
             } else if (entryUnit.equals("lbs", ignoreCase = true) && !isLbs) {
-                (entry.weight * LBS_TO_KG * 10).toInt() / 10f
+                (entry.weight * LBS_TO_KG * 10).roundToInt() / 10f
             } else {
                 entry.weight
             }

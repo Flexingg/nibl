@@ -192,20 +192,6 @@ fun MultiAddTray(
 
         // Log everything; the meal it goes to can be switched right beside it
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (editing && onAdd != null) {
-            MorphButton(
-                { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onAdd() },
-                Modifier.weight(1f).height(56.dp),
-                cs.secondaryContainer,
-                description = "Add ${active?.foodName.orEmpty()} to the tray and keep adding"
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text("Add", color = cs.onSecondaryContainer, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
-            }
-        }
         MorphButton(
             { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLogAll() },
             Modifier.weight(1f).height(56.dp),
@@ -215,7 +201,7 @@ fun MultiAddTray(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.size(8.dp))
-                // Beside Add there's only room for the verb; the meal shows once the editor is closed
+                // Next to Add there's only room for the verb; the meal shows once the editor is closed
                 if (editing) Text(
                     if (stagedEntries.size == 1) verb else "$verb all ${stagedEntries.size}",
                     color = cs.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
@@ -229,6 +215,21 @@ fun MultiAddTray(
                     Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(cs.onPrimary.copy(alpha = 0.16f))
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                 ) { Text("$totalCalories kcal", color = cs.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+        // Add sits on the right, under the thumb, for the "keep adding" flow; Log is on the left
+        if (editing && onAdd != null) {
+            MorphButton(
+                { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onAdd() },
+                Modifier.weight(1f).height(56.dp),
+                cs.secondaryContainer,
+                description = "Add ${active?.foodName.orEmpty()} to the tray and keep adding"
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Add", color = cs.onSecondaryContainer, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
             }
         }
         if (onPickDays != null) {

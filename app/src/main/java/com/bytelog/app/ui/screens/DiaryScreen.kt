@@ -170,6 +170,8 @@ fun DiaryScreen(
     onOpenProgressPhotos: () -> Unit = {},
     onOpenMealie: () -> Unit = {},
     onOpenHealthConnect: () -> Unit = {},
+    /** Opens a food in the food editor (from an entry's edit sheet). */
+    onEditFood: ((foodId: String) -> Unit)? = null,
     /** Progress photos for the photos tile, newest first, and a way to load a small picture of one. */
     progressPhotos: kotlinx.coroutines.flow.StateFlow<List<com.bytelog.app.data.photos.ProgressPhotoItem>>? = null,
     loadPhoto: (suspend (com.bytelog.app.data.photos.ProgressPhotoItem) -> android.graphics.Bitmap?)? = null,
@@ -1311,6 +1313,7 @@ fun DiaryScreen(
                 entry = entry,
                 availableMealTypes = mealTypes,
                 entryPhotos = entryPhotos,
+                onEditFood = onEditFood?.let { open -> { foodId -> editingEntry = null; open(foodId) } },
                 onSave = { updatedEntry ->
                     viewModel.updateEntry(updatedEntry)
                     editingEntry = null

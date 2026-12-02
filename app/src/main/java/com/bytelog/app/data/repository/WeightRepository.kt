@@ -1,5 +1,6 @@
 package com.bytelog.app.data.repository
 
+import kotlin.math.roundToInt
 import com.bytelog.app.data.local.db.WeightDao
 import com.bytelog.app.data.local.model.WeightEntry
 import com.bytelog.app.data.remote.SparkyApiClient
@@ -56,7 +57,7 @@ class WeightRepository(
                         entry.weight * LBS_TO_KG
                     }
                     entry.copy(
-                        weight = (newWeight * 10).toInt() / 10f,
+                        weight = (newWeight * 10).roundToInt() / 10f,
                         unit = newUnit,
                         updatedAt = System.currentTimeMillis()
                     )
@@ -131,7 +132,7 @@ class WeightRepository(
             if (remoteWeightKg != null && remoteWeightKg > 0f) {
                 val currentUnit = settingsRepository.weightUnit.first()
                 val displayWeight = if (currentUnit.equals("lbs", ignoreCase = true)) {
-                    (remoteWeightKg * KG_TO_LBS * 10).toInt() / 10f
+                    (remoteWeightKg * KG_TO_LBS * 10).roundToInt() / 10f
                 } else {
                     remoteWeightKg
                 }
@@ -163,7 +164,7 @@ class WeightRepository(
                     val isLbs = currentUnit.equals("lbs", ignoreCase = true)
                     val keep = pendingDates()
                     val entries = list.filter { (date, _) -> date !in keep }.map { (date, kg) ->
-                        val displayW = if (isLbs) (kg * KG_TO_LBS * 10).toInt() / 10f else kg
+                        val displayW = if (isLbs) (kg * KG_TO_LBS * 10).roundToInt() / 10f else kg
                         WeightEntry(
                             entryDate = date,
                             weight = displayW,
@@ -191,7 +192,7 @@ class WeightRepository(
             if (needFix.isNotEmpty()) {
                 val fixed = needFix.map { entry ->
                     entry.copy(
-                        weight = ((entry.weight * KG_TO_LBS) * 10).toInt() / 10f,
+                        weight = ((entry.weight * KG_TO_LBS) * 10).roundToInt() / 10f,
                         updatedAt = System.currentTimeMillis()
                     )
                 }

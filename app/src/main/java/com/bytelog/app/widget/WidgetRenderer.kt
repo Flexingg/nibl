@@ -1,5 +1,6 @@
 package com.bytelog.app.widget
 
+import kotlin.math.roundToInt
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -214,13 +215,13 @@ object WidgetRenderer {
         cv.glassPanel(pill, 19f, c)
         val pillPath = Path().apply { addRoundRect(pill, 19f, 19f, Path.Direction.CW) }
         cv.save(); cv.clipPath(pillPath)
-        val wf = fraction(d.waterOz.toInt(), d.waterGoalOz.toInt(), floor = 0f)
+        val wf = fraction(d.waterOz.roundToInt(), d.waterGoalOz.roundToInt(), floor = 0f)
         if (wf > 0f) cv.drawRect(RectF(pill.left, pill.top, pill.left + pill.width() * wf, pill.bottom), Paint().apply {
             shader = LinearGradient(pill.left, 0f, pill.left + pill.width() * wf, 0f, withAlpha(c.water, 0.12f), withAlpha(c.water, 0.42f), Shader.TileMode.CLAMP)
         })
         cv.restore()
         cv.icon(DROP, 34f, 139f, 16f, c.water, 2.2f)
-        cv.text("${d.waterOz.toInt()} / ${d.waterGoalOz.toInt()} oz", 48f, 144f, 13f, 600, c.text)
+        cv.text("${d.waterOz.roundToInt()} / ${d.waterGoalOz.roundToInt()} oz", 48f, 144f, 13f, 600, c.text)
         cv.accentPill(RectF(171f, 125f, 199f, 153f), 14f, c, c.waterLight, c.water)
         cv.icon(PLUS, 185f, 139f, 14f, c.onWater, 2.6f)
 
@@ -285,8 +286,8 @@ object WidgetRenderer {
         val ink = if (inWater) c.onWater else c.onGlass
         cv.icon(DROP, 22f, 20f, 13f, ink, 2.2f)
         cv.text("Water", 32f, 24.5f, 12f, 600, ink, Paint.Align.LEFT)
-        cv.text("${d.waterOz.toInt()}", 85f, 94f, 42f, 600, ink, Paint.Align.CENTER)
-        cv.text("of ${d.waterGoalOz.toInt()} oz", 85f, 113f, 11.5f, 500, ink, Paint.Align.CENTER)
+        cv.text("${d.waterOz.roundToInt()}", 85f, 94f, 42f, 600, ink, Paint.Align.CENTER)
+        cv.text("of ${d.waterGoalOz.roundToInt()} oz", 85f, 113f, 11.5f, 500, ink, Paint.Align.CENTER)
         // The add button: a drop of water on the glass, frosted where it floats in the water
         val badge = RectF(118f, 118f, 158f, 158f)
         if (inWater) cv.glassPanel(badge, 20f, c, ColorUtils.setAlphaComponent(Color.White.toArgb(), if (c.dark) 60 else 150))

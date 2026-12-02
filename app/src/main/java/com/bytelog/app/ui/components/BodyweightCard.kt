@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.components
 
+import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -255,13 +256,13 @@ fun BodyweightCard(
     }
 }
 
-/** A weigh-in expressed in the unit the user chose, rounded down to one decimal like the card shows it. */
+/** A weigh-in expressed in the unit the user chose, rounded to one decimal like the card shows it. */
 fun displayWeight(entry: WeightEntry, targetUnit: String): Float {
     val entryIsLbs = entry.unit.ifBlank { targetUnit }.equals("lbs", ignoreCase = true)
     val targetIsLbs = targetUnit.equals("lbs", ignoreCase = true)
     return when {
-        entryIsLbs && !targetIsLbs -> (entry.weight * 0.45359237f * 10).toInt() / 10f
-        !entryIsLbs && targetIsLbs -> (entry.weight * 2.20462262f * 10).toInt() / 10f
+        entryIsLbs && !targetIsLbs -> (entry.weight * 0.45359237f * 10).roundToInt() / 10f
+        !entryIsLbs && targetIsLbs -> (entry.weight * 2.20462262f * 10).roundToInt() / 10f
         else -> entry.weight
     }
 }

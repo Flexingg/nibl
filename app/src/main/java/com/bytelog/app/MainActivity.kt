@@ -317,6 +317,7 @@ fun ByteLogNavHost(
                 onOpenProgressPhotos = { navController.navigate("progress_photos") { launchSingleTop = true } },
                 onOpenMealie = { navController.navigate("mealie") { launchSingleTop = true } },
                 onOpenHealthConnect = { navController.navigate("health_connect_detail") { launchSingleTop = true } },
+                onEditFood = { id -> navController.navigate("food/${android.net.Uri.encode(id)}") { launchSingleTop = true } },
                 updateBanner = { modifier -> com.bytelog.app.ui.components.UpdateBanner(app.appUpdater, settingsRepo, modifier) },
                 progressPhotos = app.progressPhotoRepository.photos,
                 loadPhoto = { item -> app.progressPhotoRepository.loadBitmap(item, maxDim = 320) },
