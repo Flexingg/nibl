@@ -26,7 +26,8 @@ class HomeLayoutTest {
         // Saved before "What fits?" and the trends card existed (and with an unknown section from the future)
         val old = HomeLayout.parse("meals,quick_meals,fridge,someday_section")
         assertEquals(HomeSection.values().size, old.order.size)
-        assertEquals(listOf(HomeSection.WEEKLY_REVIEW, HomeSection.MEALS), old.order.take(2))
+        assertEquals(HomeSection.WEEKLY_REVIEW, old.order.first())
+        assertEquals(HomeSection.values().toList().takeWhile { it != HomeSection.LEFTOVERS }, old.order.takeWhile { it != HomeSection.MEALS })
         assertTrue(old.order.indexOf(HomeSection.MEALS) < old.order.indexOf(HomeSection.QUICK_LOG))
     }
 

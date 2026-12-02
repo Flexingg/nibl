@@ -544,9 +544,10 @@ fun SettingsScreen(
                             scope.launch {
                                 isManualSyncing = true
                                 val today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-                                val res = foodRepository.syncDateWithServer(today)
-                                waterRepository?.syncWaterForDate(today)
-                                weightRepository?.syncWeightForDate(today)
+                                // Food, water and weight together through the one sync engine (all three at once)
+                                val res = if (waterRepository != null && weightRepository != null) {
+                                    com.bytelog.app.data.sync.SyncEngine(foodRepository, waterRepository, weightRepository).syncDay(today).food
+                                } else foodRepository.syncDateWithServer(today)
                                 weightRepository?.repairKgStoredAsLbs()
                                 weightRepository?.syncWeightHistory()
                                 mealTemplateRepository?.refreshTemplates()

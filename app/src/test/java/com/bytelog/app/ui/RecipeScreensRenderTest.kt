@@ -302,6 +302,9 @@ class RecipeScreensRenderTest {
             )
         )
         setDiary()
+        // Breakfast folds away once its time has passed: open it, whatever the time the test runs at
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Test Oats").fetchSemanticsNodes().isNotEmpty() || compose.hasFoldedMeal() }
+        compose.openFoldedMeals()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Test Oats").fetchSemanticsNodes().isNotEmpty() }
         val root = compose.onRoot()
 
@@ -336,6 +339,8 @@ class RecipeScreensRenderTest {
         compose.waitForIdle()
         val lists = compose.onAllNodes(androidx.compose.ui.test.hasScrollToKeyAction())
         (0 until lists.fetchSemanticsNodes().size).firstOrNull { i -> runCatching { lists[i].performScrollToKey("Breakfast") }.isSuccess }
+        compose.waitForIdle()
+        compose.openFoldedMeals()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Test Oats").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Test Oats").performTouchInput { swipeLeft(startX = width * 0.9f, endX = -width * 0.2f, durationMillis = 250) }
         compose.waitUntil(5_000) { kotlinx.coroutines.runBlocking { db.foodEntryDao().getEntriesForDateOnce(today) }.none { it.id == "e-oats" && it.syncStatus != com.bytelog.app.data.local.model.FoodEntry.SYNC_STATUS_PENDING_DELETE } }

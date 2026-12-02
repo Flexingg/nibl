@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -84,27 +85,22 @@ class WeightRepository(
             )
             weightDao.insertOrUpdate(entry)
 
-            // Sparky Fitness check-in API expects weight in KG!
-            val weightInKg = if (resolvedUnit.equals("lbs", ignoreCase = true)) {
-                weight * LBS_TO_KG
-            } else {
-                weight
-            }
-
-            // Not one read from Health Connect: it's there already
+            // Not one read from Health Connect: it's there already (Sparky takes kg, whatever the phone shows)
+            val weightInKg = if (resolvedUnit.equals("lbs", ignoreCase = true)) weight * LBS_TO_KG else weight
             if (!fromHealthConnect) runCatching { afterLog?.invoke(date, weightInKg.toDouble(), bodyFatPercentage?.toDouble()) }
 
-            val remoteResult = sparkyApiClient.upsertWeight(date, weightInKg, bodyFatPercentage)
-            if (remoteResult.isSuccess) {
-                weightDao.insertOrUpdate(entry.copy(syncStatus = WeightEntry.SYNC_STATUS_SYNCED))
-            }
+            // Sent like every other change: saved as pending above, marked sent once Sparky has it
+            try { pushPendingWeights() } catch (_: Exception) {}
         }
     }
+
+    /** One weigh-in is sent at a time, so a save and a sync never send (and mark) the same one twice. */
+    private val pushLock = kotlinx.coroutines.sync.Mutex()
 
     /**
      * Sends weigh-ins made on the phone that Sparky hasn't accepted yet. Returns how many are still waiting.
      */
-    suspend fun pushPendingWeights(): Int = withContext(Dispatchers.IO) {
+    suspend fun pushPendingWeights(): Int = withContext(Dispatchers.IO) { pushLock.withLock {
         var failed = 0
         for (entry in weightDao.getPendingWeights()) {
             val kg = if (entry.unit.equals("lbs", ignoreCase = true)) entry.weight * LBS_TO_KG else entry.weight
@@ -116,7 +112,7 @@ class WeightRepository(
             } else failed++
         }
         failed
-    }
+    } }
 
     suspend fun countPending(): Int = withContext(Dispatchers.IO) { weightDao.getPendingWeights().size }
 

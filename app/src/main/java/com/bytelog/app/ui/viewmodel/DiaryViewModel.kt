@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -89,6 +90,12 @@ class DiaryViewModel(
     val syncMessage: SharedFlow<String> = _syncMessage.asSharedFlow()
 
     private val _serverAdaptiveTdee = MutableStateFlow<AdaptiveTdeeResult?>(null)
+
+    /** Food, water and weight are sent and brought back through one engine, all three at once. */
+    private val sync = com.bytelog.app.data.sync.SyncEngine(foodRepository, waterRepository, weightRepository)
+
+    /** Syncs in flight; the spinner shows while any is running (days can be flicked through faster than they sync). */
+    private var syncsRunning = 0
 
     private val _selectedChartRangeDays = MutableStateFlow(30)
     val selectedChartRangeDays: StateFlow<Int> = _selectedChartRangeDays.asStateFlow()
@@ -798,65 +805,67 @@ class DiaryViewModel(
         }
     }
 
-    fun syncSelectedDate() {
-        viewModelScope.launch {
-            _isSyncing.value = true
-            try {
-                foodRepository.syncDateWithServer(_selectedDate.value)
-                waterRepository.syncWaterForDate(_selectedDate.value)
-                weightRepository.syncWeightForDate(_selectedDate.value)
-                weightRepository.repairKgStoredAsLbs()
-                weightRepository.syncWeightHistory()
+    /** Brings Sparky's adaptive TDEE for [date] in, unless another day has been chosen since. */
+    private suspend fun refreshServerTdee(date: String) {
+        val client = sparkyApiClient ?: return
+        val res = try { client.fetchAdaptiveTdee(date) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return }
+        if (res.isSuccess && date == _selectedDate.value) _serverAdaptiveTdee.value = res.getOrNull()
+    }
 
-                sparkyApiClient?.let { client ->
-                    val tdeeRes = client.fetchAdaptiveTdee(_selectedDate.value)
-                    if (tdeeRes.isSuccess) {
-                        _serverAdaptiveTdee.value = tdeeRes.getOrNull()
-                    }
+    private inline fun syncing(block: () -> Unit) {
+        syncsRunning++; _isSyncing.value = true
+        try { block() } finally { syncsRunning--; if (syncsRunning == 0) _isSyncing.value = false }
+    }
+
+    /**
+     * Brings the day being shown up to date. Food, water, weight and the TDEE estimate don't depend on each other,
+     * so they run side by side; the weight history and its unit repair run once, when the diary opens (see init).
+     */
+    fun syncSelectedDate() {
+        val date = _selectedDate.value
+        viewModelScope.launch {
+            syncing {
+                kotlinx.coroutines.coroutineScope {
+                    launch { refreshServerTdee(date) }
+                    sync.syncDay(date)
                 }
-            } catch (_: Exception) {
-            } finally {
-                _isSyncing.value = false
             }
         }
     }
 
     fun manualSync() {
+        val date = _selectedDate.value
         viewModelScope.launch {
-            _isSyncing.value = true
-            try {
-                val foodRes = foodRepository.syncDateWithServer(_selectedDate.value)
-                val waterRes = waterRepository.syncWaterForDate(_selectedDate.value)
-                weightRepository.syncWeightForDate(_selectedDate.value)
-                mealTemplateRepository.refreshTemplates()
-
-                val tdeeRes = sparkyApiClient?.fetchAdaptiveTdee(_selectedDate.value)
-                if (tdeeRes?.isSuccess == true) {
-                    _serverAdaptiveTdee.value = tdeeRes.getOrNull()
-                }
-
-                // Anything Sparky still hasn't accepted stays on the phone and is sent again next time
-                val waiting = foodRepository.countPendingSync() + waterRepository.countPending() + weightRepository.countPending()
-                val reason = foodRepository.lastPushError?.let { " Sparky said: ${it.take(120)}" } ?: ""
-                foodRes.fold(
-                    onSuccess = { count ->
-                        val waterInfo = if (waterRes.isSuccess) ", ${waterRes.getOrNull()?.toInt() ?: 0} oz water" else ""
-                        _syncMessage.emit(
-                            if (waiting > 0) "Synced $count foods$waterInfo. $waiting change(s) are kept on this phone and will be sent next sync.$reason"
-                            else "Synced with Sparky: $count foods$waterInfo, everything from this phone is uploaded"
-                        )
-                    },
-                    onFailure = { err ->
-                        _syncMessage.emit(
-                            "Couldn't reach Sparky (${err.message ?: "connection error"}). Nothing was removed; " +
-                                (if (waiting > 0) "$waiting change(s) are waiting on this phone." else "your diary is unchanged.")
-                        )
+            syncing {
+                try {
+                    val (day, _) = kotlinx.coroutines.coroutineScope {
+                        val templates = async { runCatching { mealTemplateRepository.refreshTemplates() } }
+                        launch { refreshServerTdee(date) }
+                        sync.syncDay(date) to templates.await()
                     }
-                )
-            } catch (e: Exception) {
-                _syncMessage.emit("Sync error: ${e.message ?: "Unknown error"}")
-            } finally {
-                _isSyncing.value = false
+                    // Anything Sparky still hasn't accepted stays on the phone and is sent again next time
+                    val waiting = day.waiting
+                    val reason = day.pushError?.let { " Sparky said: ${it.take(120)}" } ?: ""
+                    day.food.fold(
+                        onSuccess = { count ->
+                            val waterInfo = day.waterOz.getOrNull()?.let { ", ${it.roundToInt()} oz water" } ?: ""
+                            _syncMessage.emit(
+                                if (waiting > 0) "Synced $count foods$waterInfo. $waiting change(s) are kept on this phone and will be sent next sync.$reason"
+                                else "Synced with Sparky: $count foods$waterInfo, everything from this phone is uploaded"
+                            )
+                        },
+                        onFailure = { err ->
+                            _syncMessage.emit(
+                                "Couldn't reach Sparky (${err.message ?: "connection error"}). Nothing was removed; " +
+                                    (if (waiting > 0) "$waiting change(s) are waiting on this phone." else "your diary is unchanged.")
+                            )
+                        }
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _syncMessage.emit("Sync error: ${e.message ?: "Unknown error"}")
+                }
             }
         }
     }

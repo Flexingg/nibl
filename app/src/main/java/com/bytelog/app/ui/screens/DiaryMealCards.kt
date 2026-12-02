@@ -1,5 +1,8 @@
 package com.bytelog.app.ui.screens
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.ExperimentalFoundationApi
 import com.bytelog.app.ui.theme.fluidBackdrop
 import androidx.compose.foundation.background
@@ -191,13 +194,50 @@ fun MealCard(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
+      // Swipe the header right to add a food, left to copy the meal; hold it for everything else
+      val headerShape = if (hasBottom) RoundedCornerShape(topStart = segOuter, topEnd = segOuter, bottomStart = segInner, bottomEnd = segInner)
+          else RoundedCornerShape(segOuter)
+      val headerSwipe = rememberSwipeToDismissBoxState(
+          confirmValueChange = { value ->
+              when (value) {
+                  SwipeToDismissBoxValue.StartToEnd -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onAddFood(); false }
+                  SwipeToDismissBoxValue.EndToStart -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onCopyMeal(); false }
+                  else -> false
+              }
+          }
+      )
+      SwipeToDismissBox(
+        state = headerSwipe,
+        enableDismissFromStartToEnd = !isSelectionMode,
+        enableDismissFromEndToStart = !isSelectionMode,
+        backgroundContent = {
+            val adding = headerSwipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val active = headerSwipe.dismissDirection != SwipeToDismissBoxValue.Settled
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(headerShape)
+                    .background(if (!active) Color.Transparent else if (adding) ByteTomato else MacroProtein)
+                    .padding(horizontal = 18.dp),
+                contentAlignment = if (adding) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                if (active) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(
+                        if (adding) Icons.Default.Add else Icons.Default.ContentCopy, contentDescription = null,
+                        tint = if (adding) ByteOnTomato else Color.White, modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        if (adding) "Add food" else "Copy meal", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        color = if (adding) ByteOnTomato else Color.White
+                    )
+                }
+            }
+        }
+      ) {
       Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(
-                if (hasBottom) RoundedCornerShape(topStart = segOuter, topEnd = segOuter, bottomStart = segInner, bottomEnd = segInner)
-                else RoundedCornerShape(segOuter)
-            )
+            .clip(headerShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(14.dp)
       ) {
@@ -262,23 +302,27 @@ fun MealCard(
                 }
             }
         } else {
-            // Meal Header Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            // Meal header: no buttons. Tap folds or opens the foods, double-tap copies yesterday's, hold opens the
+            // menu, and a swipe adds (right) or copies the meal (left).
+            Box(Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
+                        .semantics {
+                            customActions = listOf(
+                                CustomAccessibilityAction("Add food") { onAddFood(); true },
+                                CustomAccessibilityAction("Copy $mealName") { onCopyMeal(); true },
+                                CustomAccessibilityAction("Meal options") { menuExpanded = true; true }
+                            )
+                        }
                         .combinedClickable(
-                            onClickLabel = if (collapsed) "Show foods" else "Hide foods",
+                            onClickLabel = if (entries.isEmpty()) "Add food" else if (collapsed) "Show foods" else "Hide foods",
+                            onLongClickLabel = "Meal options",
                             onClick = {
-                                if (entries.isNotEmpty()) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    collapsed = !collapsed
-                                }
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                // An empty meal has nothing to fold: a tap adds to it instead
+                                if (entries.isNotEmpty()) collapsed = !collapsed else onAddFood()
                             },
                             onDoubleClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -305,7 +349,9 @@ fun MealCard(
                             Text("F ${fat.roundToInt()}g", color = MacroFat, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    if (collapsed && entries.isNotEmpty() && !isSelectionMode) {
+                    if (entries.isEmpty()) {
+                        Text("Tap or swipe right to add · hold for more", color = ByteCreamMuted, fontSize = 11.sp)
+                    } else if (collapsed) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 "${entries.size} ${if (entries.size == 1) "food" else "foods"} · tap to show",
@@ -319,209 +365,28 @@ fun MealCard(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    if (entries.isNotEmpty() && onShare != null) {
-                        IconButton(
-                            onClick = onShare,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Groups,
-                                contentDescription = "Share $mealName with family",
-                                tint = ByteCreamMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    if (entries.isNotEmpty()) {
-                        IconButton(
-                            onClick = onSaveTemplate,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.BookmarkAdd,
-                                contentDescription = "Save $mealName as Template",
-                                tint = ByteCreamMuted,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onCopyMeal,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy $mealName",
-                            tint = ByteCreamMuted,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onOpenTemplates,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.RestaurantMenu,
-                            contentDescription = "Templates & Recipes",
-                            tint = ByteCreamMuted,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(ByteSurfaceVariantDark)
-                            .combinedClickable(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onAddFood()
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onAddFoodLongClick()
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Add food to $mealName (Hold for Barcode)",
-                            tint = ByteTomato,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    // 3-dots Menu for Full Meal Actions
-                    Box {
-                        IconButton(
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Meal Options",
-                                tint = ByteCreamMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            modifier = Modifier.background(ByteSurfaceDark)
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Move Meal...", color = ByteCream) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.DriveFileMove,
-                                        contentDescription = null,
-                                        tint = ByteTomato,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onMoveMeal()
-                                }
-                            )
-
-                            DropdownMenuItem(
-                                text = { Text("Copy Meal...", color = ByteCream) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCopy,
-                                        contentDescription = null,
-                                        tint = MacroProtein,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onCopyMeal()
-                                }
-                            )
-
-                            DropdownMenuItem(
-                                text = { Text("Copy Yesterday's $mealName", color = ByteCream) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.History,
-                                        contentDescription = null,
-                                        tint = ByteCreamMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onHeaderDoubleClick()
-                                }
-                            )
-
-                            if (entries.isNotEmpty()) {
-                                DropdownMenuItem(
-                                    text = { Text("Select Items...", color = ByteCream) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.SelectAll,
-                                            contentDescription = null,
-                                            tint = ByteCreamMuted,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        isSelectionMode = true
-                                    }
-                                )
-
-                                DropdownMenuItem(
-                                    text = { Text("Save as Template", color = ByteCream) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.BookmarkAdd,
-                                            contentDescription = null,
-                                            tint = ByteCreamMuted,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onSaveTemplate()
-                                    }
-                                )
-
-                                DropdownMenuItem(
-                                    text = { Text("Clear Meal", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = null,
-                                            tint = Color(0xFFEF4444),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onClearMeal()
-                                    }
-                                )
-                            }
-                        }
-                    }
+                // Everything the header used to show as buttons, opened by holding it
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    MealMenu(
+                        expanded = menuExpanded,
+                        onDismiss = { menuExpanded = false },
+                        mealName = mealName,
+                        hasFoods = entries.isNotEmpty(),
+                        onAddFood = onAddFood,
+                        onScanBarcode = onAddFoodLongClick,
+                        onCopyMeal = onCopyMeal,
+                        onCopyYesterday = onHeaderDoubleClick,
+                        onMoveMeal = onMoveMeal,
+                        onOpenTemplates = onOpenTemplates,
+                        onSaveTemplate = onSaveTemplate,
+                        onShare = onShare,
+                        onSelect = { isSelectionMode = true },
+                        onClearMeal = onClearMeal
+                    )
                 }
             }
         }
-
+      }
       }
 
         // Entries List (folded away once the meal's time has passed, until the header is tapped)
@@ -1151,3 +1016,43 @@ internal fun InlineEntryEditor(
 internal fun eatenTimePrefix(entryTime: String?, use24h: Boolean): String =
     com.bytelog.app.ui.components.EatenAtText.parse(entryTime)?.let { com.bytelog.app.ui.components.EatenAtText.time(it, use24h) + " • " }.orEmpty()
 
+/** A meal's actions, opened by holding its header. */
+@Composable
+private fun MealMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    mealName: String,
+    hasFoods: Boolean,
+    onAddFood: () -> Unit,
+    onScanBarcode: () -> Unit,
+    onCopyMeal: () -> Unit,
+    onCopyYesterday: () -> Unit,
+    onMoveMeal: () -> Unit,
+    onOpenTemplates: () -> Unit,
+    onSaveTemplate: () -> Unit,
+    onShare: (() -> Unit)?,
+    onSelect: () -> Unit,
+    onClearMeal: () -> Unit
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.background(ByteSurfaceDark)) {
+        @Composable
+        fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, danger: Boolean = false, action: () -> Unit) =
+            DropdownMenuItem(
+                text = { Text(label, color = if (danger) Color(0xFFEF4444) else ByteCream, fontWeight = if (danger) FontWeight.Bold else null) },
+                leadingIcon = { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp)) },
+                onClick = { onDismiss(); action() }
+            )
+        item("Add food", Icons.Default.Add, ByteTomato, action = onAddFood)
+        item("Scan a barcode", Icons.Default.QrCodeScanner, ByteTomato, action = onScanBarcode)
+        item("Templates & recipes", Icons.Default.RestaurantMenu, ByteCreamMuted, action = onOpenTemplates)
+        item("Copy meal...", Icons.Default.ContentCopy, MacroProtein, action = onCopyMeal)
+        item("Copy yesterday's $mealName", Icons.Default.History, ByteCreamMuted, action = onCopyYesterday)
+        if (hasFoods) {
+            item("Move meal...", Icons.AutoMirrored.Filled.DriveFileMove, ByteTomato, action = onMoveMeal)
+            item("Save as template", Icons.Default.BookmarkAdd, ByteCreamMuted, action = onSaveTemplate)
+            if (onShare != null) item("Share with family", Icons.Default.Groups, ByteCreamMuted, action = onShare)
+            item("Select items...", Icons.Default.SelectAll, ByteCreamMuted, action = onSelect)
+            item("Clear meal", Icons.Default.Delete, Color(0xFFEF4444), danger = true, action = onClearMeal)
+        }
+    }
+}

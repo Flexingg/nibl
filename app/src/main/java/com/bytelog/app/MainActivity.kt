@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -174,24 +175,28 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    var showAnimatedSplash by remember { mutableStateOf(true) }
+                    // Once per launch: not again when the screen rotates or the activity is rebuilt
+                    var showAnimatedSplash by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(savedInstanceState == null) }
 
-                    if (showAnimatedSplash) {
-                        AnimatedSplashScreen(
-                            onSplashFinished = {
-                                showAnimatedSplash = false
-                            }
-                        )
-                    } else {
-                        ByteLogNavHost(
-                            app = app,
-                            foodRepo = foodRepo,
-                            settingsRepo = settingsRepo,
-                            sharedText = sharedText.value,
-                            onSharedTextConsumed = { sharedText.value = null },
-                            widgetDestination = widgetDestination.value,
-                            onWidgetDestinationConsumed = { widgetDestination.value = null }
-                        )
+                    // The app starts underneath the splash, so the diary loads and syncs while it plays rather
+                    // than after it; the splash's last frames grow into the app's background and reveal it ready.
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                        androidx.compose.foundation.layout.Box(
+                            if (showAnimatedSplash) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()
+                        ) {
+                            ByteLogNavHost(
+                                app = app,
+                                foodRepo = foodRepo,
+                                settingsRepo = settingsRepo,
+                                sharedText = sharedText.value,
+                                onSharedTextConsumed = { sharedText.value = null },
+                                widgetDestination = widgetDestination.value,
+                                onWidgetDestinationConsumed = { widgetDestination.value = null }
+                            )
+                        }
+                        if (showAnimatedSplash) {
+                            AnimatedSplashScreen(onSplashFinished = { showAnimatedSplash = false })
+                        }
                     }
                 }
             }
