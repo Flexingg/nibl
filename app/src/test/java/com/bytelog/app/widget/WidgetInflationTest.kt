@@ -30,9 +30,13 @@ class WidgetInflationTest {
     private fun place(kind: WidgetKind, layout: Int): View {
         val shadow = shadowOf(AppWidgetManager.getInstance(app))
         val id = shadow.createWidget(kind.providerClass(), layout)
-        runBlocking { WidgetUpdater.update(app, kind, intArrayOf(id), WidgetData.Sample) }
+        // The provider redraws the new widget in the background; let that finish so it can't land over this update
+        runBlocking { WidgetWork.awaitIdle(); WidgetUpdater.update(app, kind, intArrayOf(id), WidgetData.Sample) }
         return shadow.getViewFor(id)
     }
+
+    /** A redraw still running from this test must not land on the next test's widget (ids start over each test). */
+    @org.junit.After fun finishWidgetWork() = runBlocking { WidgetWork.awaitIdle() }
 
     private val layouts = mapOf(
         WidgetKind.TODAY to R.layout.widget_today, WidgetKind.CALORIES to R.layout.widget_calories,

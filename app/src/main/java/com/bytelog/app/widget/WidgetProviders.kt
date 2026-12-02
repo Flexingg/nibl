@@ -8,6 +8,8 @@ import android.content.Intent
 import android.os.Bundle
 import com.bytelog.app.ByteLogApplication
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -23,13 +25,31 @@ abstract class BaseWidgetProvider(private val kind: WidgetKind) : AppWidgetProvi
     private fun refresh(context: Context, ids: IntArray) {
         val app = context.applicationContext as ByteLogApplication
         val pending = goAsync()
-        app.applicationScope.launch(Dispatchers.Default) {
+        WidgetWork.track(app.applicationScope.launch(Dispatchers.Default) {
             try {
                 if (kind == WidgetKind.FAMILY) runCatching { WidgetDataLoader.refreshFamily(app) }
                 WidgetUpdater.update(context, kind, ids)
             } finally {
                 pending?.finish()
             }
+        })
+    }
+}
+
+/** Widget redraws running in the background, so a caller (a test) can wait until none is left to land late. */
+internal object WidgetWork {
+    private val running = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
+
+    fun track(job: Job) {
+        running.add(job)
+        job.invokeOnCompletion { running.remove(job) }
+    }
+
+    suspend fun awaitIdle() {
+        while (true) {
+            val now = running.toList()
+            if (now.isEmpty()) return
+            now.joinAll()
         }
     }
 }
@@ -46,7 +66,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
         if (intent.action != WidgetLinks.ACTION_ADD_WATER) return
         val app = context.applicationContext as ByteLogApplication
         val pending = goAsync()
-        app.applicationScope.launch(Dispatchers.IO) {
+        WidgetWork.track(app.applicationScope.launch(Dispatchers.IO) {
             try {
                 val oz = app.settingsRepository.defaultContainerOz.first()
                 val name = app.settingsRepository.defaultContainerName.first()
@@ -56,6 +76,6 @@ class WidgetActionReceiver : BroadcastReceiver() {
             } finally {
                 pending?.finish()
             }
-        }
+        })
     }
 }
