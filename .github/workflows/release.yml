@@ -70,6 +70,20 @@ jobs:
           echo "${KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release.jks"
           echo "NIBL_KEYSTORE_FILE=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
 
+      # Every change is tested before anything is built or released: a failing test stops the release
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Upload Test Reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/tests/
+            wear/build/reports/tests/
+          retention-days: 7
+
       - name: Build Signed APKs
         env:
           NIBL_STORE_PASSWORD: ${{ secrets.NIBL_STORE_PASSWORD }}

@@ -43,8 +43,14 @@ import com.bytelog.app.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Seconds the splash runs before handing over (the pill has filled the screen by then). */
+/** Seconds of the splash's timeline (the pill has filled the screen by its end). */
 private const val DURATION = 4.0f
+
+/**
+ * How much faster than its timeline the splash plays: 4 s of design in about 2 s on screen. The app loads
+ * underneath meanwhile, so this is how long it stands between opening Nibl and using it.
+ */
+private const val SPEED = 2.0f
 
 /** The design's easing between keyframes: fast out, long gentle settle. */
 private val FLOW = CubicBezierEasing(0.2f, 0.9f, 0.1f, 1f)
@@ -104,11 +110,11 @@ fun AnimatedSplashScreen(onSplashFinished: () -> Unit) {
     LaunchedEffect(Unit) {
         if (reduceMotion) {
             time.snapTo(2.9f)
-            delay(700)
+            delay(400)
             time.snapTo(DURATION)
         } else {
             // A tap takes over the clock (see [skip]); this animation is then cancelled and the tap finishes instead
-            time.animateTo(DURATION, tween((DURATION * 1000).toInt(), easing = LinearEasing))
+            time.animateTo(DURATION, tween((DURATION * 1000 / SPEED).toInt(), easing = LinearEasing))
         }
         finish()
     }
@@ -121,7 +127,7 @@ fun AnimatedSplashScreen(onSplashFinished: () -> Unit) {
             val from = maxOf(time.value, 3.55f)
             if (reduceMotion) { time.snapTo(DURATION); finish(); return@launch }
             time.snapTo(from)
-            time.animateTo(DURATION, tween(((DURATION - from) * 1000).toInt().coerceAtLeast(1), easing = LinearEasing))
+            time.animateTo(DURATION, tween(((DURATION - from) * 1000 / SPEED).toInt().coerceAtLeast(1), easing = LinearEasing))
             finish()
         }
     }

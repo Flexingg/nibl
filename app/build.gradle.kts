@@ -101,6 +101,9 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
+    // Installs the baseline profile (src/main/baseline-prof.txt, plus the ones Compose ships) so the startup
+    // code is compiled ahead of time from the first launch, not after several slow ones
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

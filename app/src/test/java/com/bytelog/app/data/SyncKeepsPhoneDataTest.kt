@@ -295,6 +295,28 @@ class SyncKeepsPhoneDataTest {
         assertEquals(WeightEntry.SYNC_STATUS_SYNCED, db.weightDao().getAllWeightsList().single().syncStatus)
     }
 
+    @Test fun oneSyncOfTheDaySendsFoodAndWeightTogether() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val water = com.bytelog.app.data.repository.WaterRepository(
+            db.waterLogDao(), SparkyApiClient(baseUrl = server.url("").toString().trimEnd('/')), SettingsRepository(context),
+            CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        )
+        val engine = com.bytelog.app.data.sync.SyncEngine(food, water, weights)
+        sparky.online = false
+        food.commitMultiAdd(listOf(entry("local-1", "Oatmeal")))
+        weights.logWeight(today, 82.5f, "kg")
+        settle()
+        assertEquals(2, engine.waiting())
+
+        sparky.online = true
+        val day = engine.syncDay(today)
+        assertTrue(day.food.isSuccess)
+        assertEquals(0, day.waiting)                                   // everything reached Sparky
+        assertEquals(listOf("Oatmeal"), sparky.entries.values.map { it["food_name"] })
+        assertEquals(82.5f, sparky.weights[today]!!, 0.01f)
+        assertEquals(listOf("Oatmeal"), names())                        // and nothing left the phone
+    }
+
     @Test fun entriesAreLinkedToSparkyFoodsSoSparkyAcceptsThem() = runBlocking {
         val oatsId = "00000000-0000-4000-8000-000000000001"
         sparky.foods[oatsId] = mapOf("name" to "Rolled Oats", "variant" to "var-oats")

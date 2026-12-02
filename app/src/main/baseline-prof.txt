@@ -1,0 +1,17 @@
+# Nibl's startup path: opening the app to the diary, its sync, and the first scroll. Classes and methods listed here
+# are compiled ahead of time when the app is installed (via androidx.profileinstaller) instead of being interpreted
+# for the first several launches. Compose and the other AndroidX libraries add their own profiles to this one.
+HSPLcom/bytelog/app/ByteLogApplication**->**(**)**
+HSPLcom/bytelog/app/MainActivity**->**(**)**
+HSPLcom/bytelog/app/MainActivityKt**->**(**)**
+HSPLcom/bytelog/app/ui/splash/**->**(**)**
+HSPLcom/bytelog/app/ui/theme/**->**(**)**
+HSPLcom/bytelog/app/ui/navigation/**->**(**)**
+HSPLcom/bytelog/app/ui/screens/Diary**->**(**)**
+HSPLcom/bytelog/app/ui/diary/**->**(**)**
+HSPLcom/bytelog/app/ui/components/**->**(**)**
+HSPLcom/bytelog/app/ui/viewmodel/DiaryViewModel**->**(**)**
+HSPLcom/bytelog/app/data/sync/**->**(**)**
+HSPLcom/bytelog/app/data/repository/**->**(**)**
+HSPLcom/bytelog/app/data/local/**->**(**)**
+HSPLcom/bytelog/app/data/remote/**->**(**)**
