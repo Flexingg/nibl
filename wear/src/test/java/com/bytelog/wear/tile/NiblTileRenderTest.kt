@@ -43,6 +43,7 @@ class NiblTileRenderTest {
             .setScreenWidthDp((dm.widthPixels / dm.density).toInt())
             .setScreenHeightDp((dm.heightPixels / dm.density).toInt())
             .setScreenDensity(dm.density)
+            .setFontScale(1f)
             .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
             .setDevicePlatform(DeviceParametersBuilders.DEVICE_PLATFORM_WEAR_OS)
             .setRendererSchemaVersion(VersionBuilders.VersionInfo.Builder().setMajor(1).setMinor(500).build())
@@ -66,16 +67,6 @@ class NiblTileRenderTest {
 
         val dir = System.getProperty("bytelog.screenshots") ?: return
         val w = dm.widthPixels; val h = dm.heightPixels
-        // Robolectric can't run TextView auto-sizing (used by the big Material 3 data-card titles),
-        // so pin those to their largest preset for the preview image only.
-        fun pinAutoSize(v: View) {
-            if (v is android.widget.TextView && !v.textSize.isFinite()) {
-                v.setAutoSizeTextTypeWithDefaults(android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE)
-                v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 30f)
-            }
-            (v as? android.view.ViewGroup)?.let { g -> for (i in 0 until g.childCount) pinAutoSize(g.getChildAt(i)) }
-        }
-        pinAutoSize(parent)
         parent.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         parent.layout(0, 0, w, h)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
