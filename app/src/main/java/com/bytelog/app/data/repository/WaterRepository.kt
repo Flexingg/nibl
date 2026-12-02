@@ -115,6 +115,10 @@ class WaterRepository(
         }
     }
 
+    /**
+     * One lock for sending drinks and for rebuilding a day from Sparky. Without it a download that lands while a
+     * drink is half-sent (Sparky has it, the phone hasn't marked it sent yet) shows that drink twice.
+     */
     private val pushLock = kotlinx.coroutines.sync.Mutex()
 
     /**
@@ -131,10 +135,9 @@ class WaterRepository(
                 if (ok) waterLogDao.updateSyncStatus(log.id, WaterLogEntry.SYNC_STATUS_SYNCED) else failed++
             }
             for (log in waterLogDao.getPendingDeleteLogs()) {
-                val ok = try {
-                    sparkyApiClient.deleteWaterLog(log.id).isSuccess ||
-                        sparkyApiClient.upsertWaterIntake(log.entryDate, -1, log.containerId).isSuccess
-                } catch (_: Exception) { false }
+                // Only ever by id. The old "-1 drink" fallback ran whenever the delete merely timed out, and as the
+                // delete had often gone through anyway, one tap on "-" took off two drinks.
+                val ok = try { sparkyApiClient.deleteWaterLog(log.id).isSuccess } catch (_: Exception) { false }
                 if (ok) waterLogDao.deleteLogById(log.id) else failed++
             }
             failed
@@ -162,11 +165,21 @@ class WaterRepository(
             return sparkyApiClient.upsertWaterIntake(cleanDate, 1, containerId).isSuccess
         }
         val amountMl = amountOz * ML_PER_FL_OZ
+        // Know Sparky's containers before deciding one is missing. Logging from a widget, tile, the watch or
+        // straight after launch used to see an empty list here and make a new "20 oz" container for every drink.
+        if (_containers.value.isEmpty()) {
+            sparkyApiClient.fetchWaterContainers().getOrNull()?.let { _containers.value = it }
+        }
         // Check if matching container already exists on Sparky.
         // Container volumes are always in ml on Sparky, whatever their unit label says.
-        val existingContainer = _containers.value.find { container -> abs(container.volumeMl - amountMl) < 5f }
+        val existingContainer = matchingContainer(amountMl)
         if (existingContainer != null) {
             return sparkyApiClient.upsertWaterIntake(cleanDate, 1, existingContainer.id).isSuccess
+        }
+        // Sparky might have one we haven't seen yet (made on the web, or by another device): look again before making one
+        sparkyApiClient.fetchWaterContainers().getOrNull()?.let { fresh ->
+            _containers.value = fresh
+            matchingContainer(amountMl)?.let { return sparkyApiClient.upsertWaterIntake(cleanDate, 1, it.id).isSuccess }
         }
         // Create a container for this amount (volume in ml, as Sparky stores it)
         val created = sparkyApiClient.createWaterContainer(name = displayName, volume = amountMl, unit = "ml").getOrNull()
@@ -177,6 +190,11 @@ class WaterRepository(
         val changeDrinks = (amountMl / 250f).coerceAtLeast(1f).roundToInt()
         return sparkyApiClient.upsertWaterIntake(cleanDate, changeDrinks, null).isSuccess
     }
+
+    /** Sparky's container holding [amountMl] (within 5 ml: Sparky keeps whole ml), the primary one first. */
+    private fun matchingContainer(amountMl: Float): WaterContainer? =
+        _containers.value.filter { abs(it.volumeMl / it.servingsPerContainer.coerceAtLeast(1) - amountMl) < 5f }
+            .minByOrNull { if (it.isPrimary) 0 else 1 }
 
     /**
      * Remove the most recent water log entry (undo function).
@@ -217,7 +235,9 @@ class WaterRepository(
                     val name = primary.name
                         .replace("591 ml", "20 oz", ignoreCase = true)
                         .replace("591ml", "20 oz", ignoreCase = true)
-                    settingsRepository.saveDefaultContainer(primary.volumeOz, name)
+                    // 591 ml is 19.98 oz: keep it 20 so the button, the drinks and the totals stay whole numbers
+                    val oz = primary.volumeOz.let { v -> if (abs(v - v.roundToInt()) < 0.1f) v.roundToInt().toFloat() else v }
+                    settingsRepository.saveDefaultContainer(oz, name)
                 }
             }
         } catch (_: Exception) {}
@@ -235,7 +255,7 @@ class WaterRepository(
         }
     }
 
-    private suspend fun syncWaterLogs(cleanDate: String) {
+    private suspend fun syncWaterLogs(cleanDate: String) = pushLock.withLock {
         try {
             val logsRes = sparkyApiClient.fetchWaterLog(cleanDate)
             if (logsRes.isSuccess) {

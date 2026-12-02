@@ -79,6 +79,7 @@ import com.bytelog.app.ui.theme.MacroProtein
 import com.bytelog.app.ui.viewmodel.FoodEditorViewModel
 import com.bytelog.app.ui.viewmodel.FoodForm
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private val COMMON_UNITS = listOf("g", "ml", "oz", "cup", "tbsp", "tsp", "piece", "slice", "serving")
 
@@ -192,6 +193,33 @@ fun FoodEditorScreen(
                     Field("Name", f.name, { v -> viewModel.edit { it.copy(name = v) } }, capitalize = true)
                     Field("Brand", f.brand, { v -> viewModel.edit { it.copy(brand = v) } }, placeholder = "Optional", capitalize = true)
                     Field("Barcode", f.barcode, { v -> viewModel.edit { it.copy(barcode = v.filter(Char::isDigit)) } }, placeholder = "Optional", keyboard = KeyboardType.Number)
+                }
+
+                if (s.owned) {
+                    val pictureStatus by viewModel.pictureStatus.collectAsState()
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val scope = androidx.compose.runtime.rememberCoroutineScope()
+                    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+                    ) { uri ->
+                        if (uri != null) scope.launch {
+                            viewModel.setPicture(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { jpegFrom(context, uri) })
+                        }
+                    }
+                    Section("Picture") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                pictureStatus ?: "Shown with this food in Sparky. A new one replaces the old.",
+                                color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                                enabled = pictureStatus != "Uploading picture…"
+                            ) { Text("Choose photo") }
+                        }
+                    }
                 }
 
                 Section("Serving") {
@@ -382,3 +410,12 @@ private fun Field(
         }
     }
 }
+
+/** A picked photo as JPEG bytes, scaled down for upload (null when it can't be read). */
+private fun jpegFrom(context: android.content.Context, uri: android.net.Uri): ByteArray? = runCatching {
+    val bmp = com.bytelog.app.util.ImageUtils.loadScaledFromUri(context, uri, maxDim = 1200) ?: return null
+    java.io.ByteArrayOutputStream().use { out ->
+        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+        out.toByteArray()
+    }
+}.getOrNull()

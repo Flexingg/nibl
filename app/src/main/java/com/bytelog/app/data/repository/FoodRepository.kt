@@ -37,6 +37,7 @@ import com.bytelog.app.data.remote.updatePastEntries
 import com.bytelog.app.data.remote.deleteFood
 import com.bytelog.app.data.remote.createFoodVariant
 import com.bytelog.app.data.remote.fetchFoodVariants
+import com.bytelog.app.data.remote.addFoodImages
 import com.bytelog.app.data.remote.sendChatMessage
 import com.bytelog.app.data.remote.estimateFoodPhoto
 import com.bytelog.app.data.remote.scanNutritionLabel
@@ -145,6 +146,39 @@ class FoodRepository(
         link
     }
 
+    /** Called with an entry's date once a food with caffeine in it reaches Sparky, so the caffeine card can refresh. */
+    @Volatile var afterCaffeineLogged: (suspend (date: String) -> Unit)? = null
+
+    /**
+     * Caffeine (mg) in [entry]'s amount of Sparky food [foodId], read from the serving's caffeine_mg ([variantId], or
+     * the default serving). Null when the food has none or Sparky can't be asked. Sparky keeps caffeine on the food's
+     * serving but only counts it from the diary entry, so without this a logged energy drink never reached the
+     * caffeine card.
+     */
+    private suspend fun caffeineFor(entry: FoodEntry, foodId: String, variantId: String?): Float? {
+        val variants = sparkyApiClient.fetchFoodVariants(foodId).getOrNull() ?: return null
+        fun kotlinx.serialization.json.JsonObject.s(k: String) =
+            (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content
+        fun kotlinx.serialization.json.JsonObject.n(k: String) = s(k)?.toFloatOrNull()
+        val v = variants.firstOrNull { variantId != null && it.s("id") == variantId }
+            ?: variants.firstOrNull { it.s("is_default") == "true" } ?: variants.firstOrNull() ?: return null
+        val mg = v.n("caffeine_mg") ?: v.n("caffeine") ?: return null
+        if (mg <= 0f) return null
+        val size = v.n("serving_size")?.takeIf { it > 0f } ?: 1f
+        val unit = v.s("serving_unit").orEmpty().ifBlank { "serving" }
+        val local = foodDao.getFoodById(foodId)
+        var ratio = if (local != null && kotlin.math.abs(local.servingSize - size) < 0.01f && local.servingUnit.equals(unit, ignoreCase = true)) {
+            local.servingRatio(entry.quantity, entry.unit) // knows its household measures ("1 can")
+        } else {
+            com.bytelog.app.recipes.UnitConverter.servingRatio(entry.quantity, entry.unit, size, unit, entry.foodName)
+        }
+        if (!ratio.isFinite() || ratio <= 0f) {
+            val cal = v.n("calories") ?: 0f
+            ratio = if (cal > 0f && entry.calories > 0f) entry.calories / cal else 1f
+        }
+        return mg * ratio
+    }
+
     /** The Sparky food and serving [entry] belongs to (food id, variant id), creating the food on Sparky if needed. */
     suspend fun sparkyLinkFor(entry: FoodEntry): Result<Pair<String, String>> = linkToSparkyFood(entry)
 
@@ -175,7 +209,8 @@ class FoodRepository(
         }
         val linked = entry.copy(foodId = link.first)
         val attemptAt = System.currentTimeMillis()
-        val res = sparkyApiClient.createFoodEntry(linked, link.first, link.second)
+        val caffeine = runCatching { caffeineFor(linked, link.first, link.second) }.getOrNull()
+        val res = sparkyApiClient.createFoodEntry(linked, link.first, link.second, caffeineMg = caffeine)
         if (res.isFailure) {
             val e = res.exceptionOrNull()
             lastPushError = e?.message
@@ -186,6 +221,7 @@ class FoodRepository(
             return false
         }
         runCatching { settingsRepository.clearUnansweredCreate(entry.id) }
+        if (caffeine != null) runCatching { afterCaffeineLogged?.invoke(entry.entryDate.take(10)) }
         val serverId = res.getOrNull()
         if (!serverId.isNullOrBlank() && serverId != entry.id) rekeyEntry(linked, serverId)
         else {
@@ -201,8 +237,13 @@ class FoodRepository(
      * Sparky with the old entry and a new one.
      */
     private suspend fun pushUpdate(entry: FoodEntry): Boolean {
-        val res = sparkyApiClient.updateFoodEntry(entry)
-        if (res.isSuccess) { foodEntryDao.updateSyncStatus(entry.id, FoodEntry.SYNC_STATUS_UPLOADED); return true }
+        val caffeine = entry.foodId?.let { id -> runCatching { caffeineFor(entry, id, null) }.getOrNull() }
+        val res = sparkyApiClient.updateFoodEntry(entry, caffeine)
+        if (res.isSuccess) {
+            foodEntryDao.updateSyncStatus(entry.id, FoodEntry.SYNC_STATUS_UPLOADED)
+            if (caffeine != null) runCatching { afterCaffeineLogged?.invoke(entry.entryDate.take(10)) }
+            return true
+        }
         val e = res.exceptionOrNull()
         if (e is com.bytelog.app.data.remote.SparkyHttpException && e.code == 404) return pushCreate(entry)
         lastPushError = e?.message
@@ -391,6 +432,11 @@ class FoodRepository(
     }
 
     suspend fun getLocalFood(id: String): FoodItem? = withContext(Dispatchers.IO) { foodDao.getFoodById(id) }
+
+    /** Makes [jpeg] the picture of the user's Sparky food [foodId], in place of any it had. */
+    suspend fun setFoodPicture(foodId: String, jpeg: ByteArray): Result<Unit> = withContext(Dispatchers.IO) {
+        sparkyApiClient.addFoodImages(foodId, emptyList(), listOf(jpeg to "image/jpeg"))
+    }
 
     /** The user's own foods on Sparky, for the "My foods" library. */
     suspend fun myFoods(search: String = ""): Result<List<SparkyFood>> {

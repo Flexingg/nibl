@@ -298,6 +298,12 @@ fun FastSearchScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
+                        // A light ring in the theme's colour so the field stands out from the tray; brighter while typing
+                        .border(
+                            width = if (searchFocused) 2.dp else 1.5.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = if (searchFocused) 0.85f else 0.45f),
+                            shape = RoundedCornerShape(50)
+                        )
                         .focusRequester(focusRequester)
                         .onFocusChanged { searchFocused = it.isFocused }
                 )

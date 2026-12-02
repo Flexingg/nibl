@@ -644,7 +644,9 @@ class SparkyApiClient(
         entry: FoodEntry,
         foodId: String? = null,
         variantId: String? = null,
-        forUserId: String? = null
+        forUserId: String? = null,
+        /** Caffeine in this amount of the food (from its serving's caffeine_mg), so it counts on the caffeine card. */
+        caffeineMg: Float? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val isUuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
@@ -677,6 +679,7 @@ class SparkyApiClient(
                 putNum("protein", entry.protein)
                 putNum("carbs", entry.carbs)
                 putNum("fat", entry.fat)
+                caffeineMg?.takeIf { it > 0f }?.let { putNum("caffeine_mg", it) }
             }.toString()
 
             val body = payload.toRequestBody("application/json".toMediaType())
@@ -705,7 +708,7 @@ class SparkyApiClient(
     /**
      * Update an existing food entry on Sparky Fitness Server.
      */
-    suspend fun updateFoodEntry(entry: FoodEntry): Result<Boolean> = withContext(Dispatchers.IO) {
+    suspend fun updateFoodEntry(entry: FoodEntry, caffeineMg: Float? = null): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val isUuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
             val cleanMealName = entry.mealName.trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
@@ -727,6 +730,8 @@ class SparkyApiClient(
                 putNum("protein", entry.protein)
                 putNum("carbs", entry.carbs)
                 putNum("fat", entry.fat)
+                // A new amount of a caffeinated drink changes its caffeine too
+                caffeineMg?.let { putNum("caffeine_mg", it) }
             }.toString()
 
             val body = payload.toRequestBody("application/json".toMediaType())

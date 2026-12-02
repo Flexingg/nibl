@@ -90,12 +90,12 @@ class NiblTileRenderTest {
     @Test
     fun tileRendersUnderGoal() = render(
         "wear_tile",
-        WearTodaySummary(eaten = 1260, goal = 2100, protein = 92, proteinGoal = 150)
+        WearTodaySummary(eaten = 1260, goal = 2100, protein = 92, proteinGoal = 150, waterOz = 40f, waterGoalOz = 100f)
     )
 
     @Test
     fun tileRendersOverGoal() = render(
         "wear_tile_over",
-        WearTodaySummary(eaten = 2350, goal = 2100, protein = 160, proteinGoal = 150)
+        WearTodaySummary(eaten = 2350, goal = 2100, protein = 160, proteinGoal = 150, waterOz = 100f, waterGoalOz = 100f)
     )
 }

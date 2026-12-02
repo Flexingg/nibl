@@ -216,6 +216,22 @@ class FoodEditorViewModel(
         }
     }
 
+    /** Picture upload status for the editor: null idle, otherwise what's happening or what went wrong. */
+    private val _pictureStatus = MutableStateFlow<String?>(null)
+    val pictureStatus: StateFlow<String?> = _pictureStatus.asStateFlow()
+
+    /** Replaces the food's picture on Sparky (only the user's own foods can be changed). */
+    fun setPicture(jpeg: ByteArray?) {
+        val id = _state.value.food?.sparky?.id?.takeIf { _state.value.owned } ?: return
+        if (jpeg == null) { _pictureStatus.value = "Couldn't read that photo"; return }
+        _pictureStatus.value = "Uploading picture…"
+        viewModelScope.launch {
+            foodRepository.setFoodPicture(id, jpeg)
+                .onSuccess { _pictureStatus.value = "Picture saved" }
+                .onFailure { e -> _pictureStatus.value = e.message ?: "Couldn't save the picture" }
+        }
+    }
+
     fun delete(hideOnly: Boolean) {
         val id = _state.value.food?.sparky?.id ?: return
         _state.update { it.copy(saving = true, saveError = null) }

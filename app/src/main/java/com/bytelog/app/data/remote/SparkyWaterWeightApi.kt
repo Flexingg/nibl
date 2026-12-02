@@ -134,7 +134,7 @@ suspend fun SparkyApiClient.upsertWaterIntake(
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
 
-        client.newCall(request).execute().use { response ->
+        createClient.newCall(request).execute().use { response ->
             if (response.isSuccessful) {
                 val content = response.body?.string().orEmpty()
                 val waterMl = try {
@@ -242,7 +242,7 @@ suspend fun SparkyApiClient.createWaterContainer(
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
 
-        client.newCall(request).execute().use { response ->
+        createClient.newCall(request).execute().use { response ->
             if (response.isSuccessful) {
                 val content = response.body?.string().orEmpty()
                 val o = json.parseToJsonElement(content).jsonObject

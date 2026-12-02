@@ -37,7 +37,10 @@ class ByteLogApplication : Application() {
             settingsRepository = settingsRepository,
             appScope = applicationScope,
             prepBatchDao = database.prepBatchDao()
-        )
+        ).also { repo ->
+            // A drink with caffeine reached Sparky: bring the caffeine card up to date
+            repo.afterCaffeineLogged = { date -> runCatching { caffeineRepository.refresh(date) } }
+        }
     }
 
     val planRepository by lazy { com.bytelog.app.data.repository.PlanRepository(database.plannedEntryDao(), foodRepository) }

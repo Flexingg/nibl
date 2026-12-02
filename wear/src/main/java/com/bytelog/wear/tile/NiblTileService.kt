@@ -47,7 +47,7 @@ import kotlin.math.roundToInt
 /**
  * Wear OS Tile for Pixel Watch, built with ProtoLayout Material 3 Expressive. It follows the
  * watch's dynamic color theme on Wear OS 6+ (falling back to Nibl's tomato palette) and lays
- * out like the system tiles: a hero data card with the calorie ring, a protein card plus a
+ * out like the system tiles: a hero data card with the calorie ring, a water card plus a
  * voice "Log food" button beneath it, and an edge-hugging button to Ask Sparky.
  */
 class NiblTileService : TileService() {
@@ -57,10 +57,10 @@ class NiblTileService : TileService() {
         private const val ID_IC_MIC = "ic_mic"
         private const val ID_IC_SPARKLE = "ic_sparkle"
 
-        // Protein keeps the same fixed blue as the app's macro tiles (NiblTones.Protein)
-        private const val COLOR_PROTEIN_CONTAINER = 0xFF2A44B8.toInt()
-        private const val COLOR_PROTEIN_CONTENT = 0xFFE6EBFF.toInt()
-        private const val COLOR_PROTEIN_ACCENT = 0xFFB4C5FF.toInt()
+        // Water keeps the same fixed teal as the app's water tile (NiblTones.Water)
+        private const val COLOR_WATER_CONTAINER = 0xFF0B5A54.toInt()
+        private const val COLOR_WATER_CONTENT = 0xFFDDFFF8.toInt()
+        private const val COLOR_WATER_ACCENT = 0xFF8EF1E1.toInt()
 
         // Mirrors the app's fallback tonal scheme (seeded from Nibl tomato)
         private val FallbackTileColorScheme = ColorScheme(
@@ -174,12 +174,14 @@ class NiblTileService : TileService() {
             filledVariantCardColors()
         }
 
-        // Protein keeps its fixed blue so it matches the app's macro tiles
-        val proteinColors = CardColors(
-            backgroundColor = COLOR_PROTEIN_CONTAINER.argb,
-            titleColor = COLOR_PROTEIN_CONTENT.argb,
-            contentColor = COLOR_PROTEIN_ACCENT.argb
+        // Water keeps its fixed teal so it matches the app's water tile
+        val waterColors = CardColors(
+            backgroundColor = COLOR_WATER_CONTAINER.argb,
+            titleColor = COLOR_WATER_CONTENT.argb,
+            contentColor = COLOR_WATER_ACCENT.argb
         )
+        val waterOz = s.waterOz.roundToInt()
+        val waterGoalOz = s.waterGoalOz.roundToInt()
 
         primaryLayout(
             titleSlot = { text("Nibl · ${pct}%".layoutString) },
@@ -207,13 +209,13 @@ class NiblTileService : TileService() {
                         buttonGroup(height = weight(1f)) {
                             buttonGroupItem {
                                 textDataCard(
-                                    onClick = launchClickable(context, "open_home_protein", MainActivity.ACTION_HOME),
-                                    modifier = LayoutModifier.contentDescription("${s.protein} of ${s.proteinGoal} grams protein"),
+                                    onClick = launchClickable(context, "open_home_water", MainActivity.ACTION_HOME),
+                                    modifier = LayoutModifier.contentDescription("$waterOz of $waterGoalOz ounces of water"),
                                     width = expand(),
                                     height = expand(),
-                                    colors = proteinColors,
-                                    title = { text("${s.protein}g".layoutString) },
-                                    content = { text("Protein".layoutString) }
+                                    colors = waterColors,
+                                    title = { text("${waterOz}oz".layoutString) },
+                                    content = { text("Water".layoutString) }
                                 )
                             }
                             buttonGroupItem {

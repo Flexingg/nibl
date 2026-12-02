@@ -159,7 +159,7 @@ class DiaryViewModel(
             } else null
 
             val trend = if (isLbs && serverRes.weightTrend != null) {
-                (serverRes.weightTrend * 2.20462f * 10).toInt() / 10f
+                (serverRes.weightTrend * 2.20462f * 10).roundToInt() / 10f
             } else {
                 serverRes.weightTrend
             }

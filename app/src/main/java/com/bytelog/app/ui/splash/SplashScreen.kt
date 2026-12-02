@@ -9,7 +9,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -35,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.bytelog.app.ui.theme.BrandTomato
 import com.bytelog.app.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Seconds the splash runs before handing over (the pill has filled the screen by then). */
 private const val DURATION = 4.0f
@@ -81,6 +88,7 @@ private val DarkPalette = Palette(
  * three times (each bite squishes the glass and sends out a ring of light); the disc flows into a floating pill
  * that lights up "nibl" and drops a glowing dot on the i; then the pill grows into the app's background, so
  * the first screen appears from it rather than after a cut. Reduced motion shows the finished pill briefly.
+ * A tap anywhere skips to that last grow.
  */
 @Composable
 fun AnimatedSplashScreen(onSplashFinished: () -> Unit) {
@@ -88,6 +96,10 @@ fun AnimatedSplashScreen(onSplashFinished: () -> Unit) {
     val dark = isSystemInDarkTheme()
     val c = if (dark) DarkPalette else LightPalette
     val time = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    var finished by remember { mutableStateOf(false) }
+    var skipping by remember { mutableStateOf(false) }
+    fun finish() { if (!finished) { finished = true; onSplashFinished() } }
 
     LaunchedEffect(Unit) {
         if (reduceMotion) {
@@ -95,16 +107,34 @@ fun AnimatedSplashScreen(onSplashFinished: () -> Unit) {
             delay(700)
             time.snapTo(DURATION)
         } else {
+            // A tap takes over the clock (see [skip]); this animation is then cancelled and the tap finishes instead
             time.animateTo(DURATION, tween((DURATION * 1000).toInt(), easing = LinearEasing))
         }
-        onSplashFinished()
+        finish()
+    }
+
+    /** A tap skips ahead: straight to the closing grow of the pill into the app, so nothing cuts abruptly. */
+    fun skip() {
+        if (skipping || finished) return
+        skipping = true
+        scope.launch {
+            val from = maxOf(time.value, 3.55f)
+            if (reduceMotion) { time.snapTo(DURATION); finish(); return@launch }
+            time.snapTo(from)
+            time.animateTo(DURATION, tween(((DURATION - from) * 1000).toInt().coerceAtLeast(1), easing = LinearEasing))
+            finish()
+        }
     }
 
     val measurer = rememberTextMeasurer()
     val word = TextStyle(color = c.text, fontSize = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
     val tagStyle = TextStyle(color = c.text2, fontSize = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp)
 
-    Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Nibl" }) {
+    Canvas(
+        Modifier.fillMaxSize()
+            .pointerInput(Unit) { detectTapGestures { skip() } }
+            .semantics { contentDescription = "Nibl. Tap to skip" }
+    ) {
         val t = time.value
         val dp = density
         val cx = size.width / 2f

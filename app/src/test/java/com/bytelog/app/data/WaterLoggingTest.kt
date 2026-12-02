@@ -43,6 +43,8 @@ class WaterLoggingTest {
     private val posts = ConcurrentLinkedQueue<String>()
     private val createdContainers = ConcurrentLinkedQueue<String>()
     @Volatile private var acceptDrinks = true
+    @Volatile private var failDeletes = false
+    private val deletes = ConcurrentLinkedQueue<String>()
     @Volatile private var containers = """[{"id":1,"name":"Bottle","volume":591.47,"unit":"oz","is_primary":true,"servings_per_container":1}]"""
 
     @Before
@@ -65,6 +67,14 @@ class WaterLoggingTest {
                     MockResponse().setBody(serverLog.joinToString(prefix = "[", postfix = "]", separator = ","))
                 request.method == "GET" && request.path == "/api/v2/measurements/water-intake/$date" ->
                     MockResponse().setBody("""{"water_ml":${591.47f * serverLog.size}}""")
+                request.method == "DELETE" && request.path!!.startsWith("/api/v2/measurements/water-intake/log/") -> {
+                    deletes += request.path!!
+                    if (failDeletes) MockResponse().setResponseCode(500) else {
+                        val id = request.path!!.substringAfterLast('/')
+                        serverLog.removeIf { it.contains("\"id\":\"$id\"") }
+                        MockResponse().setResponseCode(204)
+                    }
+                }
                 else -> MockResponse().setResponseCode(404)
             }
         }
@@ -144,5 +154,46 @@ class WaterLoggingTest {
         assertEquals("sent once", 1, posts.size)
         assertEquals(20f, total(), 0.1f); assertEquals(1, count())
         assertEquals(0, repo.countPending())
+    }
+
+    @Test fun aWidgetTapBeforeTheAppSyncedReusesSparkysContainer() = runBlocking {
+        // No syncWaterForDate first: the repository has never seen Sparky's containers (widget, tile, watch)
+        repo.quickAddWaterOz(date, 20f, containerName = "20 oz")
+        until("the drink to reach Sparky") { posts.size == 1 }
+        settle()
+        assertEquals("no new container", 0, createdContainers.size)
+        assertTrue(posts.single().contains("\"container_id\":1"))
+    }
+
+    @Test fun repeatedDrinksOfANewSizeMakeOneContainer() = runBlocking {
+        containers = "[]"
+        repo.quickAddWaterOz(date, 8f, containerName = "Sip")
+        until("first") { posts.size == 1 }
+        // Sparky now lists the container that was just made
+        containers = """[{"id":7,"name":"Sip","volume":236.59,"unit":"ml","is_primary":false,"servings_per_container":1}]"""
+        repo.quickAddWaterOz(date, 8f, containerName = "Sip")
+        until("second") { posts.size == 2 }
+        settle()
+        assertEquals(1, createdContainers.size)
+    }
+
+    @Test fun undoThatFailsRemovesNothingElse() = runBlocking {
+        repo.syncWaterForDate(date)
+        repo.quickAddWaterOz(date, 20f, containerName = "20 oz Bottle")
+        repo.quickAddWaterOz(date, 20f, containerName = "20 oz Bottle")
+        until("both sent") { posts.size == 2 }
+        until("both counted") { total() > 39f && repo.countPending() == 0 }
+        failDeletes = true
+        repo.undoLastDrink(date)
+        until("a delete attempt") { deletes.isNotEmpty() }
+        settle()
+        // No "-1 drink" fallback: the second drink is still on Sparky, and still waiting to be removed here
+        assertEquals("only the delete was tried", 2, posts.size)
+        assertEquals(2, serverLog.size)
+        assertEquals(20f, total(), 0.1f)
+        failDeletes = false
+        repo.syncWaterForDate(date)
+        assertEquals(1, serverLog.size)
+        assertEquals(20f, total(), 0.1f); assertEquals(1, count())
     }
 }
