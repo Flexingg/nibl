@@ -1,5 +1,8 @@
 package com.bytelog.app.data.repository
 
+import com.bytelog.app.data.remote.listMyFoods
+import com.bytelog.app.data.remote.fetchFoodVariants
+import com.bytelog.app.data.remote.foodJson
 import com.bytelog.app.data.local.db.FoodDao
 import com.bytelog.app.data.local.db.IngredientAliasDao
 import com.bytelog.app.data.local.db.RecipeDetailsDao
@@ -308,6 +311,47 @@ class RecipeRepository(
         }
     }
 
+    /**
+     * A food by its id, with its default serving and its other servings ("1 cup", "1 clove"): from Sparky, which has
+     * foods made a moment ago, else the phone's copy. Null when neither has it.
+     */
+    suspend fun foodById(id: String): FoodItem? = withContext(Dispatchers.IO) {
+        val local = foodDao.getFoodById(id)
+        val remote = runCatching {
+            val obj = sparkyApiClient.foodJson(id).getOrThrow()
+            val food = com.bytelog.app.data.remote.SparkyFood.parse(obj)
+            val variants = sparkyApiClient.fetchFoodVariants(id).getOrNull().orEmpty()
+            val default = variants.firstOrNull { (it["is_default"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" }
+                ?: (obj["default_variant"] as? JsonObject)
+            val households = default?.let { com.bytelog.app.data.remote.SparkyFood.householdsFrom(it, variants, food.name) }.orEmpty()
+            food.copy(households = households.ifEmpty { food.households }).toFoodItem(local)
+        }.getOrNull()
+        remote?.takeIf { it.calories > 0f || it.protein > 0f || it.carbs > 0f || it.fat > 0f } ?: local ?: remote
+    }
+
+    /**
+     * Whether the user's library already has a food for each of [names] (an ingredient they chose before, a close
+     * match among the phone's foods, or one of their own foods on Sparky). Missing ones come back with have = null.
+     * Checks a few at a time and stops once [missingWanted] are found missing.
+     */
+    suspend fun pantryCheck(names: List<String>, missingWanted: Int = Int.MAX_VALUE): List<Pair<String, FoodItem?>> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<Pair<String, FoodItem?>>()
+        for (chunk in names.distinctBy { IngredientMatching.normalize(it) }.chunked(4)) {
+            if (out.count { it.second == null } >= missingWanted) break
+            out += coroutineScope { chunk.map { n -> async { n to libraryFoodFor(n) } }.awaitAll() }
+        }
+        out
+    }
+
+    private suspend fun libraryFoodFor(name: String): FoodItem? {
+        ingredientAliasDao.get(IngredientMatching.normalize(name))?.let { return it.toFoodItem() }
+        fun best(foods: List<FoodItem>) = foods.filter { IngredientMatching.score(name, it) >= PANTRY_MATCH }
+            .maxByOrNull { IngredientMatching.score(name, it) }
+        for (q in IngredientMatching.searchQueries(name).take(2)) best(foodDao.searchFoods(q).first())?.let { return it }
+        val mine = sparkyApiClient.listMyFoods(name, perPage = 15).getOrNull().orEmpty().map { it.toFoodItem() }
+        return best(mine)
+    }
+
     suspend fun rememberAlias(ingredientName: String, food: FoodItem) = withContext(Dispatchers.IO) {
         ingredientAliasDao.upsert(
             IngredientAlias(
@@ -378,6 +422,9 @@ class RecipeRepository(
     )
 
     companion object {
+        /** How close a library food's name must be to count as the pantry having that ingredient. */
+        private const val PANTRY_MATCH = 0.75f
+
         private const val MAX_PAGE_BYTES = 3 * 1024 * 1024
 
         /** Extracts a usable recipe (name + ingredients) from page HTML, or a failure that says what was missing. */

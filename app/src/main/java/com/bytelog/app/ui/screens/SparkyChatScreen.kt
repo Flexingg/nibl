@@ -329,6 +329,27 @@ fun SparkyChatScreen(
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // The recipe and pantry builders: the web assistant finds, breaks down and saves (with approval)
+                        @Composable
+                        fun builderChip(label: String, onClick: () -> Unit) = Box(
+                            modifier = Modifier
+                                .pressBounce(0.94f)
+                                .clip(RoundedCornerShape(50))
+                                .background(MacroProtein.copy(alpha = 0.18f))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onClick()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 9.dp)
+                        ) { Text(text = label, color = MacroProtein, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        builderChip("🍲 Build a recipe") {
+                            webMode = true
+                            inputText = com.bytelog.app.ui.viewmodel.SparkyChatViewModel.RECIPE_DRAFT
+                        }
+                        builderChip("🧺 Build my pantry") {
+                            webMode = true
+                            viewModel.sendMessage(com.bytelog.app.ui.viewmodel.SparkyChatViewModel.PANTRY_PROMPT, null, webResearch = true)
+                        }
                         viewModel.suggestedPrompts.forEach { prompt ->
                             Box(
                                 modifier = Modifier
