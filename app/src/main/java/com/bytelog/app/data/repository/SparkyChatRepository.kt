@@ -32,6 +32,8 @@ class SparkyChatRepository(
     private val sparkyAiBackend: com.bytelog.app.research.SparkyAiBackend? = null,
     /** Where meal plans from the assistant are added. */
     private val planRepository: PlanRepository? = null,
+    /** Recipes and the pantry, for the assistant's recipe builder (null leaves those tools out). */
+    private val recipeRepository: RecipeRepository? = null,
     private val today: () -> LocalDate = { LocalDate.now() },
     private val clock: () -> java.time.LocalTime = { java.time.LocalTime.now() }
 ) {
@@ -237,7 +239,8 @@ class SparkyChatRepository(
             planReader = planRepository?.let { repo -> { repo.upcoming(today()) } },
             userContext = { researchContext() },
             onText = { _streamingText.value = it.ifEmpty { null } },
-            foodTools = com.bytelog.app.research.FoodLibraryTools(sparkyApiClient, images, provider.takeIf { it.readsImages })
+            foodTools = com.bytelog.app.research.FoodLibraryTools(sparkyApiClient, images, provider.takeIf { it.readsImages }),
+            recipeTools = recipeRepository?.let { com.bytelog.app.research.RecipeTools(com.bytelog.app.research.RepositoryRecipeBackend(it)) }
         )
         val history = researchHistory(priorMessages)
 

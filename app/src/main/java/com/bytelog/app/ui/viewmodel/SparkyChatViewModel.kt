@@ -10,6 +10,15 @@ import kotlinx.coroutines.launch
 class SparkyChatViewModel(
     private val chatRepository: SparkyChatRepository
 ) : ViewModel() {
+    companion object {
+        /** Typed in by "Build a recipe": the user finishes it with the dish, or replaces it with a link. */
+        const val RECIPE_DRAFT = "Find a recipe for "
+
+        /** Sent by "Build my pantry". */
+        const val PANTRY_PROMPT = "Build out my pantry: find the everyday ingredients my food library doesn't have yet and add them " +
+            "with accurate nutrition (USDA where possible), so my recipes match properly. Start with the first batch."
+    }
+
 
     val messages: StateFlow<List<ChatMessageOutput>> = chatRepository.messages
     val isLoading: StateFlow<Boolean> = chatRepository.isLoading

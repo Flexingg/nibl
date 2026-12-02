@@ -143,7 +143,8 @@ class ByteLogApplication : Application() {
             weightRepository = weightRepository,
             appScope = applicationScope,
             settingsRepository = settingsRepository,
-            planRepository = planRepository
+            planRepository = planRepository,
+            recipeRepository = recipeRepository
         )
     }
 
