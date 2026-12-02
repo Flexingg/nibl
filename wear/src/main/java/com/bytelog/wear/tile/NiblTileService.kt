@@ -29,6 +29,7 @@ import androidx.wear.protolayout.material3.materialScope
 import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.material3.textDataCard
+import androidx.wear.protolayout.material3.Typography
 import androidx.wear.protolayout.modifiers.LayoutModifier
 import androidx.wear.protolayout.modifiers.contentDescription
 import androidx.wear.protolayout.types.argb
@@ -193,12 +194,13 @@ class NiblTileService : TileService() {
                         graphicDataCard(
                             onClick = launchClickable(context, "open_home", MainActivity.ACTION_HOME),
                             modifier = LayoutModifier.contentDescription(
-                                if (over) "${s.over} calories over goal" else "${s.left} calories left"
+                                (if (over) "${s.over} calories over goal" else "${s.left} calories left") + ", ${s.protein} grams protein"
                             ),
                             height = weight(1f),
                             colors = calorieColors,
-                            title = { text("%,d".format(if (over) s.over else s.left).layoutString) },
-                            content = { text((if (over) "kcal over" else "kcal left").layoutString) },
+                            title = { text("%,d".format(if (over) s.over else s.left).layoutString, typography = Typography.NUMERAL_EXTRA_SMALL) },
+                            // Protein rides along under the calories, now that the smaller text leaves room for it
+                            content = { text(((if (over) "kcal over" else "kcal left") + " · ${s.protein}g P").layoutString, typography = Typography.LABEL_SMALL) },
                             graphic = {
                                 circularProgressIndicator(staticProgress = s.calorieProgress)
                             }
@@ -214,8 +216,9 @@ class NiblTileService : TileService() {
                                     width = expand(),
                                     height = expand(),
                                     colors = waterColors,
-                                    title = { text("${waterOz}oz".layoutString) },
-                                    content = { text("Water".layoutString) }
+                                    // Small enough to read whole: "40/100" over "oz water"
+                                    title = { text("$waterOz/$waterGoalOz".layoutString, typography = Typography.LABEL_LARGE) },
+                                    content = { text("oz water".layoutString, typography = Typography.LABEL_SMALL) }
                                 )
                             }
                             buttonGroupItem {
