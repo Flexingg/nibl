@@ -21,12 +21,12 @@ val hasReleaseKey = releaseStoreFile?.exists() == true && signing("NIBL_STORE_PA
 
 android {
     namespace = "com.bytelog.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.bytelog.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 77
         versionName = "1.46.0"
 
@@ -61,6 +61,26 @@ android {
         debug {
             // Signed like releases when the key is here, so a debug build updates in place; else Android's debug key
             if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    // `play`: Google Play (com.cor925.nibl). The Cor925 account shared with Word (Firebase project cor-1-9-25);
+    //         Play updates the app, so there is no self-updater.
+    // `sparky`: the self-hosted Sparky Fitness build as before (com.bytelog.app), sideloaded and self-updating
+    //           from GitHub releases, so existing installs keep updating in place.
+    // The wear module has the same flavors and ids: the Data Layer only pairs apps with the same applicationId.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            applicationId = "com.cor925.nibl"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("boolean", "COR925_ACCOUNT", "true")
+        }
+        create("sparky") {
+            dimension = "distribution"
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "COR925_ACCOUNT", "false")
         }
     }
 
@@ -151,6 +171,14 @@ dependencies {
     // DataStore & WorkManager
     implementation(libs.androidx.datastore)
     implementation(libs.androidx.work)
+
+    // Cor925 account: Firebase Auth + Firestore + Sign in with Google, Google Play build only
+    "playImplementation"(platform(libs.firebase.bom))
+    "playImplementation"(libs.firebase.auth)
+    "playImplementation"(libs.firebase.firestore)
+    "playImplementation"(libs.androidx.credentials)
+    "playImplementation"(libs.androidx.credentials.play)
+    "playImplementation"(libs.googleid)
 
     // Recipe import (Schema.org JSON-LD / microdata)
     implementation(libs.jsoup)

@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.bytelog.wear.shared"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 26

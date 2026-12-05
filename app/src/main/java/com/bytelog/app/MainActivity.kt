@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
         // installs an app's own update without asking (once the app has installed it before); if it does ask,
         // the update stays ready and the home screen offers Install next time.
         val app = application as ByteLogApplication
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        if (BuildConfig.SELF_UPDATE && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
             app.appUpdater.state.value is com.bytelog.app.data.update.UpdateState.Ready
         ) {
             app.applicationScope.launch {
@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
      * in the background so the home screen can offer it ready to install.
      */
     private fun checkForUpdate() {
+        if (!BuildConfig.SELF_UPDATE) return // the Play build is updated by Google Play
         val app = application as ByteLogApplication
         app.applicationScope.launch {
             val settings = app.settingsRepository
@@ -323,7 +324,7 @@ fun ByteLogNavHost(
                 onOpenMealie = { navController.navigate("mealie") { launchSingleTop = true } },
                 onOpenHealthConnect = { navController.navigate("health_connect_detail") { launchSingleTop = true } },
                 onEditFood = { id -> navController.navigate("food/${android.net.Uri.encode(id)}") { launchSingleTop = true } },
-                updateBanner = { modifier -> com.bytelog.app.ui.components.UpdateBanner(app.appUpdater, settingsRepo, modifier) },
+                updateBanner = if (BuildConfig.SELF_UPDATE) { modifier -> com.bytelog.app.ui.components.UpdateBanner(app.appUpdater, settingsRepo, modifier) } else null,
                 progressPhotos = app.progressPhotoRepository.photos,
                 loadPhoto = { item -> app.progressPhotoRepository.loadBitmap(item, maxDim = 320) },
                 mealieHost = remember {
@@ -512,7 +513,8 @@ fun ByteLogNavHost(
                 onOpenProgressPhotos = { navController.navigate("progress_photos") { launchSingleTop = true } },
                 onOpenFasting = { navController.navigate("fasting") { launchSingleTop = true } },
                 onOpenCaffeine = { navController.navigate("caffeine") { launchSingleTop = true } },
-                appUpdater = app.appUpdater
+                appUpdater = if (BuildConfig.SELF_UPDATE) app.appUpdater else null,
+                accountManager = app.accountManager
             )
         }
 

@@ -21,6 +21,9 @@ class ByteLogApplication : Application() {
     val sparkyApiClient by lazy { SparkyApiClient() }
     val settingsRepository by lazy { SettingsRepository(this) }
 
+    /** The Cor925 account (Google Play build); a no-op in the self-hosted Sparky build. */
+    val accountManager: com.bytelog.app.cloud.AccountManager by lazy { com.bytelog.app.cloud.CloudFlavor.accountManager(this) }
+
     /** Updates the app from its GitHub releases. */
     val appUpdater by lazy {
         com.bytelog.app.data.update.AppUpdater(
@@ -218,6 +221,9 @@ class ByteLogApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Follow the Cor925 sign-in (Google Play build; does nothing in the Sparky build)
+        accountManager.start()
 
         // Sparky credentials saved in plain text by older versions are encrypted now
         applicationScope.launch(Dispatchers.IO) { runCatching { settingsRepository.migrateSecrets() } }

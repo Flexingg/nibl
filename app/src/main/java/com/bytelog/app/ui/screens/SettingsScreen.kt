@@ -130,7 +130,8 @@ fun SettingsScreen(
     onOpenProgressPhotos: (() -> Unit)? = null,
     onOpenFasting: (() -> Unit)? = null,
     onOpenCaffeine: (() -> Unit)? = null,
-    appUpdater: com.bytelog.app.data.update.AppUpdater? = null
+    appUpdater: com.bytelog.app.data.update.AppUpdater? = null,
+    accountManager: com.bytelog.app.cloud.AccountManager? = null
 ) {
     val serverUrlPref by settingsRepository.serverUrl.collectAsState(initial = "http://10.0.2.2:3010")
     val authTokenPref by settingsRepository.authToken.collectAsState(initial = null)
@@ -266,6 +267,9 @@ fun SettingsScreen(
             // The home screen's + menu: its order and what's in it
             val fabLayout by settingsRepository.fabMenuLayout.collectAsState(initial = com.bytelog.app.data.repository.FabMenuLayout.DEFAULT)
             com.bytelog.app.ui.components.FabMenuOrderCard(fabLayout, onChange = { scope.launch { settingsRepository.saveFabMenuLayout(it) } })
+
+            // The Cor925 account shared with Word and the other Cor925 apps (Google Play build)
+            if (com.bytelog.app.BuildConfig.COR925_ACCOUNT && accountManager != null) com.bytelog.app.ui.components.Cor925AccountCard(accountManager)
 
             // Updates from the app's GitHub releases
             if (appUpdater != null) com.bytelog.app.ui.components.AppUpdateCard(appUpdater, settingsRepository)

@@ -20,15 +20,23 @@ val hasReleaseKey = releaseStoreFile?.exists() == true && signing("NIBL_STORE_PA
 
 android {
     namespace = "com.bytelog.wear"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         // Must match :app's applicationId for Wearable Data Layer communication.
         applicationId = "com.bytelog.app"
         minSdk = 30
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 77
         versionName = "1.46.0"
+    }
+
+    // Same flavors and application ids as :app (the Data Layer only pairs a watch app with a phone app of the same
+    // applicationId and signing key): `play` = com.cor925.nibl, `sparky` = com.bytelog.app.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") { dimension = "distribution"; applicationId = "com.cor925.nibl" }
+        create("sparky") { dimension = "distribution" }
     }
 
     signingConfigs {

@@ -72,7 +72,7 @@ jobs:
 
       # Every change is tested before anything is built or released: a failing test stops the release
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: ./gradlew testSparkyDebugUnitTest testPlayDebugUnitTest --no-daemon
 
       - name: Upload Test Reports
         if: failure()
@@ -84,12 +84,14 @@ jobs:
             wear/build/reports/tests/
           retention-days: 7
 
-      - name: Build Signed APKs
+      # sparky: the sideloaded, self-updating APKs (com.bytelog.app), named as before so installs update in place.
+      # play: the Google Play app bundles (com.cor925.nibl), phone and Wear OS, uploaded to Play Console by hand.
+      - name: Build Signed APKs and Play Bundles
         env:
           NIBL_STORE_PASSWORD: ${{ secrets.NIBL_STORE_PASSWORD }}
           NIBL_KEY_ALIAS: ${{ secrets.NIBL_KEY_ALIAS }}
           NIBL_KEY_PASSWORD: ${{ secrets.NIBL_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease assembleDebug --no-daemon
+        run: ./gradlew assembleSparkyRelease assembleSparkyDebug :app:bundlePlayRelease :wear:bundlePlayRelease --no-daemon
 
       - name: Prepare Release Artifacts
         run: |
@@ -97,19 +99,26 @@ jobs:
           mkdir -p dist
           TAG="${{ steps.version.outputs.tag }}"
           # Unsigned (no key, not publishing) is named so; a published release is always the signed one
-          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk "dist/Nibl-${TAG}.apk"
+          if [ -f app/build/outputs/apk/sparky/release/app-sparky-release.apk ]; then
+            cp app/build/outputs/apk/sparky/release/app-sparky-release.apk "dist/Nibl-${TAG}.apk"
           else
-            cp app/build/outputs/apk/release/app-release-unsigned.apk "dist/Nibl-${TAG}-unsigned.apk"
+            cp app/build/outputs/apk/sparky/release/app-sparky-release-unsigned.apk "dist/Nibl-${TAG}-unsigned.apk"
           fi
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/Nibl-${TAG}-debug.apk"
-          if [ -f wear/build/outputs/apk/release/wear-release.apk ]; then
-            cp wear/build/outputs/apk/release/wear-release.apk "dist/Nibl-Wear-${TAG}.apk"
-          elif [ -f wear/build/outputs/apk/release/wear-release-unsigned.apk ]; then
-            cp wear/build/outputs/apk/release/wear-release-unsigned.apk "dist/Nibl-Wear-${TAG}-unsigned.apk"
+          cp app/build/outputs/apk/sparky/debug/app-sparky-debug.apk "dist/Nibl-${TAG}-debug.apk"
+          if [ -f wear/build/outputs/apk/sparky/release/wear-sparky-release.apk ]; then
+            cp wear/build/outputs/apk/sparky/release/wear-sparky-release.apk "dist/Nibl-Wear-${TAG}.apk"
+          elif [ -f wear/build/outputs/apk/sparky/release/wear-sparky-release-unsigned.apk ]; then
+            cp wear/build/outputs/apk/sparky/release/wear-sparky-release-unsigned.apk "dist/Nibl-Wear-${TAG}-unsigned.apk"
           fi
-          if [ -f wear/build/outputs/apk/debug/wear-debug.apk ]; then
-            cp wear/build/outputs/apk/debug/wear-debug.apk "dist/Nibl-Wear-${TAG}-debug.apk"
+          if [ -f wear/build/outputs/apk/sparky/debug/wear-sparky-debug.apk ]; then
+            cp wear/build/outputs/apk/sparky/debug/wear-sparky-debug.apk "dist/Nibl-Wear-${TAG}-debug.apk"
+          fi
+          # Google Play bundles (only meaningful when signed with the upload key)
+          if [ -f app/build/outputs/bundle/playRelease/app-play-release.aab ]; then
+            cp app/build/outputs/bundle/playRelease/app-play-release.aab "dist/Nibl-Play-${TAG}.aab"
+          fi
+          if [ -f wear/build/outputs/bundle/playRelease/wear-play-release.aab ]; then
+            cp wear/build/outputs/bundle/playRelease/wear-play-release.aab "dist/Nibl-Play-Wear-${TAG}.aab"
           fi
           ls -lh dist
 
@@ -136,6 +145,9 @@ jobs:
             echo
             echo "### ⌚ Pixel Watch / Wear OS"
             echo "Download **\`Nibl-Wear-${TAG}.apk\`** to install the Nibl Wear OS companion app (signed with the same key as the phone app)."
+            echo
+            echo "### Google Play"
+            echo "\`Nibl-Play-${TAG}.aab\` and \`Nibl-Play-Wear-${TAG}.aab\` are the Google Play bundles (com.cor925.nibl), for Play Console only."
           } > release_notes.md
           cat release_notes.md
 
@@ -149,7 +161,9 @@ jobs:
           make_latest: true
           generate_release_notes: true
           body_path: release_notes.md
-          files: dist/*.apk
+          files: |
+            dist/*.apk
+            dist/*.aab
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -158,5 +172,7 @@ jobs:
         continue-on-error: true
         with:
           name: Nibl-APKs-${{ steps.version.outputs.tag }}
-          path: dist/*.apk
+          path: |
+            dist/*.apk
+            dist/*.aab
           retention-days: 7
