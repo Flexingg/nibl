@@ -57,6 +57,25 @@ fun HealthConnectCard(settings: SettingsRepository) {
     var granted by remember { mutableStateOf(false) }
     LaunchedEffect(available) { if (available) granted = runCatching { HealthConnectStore.hasPermissions(context) }.getOrDefault(false) }
     val status = app?.healthConnectSync?.status?.collectAsState()?.value
+    val readFood by settings.healthConnectReadFood.collectAsState(initial = true)
+    var canReadFood by remember { mutableStateOf(false) }
+    LaunchedEffect(available) { if (available) canReadFood = HealthConnectStore.canReadFood(context) }
+    val recent = app?.healthConnectFoodImport?.recent?.collectAsState()?.value
+    val askRead = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { got ->
+        canReadFood = HealthConnectStore.READ_FOOD in got
+        if (canReadFood) scope.launch { settings.saveHealthConnectReadFood(true); app?.readOtherAppsFood(force = true) }
+    }
+
+    fun turnRead(on: Boolean) {
+        when {
+            !on -> scope.launch { settings.saveHealthConnectReadFood(false) }
+            !available -> runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            !canReadFood -> askRead.launch(setOf(HealthConnectStore.READ_FOOD))
+            else -> scope.launch { settings.saveHealthConnectReadFood(true); app?.readOtherAppsFood(force = true) }
+        }
+    }
 
     val askPermission = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { got ->
         granted = got.containsAll(HealthConnectStore.PERMISSIONS)
@@ -79,7 +98,13 @@ fun HealthConnectCard(settings: SettingsRepository) {
     }
 
     CollapsibleCard("Health Connect", Icons.Default.FavoriteBorder,
-        summary = when { !available -> "Not installed"; enabled && granted -> "On · sharing food and water"; else -> "Off" }, spacing = 8.dp) {
+        summary = when {
+            !available -> "Not installed"
+            enabled && granted && readFood && canReadFood -> "On · sharing and reading meals"
+            enabled && granted -> "On · sharing food and water"
+            readFood && canReadFood -> "Reading meals from other apps"
+            else -> "Off"
+        }, spacing = 8.dp) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { turn(!(enabled && granted)) },
             verticalAlignment = Alignment.CenterVertically
@@ -101,6 +126,38 @@ fun HealthConnectCard(settings: SettingsRepository) {
             "${com.bytelog.app.Brand.APP} writes while it's open, a few seconds after the diary changes.",
             color = cs.onSurfaceVariant, fontSize = 12.sp
         )
+        // Reading: meals other apps log, added to the diary
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { turnRead(!(readFood && canReadFood)) }.padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Add meals from other apps", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Food that MyFitnessPal, Samsung Health or any other app logs in Health Connect shows up in your diary. " +
+                        "Changes and deletes there follow here; entries you delete here stay deleted.",
+                    color = cs.onSurfaceVariant, fontSize = 12.sp
+                )
+            }
+            Switch(checked = readFood && canReadFood, onCheckedChange = { turnRead(it) })
+        }
+        if (readFood && canReadFood && recent != null) {
+            val ago = DateUtils.getRelativeTimeSpanString(recent.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+            val r = recent.result
+            Text(
+                when {
+                    recent.error != null -> "Last check $ago: ${recent.error}"
+                    r == null -> "Checked $ago"
+                    r.imported + r.updated + r.removed == 0 -> "Checked $ago · nothing new from other apps"
+                    else -> "Checked $ago · " + listOfNotNull(
+                        r.imported.takeIf { it > 0 }?.let { "$it added" + (r.apps.takeIf { a -> a.isNotEmpty() }?.let { a -> " from ${a.joinToString(", ")}" } ?: "") },
+                        r.updated.takeIf { it > 0 }?.let { "$it updated" },
+                        r.removed.takeIf { it > 0 }?.let { "$it removed" },
+                    ).joinToString(" · ")
+                },
+                color = if (recent.error != null) cs.error else cs.onSurfaceVariant, fontSize = 12.sp
+            )
+        }
         if (enabled && granted && status != null && status.lastRun > 0L) {
             val ago = DateUtils.getRelativeTimeSpanString(status.lastRun, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
             Text(
