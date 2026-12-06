@@ -78,6 +78,7 @@ android {
             buildConfigField("boolean", "COR925_ACCOUNT", "true")
             // Health Connect: nutrition, hydration, weight and body fat only (Play's health permissions policy)
             buildConfigField("boolean", "HEALTH_EXTENDED", "false")
+            buildConfigField("String", "APP_NAME", "\"Salt\"")
             // USDA FoodData Central key for food search: -PusdaApiKey=… or USDA_API_KEY in the environment (CI
             // secret). Never committed; without one, search uses USDA's rate-limited DEMO_KEY.
             val usdaKey = providers.gradleProperty("usdaApiKey").orElse(providers.environmentVariable("USDA_API_KEY")).getOrElse("")
@@ -88,6 +89,7 @@ android {
             buildConfigField("boolean", "SELF_UPDATE", "true")
             buildConfigField("boolean", "COR925_ACCOUNT", "false")
             buildConfigField("boolean", "HEALTH_EXTENDED", "true")
+            buildConfigField("String", "APP_NAME", "\"Nibl\"")
             buildConfigField("String", "USDA_API_KEY", "\"\"")
         }
     }

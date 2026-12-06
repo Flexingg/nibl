@@ -100,7 +100,7 @@ fun HealthConnectCard(settings: SettingsRepository) {
         }
         Text(
             "Meals and drinks the SparkyFitness app has already written there are left as they are, so nothing is counted twice. " +
-                "Nibl writes while it's open, a few seconds after the diary changes.",
+                "${com.bytelog.app.Brand.APP} writes while it's open, a few seconds after the diary changes.",
             color = cs.onSurfaceVariant, fontSize = 12.sp
         )
         // The SparkyFitness app does both Health Connect jobs for the Sparky diary; doing them here too counts things twice
@@ -116,9 +116,9 @@ fun HealthConnectCard(settings: SettingsRepository) {
                 Column(Modifier.weight(1f)) {
                     Text("Leave it to the SparkyFitness app", color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (leave) "The SparkyFitness app is on this phone. It writes your Sparky diary (food logged in Nibl too) to Health " +
-                            "Connect and sends steps, sleep and workouts to Sparky, so Nibl only reads. Nothing is counted twice."
-                        else "Nibl writes too. The SparkyFitness app may import Nibl's food back into Sparky (Nibl hides those copies, " +
+                        if (leave) "The SparkyFitness app is on this phone. It writes your Sparky diary (food logged in ${com.bytelog.app.Brand.APP} too) to Health " +
+                            "Connect and sends steps, sleep and workouts to Sparky, so ${com.bytelog.app.Brand.APP} only reads. Nothing is counted twice."
+                        else "${com.bytelog.app.Brand.APP} writes too. The SparkyFitness app may import ${com.bytelog.app.Brand.APP}'s food back into Sparky (${com.bytelog.app.Brand.APP} hides those copies, " +
                             "but Sparky's website counts them) and sleep and workouts can reach Sparky twice.",
                         color = cs.onSurfaceVariant, fontSize = 12.sp
                     )
@@ -131,7 +131,7 @@ fun HealthConnectCard(settings: SettingsRepository) {
             val ago = DateUtils.getRelativeTimeSpanString(status.lastRun, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
             Text(
                 status.error?.let { "Last try $ago: $it" }
-                    ?: ("Written $ago · ${status.written} from Nibl" + if (status.leftToSparky > 0) " · ${status.leftToSparky} already from SparkyFitness" else ""),
+                    ?: ("Written $ago · ${status.written} from ${com.bytelog.app.Brand.APP}" + if (status.leftToSparky > 0) " · ${status.leftToSparky} already from SparkyFitness" else ""),
                 color = if (status.error != null) cs.error else cs.onSurfaceVariant, fontSize = 12.sp
             )
         }

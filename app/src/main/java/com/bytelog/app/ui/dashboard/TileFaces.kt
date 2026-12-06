@@ -354,7 +354,7 @@ internal fun tileFace(tile: HomeTile, d: DashboardData, a: DashboardActions, c: 
                     status,
                     a.health,
                     lines = listOfNotNull(
-                        h?.takeIf { it.on && !it.leftToSparkyApp }?.let { "Written by Nibl" to "${it.written}" },
+                        h?.takeIf { it.on && !it.leftToSparkyApp }?.let { "Written by ${com.bytelog.app.Brand.APP}" to "${it.written}" },
                         h?.takeIf { it.on && it.fromSparky > 0 }?.let { "Already from SparkyFitness" to "${it.fromSparky}" },
                         h?.error?.let { it to "" }
                     ).ifEmpty { listOf("Steps, sleep and heart rate" to "", "show here once read" to "") }

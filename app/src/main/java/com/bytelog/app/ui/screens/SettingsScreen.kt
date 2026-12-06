@@ -132,7 +132,9 @@ fun SettingsScreen(
     onOpenCaffeine: (() -> Unit)? = null,
     appUpdater: com.bytelog.app.data.update.AppUpdater? = null,
     accountManager: com.bytelog.app.cloud.AccountManager? = null,
-    syncBackend: com.bytelog.app.cloud.sync.SyncBackend? = null
+    syncBackend: com.bytelog.app.cloud.sync.SyncBackend? = null,
+    /** False in the Google Play build: no Sparky server, so no server, sign-in or Sparky AI settings. */
+    hasServer: Boolean = true
 ) {
     val serverUrlPref by settingsRepository.serverUrl.collectAsState(initial = "http://10.0.2.2:3010")
     val authTokenPref by settingsRepository.authToken.collectAsState(initial = null)
@@ -279,7 +281,7 @@ fun SettingsScreen(
             com.bytelog.app.ui.components.HealthConnectCard(settingsRepository)
 
             // Other screens: the food library, family, Health Connect details, Mealie, reports…
-            com.bytelog.app.ui.components.CollapsibleCard("More in Nibl", androidx.compose.material.icons.Icons.Default.Apps,
+            com.bytelog.app.ui.components.CollapsibleCard("More in ${com.bytelog.app.Brand.APP}", androidx.compose.material.icons.Icons.Default.Apps,
                 summary = "My foods, family, Health Connect, Mealie, reports and more", spacing = 8.dp) {
                 // Your food library on Sparky
                 if (onOpenMyFoods != null) {
@@ -300,7 +302,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("My foods", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("Edit names, servings and nutrition on Sparky", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                            Text(if (hasServer) "Edit names, servings and nutrition on Sparky" else "Edit names, servings and nutrition", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
                     }
@@ -348,7 +350,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Health Connect & History", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("Extended metrics, Sparky sync, background & backfill", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                            Text(if (hasServer) "Extended metrics, Sparky sync, background & backfill" else "Nutrition, water, weight and body fat", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
                     }
@@ -476,6 +478,7 @@ fun SettingsScreen(
 
             }
 
+            if (hasServer) {
             // 1. Sparky Fitness Backend & Diagnostic Connection Test
             com.bytelog.app.ui.components.CollapsibleCard("Sparky Fitness server", androidx.compose.material.icons.Icons.Default.Dns,
                 summary = serverUrlPref.removePrefix("https://").removePrefix("http://").ifBlank { "Not set" }, spacing = 12.dp) {
@@ -856,6 +859,8 @@ fun SettingsScreen(
                 enabled = sparkyTools,
                 onChange = { scope.launch { settingsRepository.saveSparkyToolCategories(it) } }
             )
+
+            }
 
             // Web research assistant (own API key, web search + Sparky tools)
             com.bytelog.app.ui.components.ResearchAssistantCard(settings = settingsRepository)
@@ -1278,7 +1283,7 @@ fun SettingsScreen(
             Button(
                 onClick = {
                     scope.launch {
-                        settingsRepository.saveServerConfig(
+                        if (hasServer) settingsRepository.saveServerConfig(
                             url = serverUrl,
                             apiKey = apiKey.ifBlank { null },
                             preserveExistingTokenIfNull = true

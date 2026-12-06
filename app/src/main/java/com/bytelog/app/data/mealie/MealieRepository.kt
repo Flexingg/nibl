@@ -421,9 +421,9 @@ class MealieRepository(
                     importedCount = planItems.size,
                     skippedCount = skipped,
                     message = if (planItems.isEmpty()) {
-                        "All ${remote.size} Mealie meals are already in your Nibl planner."
+                        "All ${remote.size} Mealie meals are already in your ${com.bytelog.app.Brand.APP} planner."
                     } else {
-                        "Imported ${planItems.size} meal${if (planItems.size == 1) "" else "s"} to Nibl planner" +
+                        "Imported ${planItems.size} meal${if (planItems.size == 1) "" else "s"} to ${com.bytelog.app.Brand.APP} planner" +
                             if (skipped > 0) " ($skipped skipped)." else "."
                     }
                 )
@@ -442,7 +442,7 @@ class MealieRepository(
                     return@runCatching MealieSyncResult(
                         success = true,
                         pushedCount = 0,
-                        message = "No Nibl planned meals found between $startDate and $endDate."
+                        message = "No ${com.bytelog.app.Brand.APP} planned meals found between $startDate and $endDate."
                     )
                 }
 
@@ -479,7 +479,7 @@ class MealieRepository(
                     pushedCount = pushed,
                     skippedCount = skipped,
                     message = if (pushed == 0) {
-                        "All Nibl planned meals are already in Mealie."
+                        "All ${com.bytelog.app.Brand.APP} planned meals are already in Mealie."
                     } else {
                         "Pushed $pushed meal${if (pushed == 1) "" else "s"} to Mealie" +
                             if (skipped > 0) " ($skipped skipped)." else "."
@@ -543,7 +543,7 @@ class MealieRepository(
                 return@runCatching MealieSyncResult(
                     success = true,
                     pushedCount = 0,
-                    message = "Your Nibl shopping list for the next $days days is empty."
+                    message = "Your ${com.bytelog.app.Brand.APP} shopping list for the next $days days is empty."
                 )
             }
 
@@ -571,7 +571,7 @@ class MealieRepository(
                 pushedCount = pushed,
                 skippedCount = skipped,
                 message = if (pushed == 0) {
-                    "All Nibl shopping items are already on this Mealie list."
+                    "All ${com.bytelog.app.Brand.APP} shopping items are already on this Mealie list."
                 } else {
                     "Pushed $pushed item${if (pushed == 1) "" else "s"} to Mealie" +
                         if (skipped > 0) " ($skipped already listed)." else "."

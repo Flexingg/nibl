@@ -49,7 +49,7 @@ internal object QuickNotifications {
             description = "Sparky's answers and food matches for commands from your launcher or search bar"
         })
         nm.createNotificationChannel(NotificationChannel(CHANNEL_WORKING, "Search bar progress", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Shown while Nibl works on a command in the background"
+            description = "Shown while ${com.bytelog.app.Brand.APP} works on a command in the background"
             setShowBadge(false)
         })
     }
@@ -165,7 +165,7 @@ internal object QuickNotifications {
             .setAutoCancel(true)
             .setContentIntent(open)
         if (foods.isEmpty()) {
-            b.setContentTitle("No foods found for “$query”").setContentText("Tap to search in Nibl")
+            b.setContentTitle("No foods found for “$query”").setContentText("Tap to search in ${com.bytelog.app.Brand.APP}")
         } else {
             val lines = foods.map { (f, p) -> line(f, p) }
             val style = NotificationCompat.InboxStyle().setBigContentTitle("“$query” · log to $mealName")

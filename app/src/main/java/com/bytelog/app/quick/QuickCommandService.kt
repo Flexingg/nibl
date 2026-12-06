@@ -53,7 +53,7 @@ class QuickCommandService : Service() {
                 ContextCompat.startForegroundService(context, intent)
             } catch (e: Exception) {
                 // Android refused a background start (it shouldn't from a launcher tap); say so rather than do nothing
-                Toast.makeText(context, "Nibl couldn't run that in the background", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "${com.bytelog.app.Brand.APP} couldn't run that in the background", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -92,7 +92,7 @@ class QuickCommandService : Service() {
                         // A confirmation answered: its notification goes once the command runs
                         QuickNotifications.cancel(applicationContext, QuickTasks.ID_CONFIRM)
                         runCatching { QuickTasks.run(app, cmd) }.onFailure {
-                            QuickNotifications.simple(applicationContext, QuickTasks.ID_UNCLEAR, "That didn't work", it.message ?: "Open Nibl to try again.", timeoutMs = 15_000)
+                            QuickNotifications.simple(applicationContext, QuickTasks.ID_UNCLEAR, "That didn't work", it.message ?: "Open ${com.bytelog.app.Brand.APP} to try again.", timeoutMs = 15_000)
                         }
                     }
                 }
@@ -129,7 +129,7 @@ class QuickCommandService : Service() {
             val config = app.settingsRepository.researchConfig.first()
             if (com.bytelog.app.research.ResearchFactory.provider(config, com.bytelog.app.research.ProviderHttp()) == null) {
                 QuickNotifications.simple(ctx, QuickNotifications.ID_SPARKY, "Web research needs an API key",
-                    "Add one in Nibl → Settings → Web research assistant, or ask without web=1.")
+                    "Add one in ${com.bytelog.app.Brand.APP} → Settings → Web research assistant, or ask without web=1.")
                 return
             }
         }

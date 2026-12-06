@@ -96,7 +96,7 @@ fun UpdateBanner(updater: AppUpdater, settings: SettingsRepository, modifier: Mo
                 Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (ready) "Nibl ${i.version} is ready to install" else "Nibl ${i.version} is available", color = cs.onPrimaryContainer, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (ready) "${com.bytelog.app.Brand.APP} ${i.version} is ready to install" else "${com.bytelog.app.Brand.APP} ${i.version} is available", color = cs.onPrimaryContainer, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(statusLine(state, i), color = cs.onPrimaryContainer.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 2)
                 }
             }
@@ -125,7 +125,7 @@ fun UpdateBanner(updater: AppUpdater, settings: SettingsRepository, modifier: Mo
 private fun statusLine(state: UpdateState, info: UpdateInfo): String = when (state) {
     is UpdateState.Downloading -> state.progress?.let { "Downloading… ${(it * 100).toInt()}%" } ?: "Downloading…"
     is UpdateState.Installing -> "Confirm the install when Android asks."
-    is UpdateState.NeedsPermission -> "Allow Nibl to install apps, then tap Update again."
+    is UpdateState.NeedsPermission -> "Allow ${com.bytelog.app.Brand.APP} to install apps, then tap Update again."
     is UpdateState.Failed -> state.message
     is UpdateState.Ready -> "Downloaded. " + (if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) "It installs when you leave the app, or now." else "Tap Install.") + " Keeps all your data."
     else -> "You're on ${BuildConfig.VERSION_NAME}. Updating keeps all your data." + if (info.apkSize > 0) " (${info.apkSize / 1_000_000} MB)" else ""
@@ -161,11 +161,11 @@ fun AppUpdateCard(updater: AppUpdater, settings: SettingsRepository, modifier: M
             is UpdateState.Available -> "Version ${s.info.version} is available"
             is UpdateState.Ready -> "Version ${s.info.version} is ready to install"
             is UpdateState.Downloading -> "Downloading ${s.info.version}…"
-            else -> "Nibl ${BuildConfig.VERSION_NAME}" + if (autoInstall) " · updates automatically" else ""
+            else -> "${com.bytelog.app.Brand.APP} ${BuildConfig.VERSION_NAME}" + if (autoInstall) " · updates automatically" else ""
         }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Nibl ${BuildConfig.VERSION_NAME}", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("${com.bytelog.app.Brand.APP} ${BuildConfig.VERSION_NAME}", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     when (val s = state) {
                         UpdateState.Idle -> "Updates come from the app's GitHub releases."
@@ -174,7 +174,7 @@ fun AppUpdateCard(updater: AppUpdater, settings: SettingsRepository, modifier: M
                         is UpdateState.Available -> "Version ${s.info.version} is available (you have ${BuildConfig.VERSION_NAME})."
                         is UpdateState.Downloading -> s.progress?.let { "Downloading ${s.info.version}… ${(it * 100).toInt()}%" } ?: "Downloading ${s.info.version}…"
                         is UpdateState.Installing -> "Confirm the install when Android asks."
-                        is UpdateState.NeedsPermission -> "Allow Nibl to install apps, then tap Update again."
+                        is UpdateState.NeedsPermission -> "Allow ${com.bytelog.app.Brand.APP} to install apps, then tap Update again."
                         is UpdateState.Failed -> s.message
                         is UpdateState.Ready -> "Version ${s.info.version} is downloaded and ready to install."
                     },

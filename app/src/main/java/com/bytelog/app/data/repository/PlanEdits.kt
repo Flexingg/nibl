@@ -87,7 +87,7 @@ object PlanEdits {
     /** The note added to a message asking to change the plan: what's planned, and how to answer. */
     fun formatNote(planned: List<PlannedEntry>, today: LocalDate): String = buildString {
         append("\n\n").append(NOTE_START).append('\n')
-        append("(Note from the Nibl app, not the user: the user's planned food (not eaten yet), each line starting with its ref:\n")
+        append("(Note from the ${com.bytelog.app.Brand.APP} app, not the user: the user's planned food (not eaten yet), each line starting with its ref:\n")
         planned.sortedWith(compareBy({ it.entryDate }, { it.createdAt })).forEach { append(line(it)).append('\n') }
         append(
             "To change the plan as the user asks, describe the changes for the user, then at the very end add one fenced code block tagged $FENCE holding JSON: " +

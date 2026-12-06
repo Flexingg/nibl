@@ -63,7 +63,7 @@ internal object QuickTasks {
 
     fun confirm(context: Context, cmd: QuickCommand) {
         val text = describe(cmd)
-        post(context, ID_CONFIRM, builder(context, "$text?", "Sent without your key, so Nibl checks first.")
+        post(context, ID_CONFIRM, builder(context, "$text?", "Sent without your key, so ${com.bytelog.app.Brand.APP} checks first.")
             .addAction(button(context, "Yes", cmd))
             .setTimeoutAfter(120_000))
     }
@@ -114,7 +114,7 @@ internal object QuickTasks {
                     "$sign${fmt(kotlin.math.abs(d))} $unit since ${dayLabel(p.entryDate)}"
                 }
                 val fat = cmd.bodyFat?.let { " · ${fmt(it)}% body fat" }.orEmpty()
-                post(ctx, ID_WEIGHT, builder(ctx, "⚖️ Weight logged: ${fmt(w)} $unit$fat", change ?: "Your first weigh-in in Nibl")
+                post(ctx, ID_WEIGHT, builder(ctx, "⚖️ Weight logged: ${fmt(w)} $unit$fat", change ?: "Your first weigh-in in ${com.bytelog.app.Brand.APP}")
                     .setContentIntent(QuickNotifications.openIntent(ctx, WidgetDestination.Diary, 4260))
                     .setTimeoutAfter(20_000))
             }
@@ -128,7 +128,7 @@ internal object QuickTasks {
                     val type = cmd.protocol ?: repo.preferences.value.defaultProtocol
                     val log = repo.startFast(fastingType = type).getOrNull()
                     if (log != null) fastNotification(ctx, log, title = "⏱️ Fast started · ${FastingProtocol.fromCode(log.fastingType).label}")
-                    else post(ctx, ID_FAST, builder(ctx, "Couldn't start the fast", "Open Nibl to try again."))
+                    else post(ctx, ID_FAST, builder(ctx, "Couldn't start the fast", "Open ${com.bytelog.app.Brand.APP} to try again."))
                 }
             }
             QuickCommand.EndFast -> {
@@ -167,7 +167,7 @@ internal object QuickTasks {
                 post(ctx, ID_CAFFEINE, builder(ctx, "☕ ${cmd.name} · ${fmt(cmd.mg)} mg", body).setTimeoutAfter(20_000))
             }
             QuickCommand.Today -> today(app)
-            is QuickCommand.Unclear -> post(ctx, ID_UNCLEAR, builder(ctx, "Nibl didn't catch that", cmd.hint).setTimeoutAfter(15_000))
+            is QuickCommand.Unclear -> post(ctx, ID_UNCLEAR, builder(ctx, "${com.bytelog.app.Brand.APP} didn't catch that", cmd.hint).setTimeoutAfter(15_000))
             else -> {}
         }
     }
@@ -185,7 +185,7 @@ internal object QuickTasks {
             fast?.let { "⏱️ Fasting ${duration(it.elapsedMillis())} of ${duration(it.targetDurationMillis())}" } ?: d.fastingLabel?.let { "⏱️ $it since your last meal" },
             weight?.let { "⚖️ ${fmt(it.weight)} $unit (${dayLabel(it.entryDate)})" }
         )
-        val style = NotificationCompat.InboxStyle().setBigContentTitle("Today in Nibl")
+        val style = NotificationCompat.InboxStyle().setBigContentTitle("Today in ${com.bytelog.app.Brand.APP}")
         lines.forEach { style.addLine(it) }
         val b = builder(ctx, "${d.left} kcal left today", lines.drop(1).take(2).joinToString(" · "))
             .setStyle(style)

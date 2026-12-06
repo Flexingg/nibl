@@ -53,7 +53,7 @@ fun QuickCommandsCard(settings: SettingsRepository, modifier: Modifier = Modifie
     CollapsibleCard("Search bar & launcher", Icons.Default.Search, modifier,
         summary = if (key != null) "Key on · all commands" else "Commands confirm first") {
         Text(
-            "Use Nibl from your launcher's search bar or a gesture app without opening it. Add these as custom " +
+            "Use ${com.bytelog.app.Brand.APP} from your launcher's search bar or a gesture app without opening it. Add these as custom " +
                 "searches; %s is where your text goes. Results come back as a notification, with buttons to undo or carry on.",
             color = ByteCreamMuted, fontSize = 12.sp
         )
@@ -65,7 +65,7 @@ fun QuickCommandsCard(settings: SettingsRepository, modifier: Modifier = Modifie
 
         Section("Food")
         Command("Find a food", "Matches with a Log button on each", link("food", false)) { copy(it) }
-        Command("Open Fast Search", "Opens Nibl with the search typed in", link("search", false)) { copy(it) }
+        Command("Open Fast Search", "Opens ${com.bytelog.app.Brand.APP} with the search typed in", link("search", false)) { copy(it) }
 
         Section("Your day")
         Command("Today", "Calories left, macros, water, your fast and weight", "nibl://today") { copy(it) }
@@ -98,7 +98,7 @@ fun QuickCommandsCard(settings: SettingsRepository, modifier: Modifier = Modifie
                 "For apps that run commands rather than open links. Also WATER, WEIGHT, FAST, CAFFEINE, TODAY, FIND_FOOD",
                 "am start -a com.bytelog.app.action.ASK --es key $k --es q \"%s\""
             ) { copy(it) }
-            Text("Anyone with the key can change your diary through Nibl. Make a new one if it gets out.", color = ByteCreamMuted, fontSize = 11.sp)
+            Text("Anyone with the key can change your diary through ${com.bytelog.app.Brand.APP}. Make a new one if it gets out.", color = ByteCreamMuted, fontSize = 11.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("New key", MacroProtein) { scope.launch { settings.newQuickCommandKey() } }
                 Pill("Turn off", MacroCarbs) { scope.launch { settings.clearQuickCommandKey() } }
