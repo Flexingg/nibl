@@ -382,12 +382,15 @@ fun DiaryScreen(
     val loggedMealGroups: List<DisplayMealGroup> = remember(entries, mealTypes) {
         if (entries.isEmpty()) return@remember emptyList()
 
-        val grouped = entries.groupBy { it.mealName.trim().lowercase() }
-        grouped.map { (lowerMealKey, mealEntries) ->
-            val matchedMealType = mealTypes.find {
-                it.name.trim().equals(lowerMealKey, ignoreCase = true) ||
-                it.id.equals(mealEntries.first().mealTypeId, ignoreCase = true)
-            }
+        // Each entry's meal: the meal type with its name, else the one with its id. The name wins, so an entry whose
+        // id and name disagree is never listed under another meal's name; and one group per meal keeps the list's
+        // keys unique (a repeated key crashes it).
+        fun mealOf(e: com.bytelog.app.data.local.model.FoodEntry) =
+            mealTypes.find { it.name.trim().equals(e.mealName.trim(), ignoreCase = true) }
+                ?: mealTypes.find { it.id.equals(e.mealTypeId, ignoreCase = true) }
+        val grouped = entries.groupBy { e -> (mealOf(e)?.name ?: e.mealName).trim().lowercase() }
+        grouped.map { (_, mealEntries) ->
+            val matchedMealType = mealOf(mealEntries.first())
             val displayName = matchedMealType?.name?.trim()?.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
                 ?: mealEntries.first().mealName.trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
             val mealId = matchedMealType?.id ?: mealEntries.first().mealTypeId
@@ -601,7 +604,8 @@ fun DiaryScreen(
                                             latestItem = latestCaffeine,
                                             onQuickLogItem = { itemName, itemMg ->
                                                 val nowHHmm = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-                                                val mealId = mealTypes.firstOrNull()?.id.orEmpty()
+                                                // The meal for this time of day (a morning coffee goes with breakfast)
+                                                val mealId = com.bytelog.app.ui.viewmodel.RecipesViewModel.mealForNow(mealTypes)?.id.orEmpty()
                                                 scope.launch {
                                                     val logged = runCatching { caffeineRepository.logCaffeine(itemName, itemMg, nowHHmm, selectedDate, mealId).getOrThrow() }
                                                     snackbarHostState.showSnackbar(

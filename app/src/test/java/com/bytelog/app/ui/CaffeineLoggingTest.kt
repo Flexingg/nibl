@@ -95,6 +95,47 @@ class CaffeineLoggingTest {
         org.junit.Assert.assertEquals(63f, db.foodEntryDao().getEntriesForDateOnce(LocalDate.now().toString()).single().caffeineMg)
     }
 
+    /** The crash on the phone: a caffeine entry named Snacks but carrying Breakfast's meal id, next to a breakfast. */
+    @Test fun anEntryWhoseMealIdAndNameDisagreeDoesNotRepeatAMeal() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val settings = SettingsRepository(context)
+        val repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, settings, scope, db.prepBatchDao())
+        db.mealTypeDao().insertMealTypes(MealType.DEFAULT_MEAL_TYPES)
+        val today = LocalDate.now().toString()
+        fun entry(id: String, name: String, mealId: String, meal: String, kcal: Float) = com.bytelog.app.data.local.model.FoodEntry(
+            id = id, foodName = name, mealTypeId = mealId, mealName = meal, quantity = 1f, unit = "serving",
+            calories = kcal, protein = 0f, carbs = 0f, fat = 0f, entryDate = today, syncStatus = com.bytelog.app.data.local.model.FoodEntry.SYNC_STATUS_SYNCED
+        )
+        db.foodEntryDao().insertEntry(entry("e1", "Oatmeal", "breakfast", "Breakfast", 300f))
+        db.foodEntryDao().insertEntry(entry("e2", "Drip Coffee", "breakfast", "Snacks", 0f).copy(caffeineMg = 95f))
+        val templates = MealTemplateRepository(db.mealTemplateDao(), scope, db.foodEntryDao(), repo)
+        val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), repo, templates, NoAi, NoFoodSearch)
+        val recipesVm = RecipesViewModel(recipes, MealPrepRepository(db.prepBatchDao(), repo, scope), templates, repo)
+        val diaryVm = DiaryViewModel(repo, WaterRepository(db.waterLogDao(), settings, scope), settings,
+            WeightRepository(db.weightDao(), settings, scope), templates, null)
+        settings.saveHomeTiles(com.bytelog.app.data.repository.HomeTiles.DEFAULT)
+        compose.setContent {
+            ByteLogTheme(darkTheme = true) {
+                DiaryScreen(diaryVm, recipesVm, onOpenRecipe = {}, onImportRecipe = {}, onNavigateToSearch = { _, _, _ -> }, onNavigateToBarcode = { _, _, _ -> },
+                    onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})
+            }
+        }
+        val end = System.currentTimeMillis() + 20_000
+        while (compose.onAllNodesWithText("Snacks", substring = true).fetchSemanticsNodes().isEmpty()) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(); check(System.currentTimeMillis() < end) { "Snacks never shown" }; Thread.sleep(25)
+        }
+        compose.waitForIdle()
+
+        // A quick log now stores the meal's own name with its id
+        LocalCaffeine(db.foodEntryDao(), db.userPrefDao(), db.mealTypeDao()).logCaffeineQuickEntry(today, "07:30", "Espresso", 63f, "breakfast").getOrThrow()
+        val espresso = db.foodEntryDao().getEntriesForDateOnce(today).single { it.foodName == "Espresso" }
+        org.junit.Assert.assertEquals("breakfast" to "Breakfast", espresso.mealTypeId to espresso.mealName)
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        Unit
+    }
+
     @Test fun statusNeverHoldsNaN() {
         val s = com.bytelog.app.data.caffeine.CaffeineMath.buildLocalStatus(
             "2026-12-06", listOf(com.bytelog.app.data.caffeine.CaffeineDose("2026-12-06T08:00:00", Float.NaN, "Bad"),

@@ -15,7 +15,12 @@ import java.util.UUID
  * dose at its time; settings are the "caffeine" settings group. Answers the caffeine questions
  * so [CaffeineRepository] works unchanged.
  */
-class LocalCaffeine(private val entries: FoodEntryDao, private val prefs: UserPrefDao) : CaffeineRemote {
+class LocalCaffeine(
+    private val entries: FoodEntryDao,
+    private val prefs: UserPrefDao,
+    /** The diary's meals, so an entry's meal id and meal name always agree. */
+    private val mealTypes: com.bytelog.app.data.local.db.MealTypeDao? = null,
+) : CaffeineRemote {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private suspend fun settings(): CaffeineSettings =
@@ -50,10 +55,14 @@ class LocalCaffeine(private val entries: FoodEntryDao, private val prefs: UserPr
         withContext(Dispatchers.IO) {
             runCatching {
                 val time = timeHHmm.trim().take(5).takeIf { Regex("\\d{2}:\\d{2}").matches(it) }
+                // The meal asked for, by id, with its own name; Snacks when none (or an unknown one) is given
+                val meal = mealTypeId.takeIf { it.isNotBlank() }?.let { id ->
+                    runCatching { mealTypes?.getAllMealTypesList() }.getOrNull()?.firstOrNull { it.id == id }
+                }
                 entries.insertEntry(
                     FoodEntry(
                         id = UUID.randomUUID().toString(), foodName = name.ifBlank { "Caffeine" },
-                        mealTypeId = mealTypeId.ifBlank { "snacks" }, mealName = "Snacks", quantity = 1f, unit = "serving",
+                        mealTypeId = meal?.id ?: "snacks", mealName = meal?.name?.trim()?.ifBlank { null } ?: "Snacks", quantity = 1f, unit = "serving",
                         calories = 0f, protein = 0f, carbs = 0f, fat = 0f, entryDate = date.take(10),
                         entryTime = time?.let { "$it:00" }, syncStatus = FoodEntry.SYNC_STATUS_SYNCED, caffeineMg = mg,
                     )
