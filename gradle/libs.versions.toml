@@ -20,6 +20,9 @@ okhttp = "4.12.0"
 cameraX = "1.4.1"
 mlkitBarcode = "17.3.0"
 mlkitText = "19.0.1"
+# On-phone language models: MediaPipe runs Gemma and other .task models; ML Kit GenAI runs Gemini Nano (Play build)
+mediapipeGenai = "0.10.35"
+mlkitGenaiPrompt = "1.0.0-beta2"
 guava = "33.3.1-android"
 datastore = "1.1.2"
 workManager = "2.10.0"
@@ -40,6 +43,8 @@ wearComplications = "1.2.1"
 wearInput = "1.1.0"
 
 [libraries]
+mediapipe-genai = { group = "com.google.mediapipe", name = "tasks-genai", version.ref = "mediapipeGenai" }
+mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version.ref = "mlkitGenaiPrompt" }
 # Cor925 account (Google Play build only)
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }

@@ -27,8 +27,8 @@ android {
         applicationId = "com.bytelog.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 82
-        versionName = "1.49.0"
+        versionCode = 83
+        versionName = "1.50.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -109,6 +109,20 @@ android {
         jvmTarget = "21"
     }
 
+    packaging {
+        jniLibs {
+            // Compressed in the APK (unpacked at install): the model runtime alone is 26 MB uncompressed
+            useLegacyPackaging = true
+            // The on-phone model runtime only for 64-bit ARM phones: a 1B model doesn't fit older phones anyway,
+            // and leaving out the other copies keeps the APK about 80 MB smaller
+            excludes += listOf(
+                "lib/armeabi-v7a/libllm_inference_engine_jni.so",
+                "lib/x86/libllm_inference_engine_jni.so",
+                "lib/x86_64/libllm_inference_engine_jni.so",
+            )
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -177,6 +191,8 @@ dependencies {
     implementation(libs.camerax.view)
     implementation(libs.mlkit.barcode)
     implementation(libs.mlkit.text)
+    // On-phone model for the assistant (Gemma, or another .task model the user downloads)
+    implementation(libs.mediapipe.genai)
     implementation(libs.guava)
 
     // DataStore & WorkManager
@@ -190,6 +206,8 @@ dependencies {
     "playImplementation"(libs.androidx.credentials)
     "playImplementation"(libs.androidx.credentials.play)
     "playImplementation"(libs.googleid)
+    // Gemini Nano, built into some phones (needs Google Play services)
+    "playImplementation"(libs.mlkit.genai.prompt)
 
     // Recipe import (Schema.org JSON-LD / microdata)
     implementation(libs.jsoup)

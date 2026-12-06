@@ -433,6 +433,11 @@ fun SettingsScreen(
             // Research assistant (own API key, web search + the phone's data)
             com.bytelog.app.ui.components.ResearchAssistantCard(settings = settingsRepository)
 
+            // The assistant's on-phone model (rules, Gemini Nano, or a downloaded Gemma)
+            (context.applicationContext as? com.bytelog.app.ByteLogApplication)?.let { app ->
+                com.bytelog.app.ui.components.OnDeviceModelCard(models = app.onDeviceModels)
+            }
+
             // How much detail photos keep when they're sent to an AI
             com.bytelog.app.ui.components.PhotoQualityCard(settings = settingsRepository)
 
