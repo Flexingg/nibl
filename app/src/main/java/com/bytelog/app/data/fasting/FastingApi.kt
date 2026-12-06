@@ -25,7 +25,9 @@ import java.time.Instant
  * REST client for Sparky Fitness Server's `/api/fasting` endpoints.
  * Reuses [SparkyApiClient]'s configured OkHttpClient, auth headers, and base URL.
  */
-class FastingApi(private val api: SparkyApiClient) {
+class FastingApi(private val api: SparkyApiClient) : com.bytelog.app.data.remote.FastingRemote {
+    override val hasServer = true
+
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -33,7 +35,7 @@ class FastingApi(private val api: SparkyApiClient) {
     private fun client() = api.httpClient()
     private fun json() = api.jsonCodec()
 
-    suspend fun getCurrentFast(): Result<FastingLog?> = withContext(Dispatchers.IO) {
+    override suspend fun getCurrentFast(): Result<FastingLog?> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
                 .url("${baseUrl()}/api/fasting/current")
@@ -59,7 +61,7 @@ class FastingApi(private val api: SparkyApiClient) {
         }
     }
 
-    suspend fun startFast(
+    override suspend fun startFast(
         startTimeIso: String,
         targetEndTimeIso: String?,
         fastingType: String
@@ -92,12 +94,12 @@ class FastingApi(private val api: SparkyApiClient) {
         }
     }
 
-    suspend fun endFast(
+    override suspend fun endFast(
         id: String,
         endTimeIso: String,
-        startTimeIso: String? = null,
-        targetEndTimeIso: String? = null,
-        fastingType: String? = null
+        startTimeIso: String?,
+        targetEndTimeIso: String?,
+        fastingType: String?
     ): Result<FastingLog> = withContext(Dispatchers.IO) {
         try {
             val payload = buildJsonObject {
@@ -129,12 +131,12 @@ class FastingApi(private val api: SparkyApiClient) {
         }
     }
 
-    suspend fun updateFast(
+    override suspend fun updateFast(
         id: String,
-        startTimeIso: String? = null,
-        endTimeIso: String? = null,
-        targetEndTimeIso: String? = null,
-        fastingType: String? = null
+        startTimeIso: String?,
+        endTimeIso: String?,
+        targetEndTimeIso: String?,
+        fastingType: String?
     ): Result<FastingLog> = withContext(Dispatchers.IO) {
         try {
             val payload = buildJsonObject {
@@ -166,7 +168,7 @@ class FastingApi(private val api: SparkyApiClient) {
         }
     }
 
-    suspend fun deleteFast(id: String): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun deleteFast(id: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val encodedId = URLEncoder.encode(id, "UTF-8")
             val request = Request.Builder()
@@ -188,7 +190,7 @@ class FastingApi(private val api: SparkyApiClient) {
         }
     }
 
-    suspend fun getHistory(limit: Int = 50): Result<List<FastingLog>> = withContext(Dispatchers.IO) {
+    override suspend fun getHistory(limit: Int): Result<List<FastingLog>> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
                 .url("${baseUrl()}/api/fasting/history?limit=$limit")
@@ -210,7 +212,7 @@ class FastingApi(private val api: SparkyApiClient) {
         }
     }
 
-    suspend fun getHistoryRange(startDate: String, endDate: String): Result<List<FastingLog>> = withContext(Dispatchers.IO) {
+    override suspend fun getHistoryRange(startDate: String, endDate: String): Result<List<FastingLog>> = withContext(Dispatchers.IO) {
         try {
             val startEnc = URLEncoder.encode(startDate.take(10), "UTF-8")
             val endEnc = URLEncoder.encode(endDate.take(10), "UTF-8")
@@ -234,7 +236,7 @@ class FastingApi(private val api: SparkyApiClient) {
         }
     }
 
-    suspend fun getStats(): Result<FastingStats> = withContext(Dispatchers.IO) {
+    override suspend fun getStats(): Result<FastingStats> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
                 .url("${baseUrl()}/api/fasting/stats")
@@ -257,7 +259,7 @@ class FastingApi(private val api: SparkyApiClient) {
         }
     }
 
-    suspend fun getPreferences(): Result<FastingPreferences> = withContext(Dispatchers.IO) {
+    override suspend fun getPreferences(): Result<FastingPreferences> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
                 .url("${baseUrl()}/api/fasting/preferences")
@@ -280,7 +282,7 @@ class FastingApi(private val api: SparkyApiClient) {
         }
     }
 
-    suspend fun updatePreferences(prefs: FastingPreferences): Result<FastingPreferences> = withContext(Dispatchers.IO) {
+    override suspend fun updatePreferences(prefs: FastingPreferences): Result<FastingPreferences> = withContext(Dispatchers.IO) {
         try {
             val payload = buildJsonObject {
                 put("auto_calculate", JsonPrimitive(prefs.autoCalculate))

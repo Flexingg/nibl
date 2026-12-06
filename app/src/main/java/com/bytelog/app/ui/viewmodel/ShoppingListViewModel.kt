@@ -104,7 +104,7 @@ class ShoppingListViewModel(
     fun savePrice(item: ShoppingItem, price: SparkyPrice) {
         viewModelScope.launch {
             val saved = prices.save(item.foodId?.takeIf { PriceRepository.isSparkyId(it) }, item.name, item.brand, price)
-            _message.value = saved.problem ?: if (saved.price == null) "Price cleared" else "Saved to ${item.name} in Sparky"
+            _message.value = saved.problem ?: if (saved.price == null) "Price cleared" else com.bytelog.app.Brand.pick("Saved to ${item.name} in Sparky", "Saved to ${item.name}")
         }
     }
 

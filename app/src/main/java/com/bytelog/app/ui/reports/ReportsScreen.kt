@@ -421,7 +421,7 @@ private fun MicronutrientsCard(
     ) {
         if (pinned.all { it.dailyAvg <= 0.0 }) {
             Text(
-                "Connect to SparkyFitness to view daily micronutrient trends.",
+                com.bytelog.app.Brand.pick("Connect to SparkyFitness to view daily micronutrient trends.", "Micronutrient trends need a Sparky Fitness server."),
                 color = ByteTextSecondary,
                 fontSize = 12.sp
             )

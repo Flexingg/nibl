@@ -1,0 +1,1 @@
+Log a whole meal in seconds: multi-add, barcode scanning and a fast numpad.

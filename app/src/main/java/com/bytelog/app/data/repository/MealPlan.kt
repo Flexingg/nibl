@@ -54,7 +54,7 @@ object MealPlan {
 
     /** The note added to a meal plan request so Sparky's AI attaches the plan in a form Nibl can save. */
     fun formatNote(today: LocalDate = LocalDate.now()): String = "\n\n$NOTE_START\n" +
-        "(Note from the Nibl app, not the user: Nibl can save this plan to the user's Planned list, day by day. " +
+        "(Note from the ${com.bytelog.app.Brand.APP} app, not the user: ${com.bytelog.app.Brand.APP} can save this plan to the user's Planned list, day by day. " +
         "Write the plan for the user as usual, then at the very end add one fenced code block tagged $FENCE holding JSON: " +
         "{\"items\":[{\"date\":\"YYYY-MM-DD\",\"meal\":\"Breakfast|Lunch|Dinner|Snacks\",\"food\":\"name\",\"brand\":null," +
         "\"quantity\":1,\"unit\":\"serving\",\"calories\":0,\"protein\":0,\"carbs\":0,\"fat\":0}]}. " +

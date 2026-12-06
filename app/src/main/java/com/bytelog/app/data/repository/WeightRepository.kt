@@ -13,16 +13,19 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import com.bytelog.app.data.remote.fetchWeightForDate
-import com.bytelog.app.data.remote.upsertWeight
-import com.bytelog.app.data.remote.fetchWeightRange
 
 class WeightRepository(
     private val weightDao: WeightDao,
-    private val sparkyApiClient: SparkyApiClient,
+    private val remote: com.bytelog.app.data.remote.WeightRemote,
     private val settingsRepository: SettingsRepository,
     private val appScope: CoroutineScope
 ) {
+    constructor(weightDao: WeightDao, api: SparkyApiClient, settingsRepository: SettingsRepository, appScope: CoroutineScope) :
+        this(weightDao, com.bytelog.app.data.remote.SparkyWeightRemote(api), settingsRepository, appScope)
+
+    /** No server (Google Play build): a weigh-in is done once it is in Room. */
+    private val local get() = !remote.hasServer
+
     companion object {
         const val LBS_TO_KG = 0.45359237f
         const val KG_TO_LBS = 2.20462262f
@@ -101,10 +104,14 @@ class WeightRepository(
      * Sends weigh-ins made on the phone that Sparky hasn't accepted yet. Returns how many are still waiting.
      */
     suspend fun pushPendingWeights(): Int = withContext(Dispatchers.IO) { pushLock.withLock {
+        if (local) {
+            weightDao.getPendingWeights().forEach { weightDao.insertOrUpdate(it.copy(syncStatus = WeightEntry.SYNC_STATUS_SYNCED)) }
+            return@withLock 0
+        }
         var failed = 0
         for (entry in weightDao.getPendingWeights()) {
             val kg = if (entry.unit.equals("lbs", ignoreCase = true)) entry.weight * LBS_TO_KG else entry.weight
-            val ok = try { sparkyApiClient.upsertWeight(entry.entryDate, kg, entry.bodyFatPercentage).isSuccess } catch (_: Exception) { false }
+            val ok = try { remote.upsertWeight(entry.entryDate, kg, entry.bodyFatPercentage).isSuccess } catch (_: Exception) { false }
             // Only mark it synced if it wasn't changed again while sending
             if (ok) {
                 val now = weightDao.getAllWeightsList().firstOrNull { it.entryDate == entry.entryDate }
@@ -121,8 +128,8 @@ class WeightRepository(
 
     suspend fun syncWeightForDate(date: String) = withContext(Dispatchers.IO) {
         pushPendingWeights()
-        if (date in pendingDates()) return@withContext
-        val remoteWeightResult = sparkyApiClient.fetchWeightForDate(date)
+        if (local || date in pendingDates()) return@withContext
+        val remoteWeightResult = remote.fetchWeightForDate(date)
         if (remoteWeightResult.isSuccess) {
             val remoteWeightKg = remoteWeightResult.getOrNull()
             if (remoteWeightKg != null && remoteWeightKg > 0f) {
@@ -147,12 +154,13 @@ class WeightRepository(
     suspend fun syncWeightHistory(days: Int = 90): Result<Int> = withContext(Dispatchers.IO) {
         try {
             pushPendingWeights()
+            if (local) return@withContext Result.success(0)
             val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
             val today = LocalDate.now()
             val startDate = today.minusDays(days.toLong()).format(dateFormatter)
             val endDate = today.format(dateFormatter)
 
-            val remoteResult = sparkyApiClient.fetchWeightRange(startDate, endDate)
+            val remoteResult = remote.fetchWeightRange(startDate, endDate)
             if (remoteResult.isSuccess) {
                 val list = remoteResult.getOrNull().orEmpty()
                 if (list.isNotEmpty()) {

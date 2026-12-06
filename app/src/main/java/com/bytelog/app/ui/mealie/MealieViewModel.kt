@@ -223,7 +223,7 @@ class MealieViewModel(
                     it.copy(
                         importingSlug = null,
                         lastImportedTemplateId = templateId,
-                        message = "Imported \"${recipe.name}\" to Nibl recipes."
+                        message = "Imported \"${recipe.name}\" to ${com.bytelog.app.Brand.APP} recipes."
                     )
                 }
             }.onFailure { err ->
@@ -360,7 +360,7 @@ class MealieViewModel(
                 _state.update { it.copy(syncingMealPlan = false, message = sync.message) }
                 loadMealPlan()
             }.onFailure { err ->
-                _state.update { it.copy(syncingMealPlan = false, error = err.message ?: "Failed to push Nibl plan") }
+                _state.update { it.copy(syncingMealPlan = false, error = err.message ?: "Failed to push ${com.bytelog.app.Brand.APP} plan") }
             }
         }
     }
@@ -458,7 +458,7 @@ class MealieViewModel(
                 _state.update { it.copy(pushingShopping = false, message = sync.message) }
                 loadShoppingItems(listId)
             }.onFailure { err ->
-                _state.update { it.copy(pushingShopping = false, error = err.message ?: "Failed to push Nibl shopping list") }
+                _state.update { it.copy(pushingShopping = false, error = err.message ?: "Failed to push ${com.bytelog.app.Brand.APP} shopping list") }
             }
         }
     }

@@ -34,7 +34,9 @@ data class FoodEntry(
     val createdAt: Long = System.currentTimeMillis(),
     /** Where Sparky got the entry when it wasn't logged by hand (e.g. "Health Connect"), and its id there. */
     val source: String? = null,
-    val sourceId: String? = null
+    val sourceId: String? = null,
+    /** Caffeine in this entry (mg), kept on the phone in the Google Play build (Sparky keeps it on the server). */
+    val caffeineMg: Float? = null
 ) {
     companion object {
         const val SYNC_STATUS_SYNCED = "synced"

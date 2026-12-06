@@ -45,7 +45,7 @@ class CaloriesLeftTileService : TileService() {
                     tile.label = "Calories"
                     tile.state = Tile.STATE_INACTIVE
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        tile.subtitle = "Open Nibl"
+                        tile.subtitle = "Open ${com.bytelog.app.Brand.APP}"
                     }
                 }
                 tile.updateTile()

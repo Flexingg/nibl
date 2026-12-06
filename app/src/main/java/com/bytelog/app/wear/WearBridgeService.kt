@@ -79,7 +79,7 @@ class WearBridgeService : WearableListenerService() {
                     WearAskReply(
                         requestId = req.requestId,
                         answer = "",
-                        error = "Sparky is still answering another question. Try again in a moment."
+                        error = "${com.bytelog.app.Brand.ASSISTANT} is still answering another question. Try again in a moment."
                     )
                 )
             )
@@ -113,7 +113,7 @@ class WearBridgeService : WearableListenerService() {
                     WearAskReply(
                         requestId = req.requestId,
                         answer = "",
-                        error = e.message ?: "Couldn't reach Sparky."
+                        error = e.message ?: com.bytelog.app.Brand.pick("Couldn't reach Sparky.", "Couldn't get an answer.")
                     )
                 )
             )
@@ -127,7 +127,7 @@ class WearBridgeService : WearableListenerService() {
         val askPrompt = answerMsg?.askUserPrompt
         val body = plain
             ?: askPrompt?.question?.ifBlank { null }
-            ?: "Sparky didn't return an answer. Try again on your phone."
+            ?: com.bytelog.app.Brand.pick("Sparky didn't return an answer. Try again on your phone.", "No answer came back. Try again on your phone.")
         val options = askPrompt?.options.orEmpty()
 
         // Refresh phone widgets & watch summary in case Sparky logged food, water, or weight

@@ -21,12 +21,12 @@ val hasReleaseKey = releaseStoreFile?.exists() == true && signing("NIBL_STORE_PA
 
 android {
     namespace = "com.bytelog.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.bytelog.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 77
         versionName = "1.46.0"
 
@@ -61,6 +61,36 @@ android {
         debug {
             // Signed like releases when the key is here, so a debug build updates in place; else Android's debug key
             if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    // `play`: Google Play as **Salt** (com.cor925.salt). The Cor925 account shared with Word (Firebase project cor-1-9-25);
+    //         Play updates the app, so there is no self-updater.
+    // `sparky`: the self-hosted Sparky Fitness build as before (com.bytelog.app), sideloaded and self-updating
+    //           from GitHub releases, so existing installs keep updating in place.
+    // The wear module has the same flavors and ids: the Data Layer only pairs apps with the same applicationId.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            applicationId = "com.cor925.salt"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("boolean", "COR925_ACCOUNT", "true")
+            // Health Connect: nutrition, hydration, weight and body fat only (Play's health permissions policy)
+            buildConfigField("boolean", "HEALTH_EXTENDED", "false")
+            buildConfigField("String", "APP_NAME", "\"Salt\"")
+            // USDA FoodData Central key for food search: -PusdaApiKey=… or USDA_API_KEY in the environment (CI
+            // secret). Never committed; without one, search uses USDA's rate-limited DEMO_KEY.
+            val usdaKey = providers.gradleProperty("usdaApiKey").orElse(providers.environmentVariable("USDA_API_KEY")).getOrElse("")
+            buildConfigField("String", "USDA_API_KEY", "\"${usdaKey.replace("\"", "")}\"")
+        }
+        create("sparky") {
+            dimension = "distribution"
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "COR925_ACCOUNT", "false")
+            buildConfigField("boolean", "HEALTH_EXTENDED", "true")
+            buildConfigField("String", "APP_NAME", "\"Nibl\"")
+            buildConfigField("String", "USDA_API_KEY", "\"\"")
         }
     }
 
@@ -151,6 +181,14 @@ dependencies {
     // DataStore & WorkManager
     implementation(libs.androidx.datastore)
     implementation(libs.androidx.work)
+
+    // Cor925 account: Firebase Auth + Firestore + Sign in with Google, Google Play build only
+    "playImplementation"(platform(libs.firebase.bom))
+    "playImplementation"(libs.firebase.auth)
+    "playImplementation"(libs.firebase.firestore)
+    "playImplementation"(libs.androidx.credentials)
+    "playImplementation"(libs.androidx.credentials.play)
+    "playImplementation"(libs.googleid)
 
     // Recipe import (Schema.org JSON-LD / microdata)
     implementation(libs.jsoup)

@@ -33,10 +33,11 @@ private data class FastingCacheSnapshot(
  */
 class FastingRepository(
     context: Context,
-    sparkyApiClient: SparkyApiClient,
+    private val api: com.bytelog.app.data.remote.FastingRemote,
     private val appScope: CoroutineScope
 ) {
-    private val api = FastingApi(sparkyApiClient)
+    constructor(context: Context, sparkyApiClient: SparkyApiClient, appScope: CoroutineScope) : this(context, FastingApi(sparkyApiClient), appScope)
+
     private val cacheFile = File(context.applicationContext.filesDir, "fasting_cache.json")
     private val cacheJson = Json {
         ignoreUnknownKeys = true

@@ -239,7 +239,7 @@ class NiblTileService : TileService() {
             bottomSlot = {
                 iconEdgeButton(
                     onClick = launchClickable(context, "btn_ask_sparky", MainActivity.ACTION_ASK_SPARKY),
-                    modifier = LayoutModifier.contentDescription("Ask Sparky"),
+                    modifier = LayoutModifier.contentDescription(context.getString(com.bytelog.wear.R.string.ask_assistant)),
                     iconContent = { icon(ID_IC_SPARKLE) }
                 )
             }

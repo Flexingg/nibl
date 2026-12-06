@@ -735,7 +735,7 @@ fun SwipeableFoodEntryRow(
                         Spacer(Modifier.width(6.dp))
                         Icon(
                             Icons.Default.CloudOff,
-                            contentDescription = "Not on Sparky yet",
+                            contentDescription = com.bytelog.app.Brand.pick("Not on Sparky yet", "Not synced yet"),
                             tint = ByteCreamMuted,
                             modifier = Modifier.size(14.dp)
                         )

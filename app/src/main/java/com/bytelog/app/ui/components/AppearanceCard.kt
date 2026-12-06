@@ -111,8 +111,8 @@ fun AppearanceCard(
             Column(Modifier.weight(1f)) {
                 Text("Accent from wallpaper", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (supportsDeviceColors) "Take the accent colour from your wallpaper. Off uses Nibl's tomato."
-                    else "Needs Android 12 or later. Using Nibl's tomato.",
+                    if (supportsDeviceColors) "Take the accent colour from your wallpaper. Off uses ${com.bytelog.app.Brand.APP}'s tomato."
+                    else "Needs Android 12 or later. Using ${com.bytelog.app.Brand.APP}'s tomato.",
                     color = cs.onSurfaceVariant, fontSize = 12.sp
                 )
             }

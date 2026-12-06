@@ -89,7 +89,7 @@ internal fun ExerciseProgressCard(
         accent = MacroProtein
     ) {
         if (exercises.isEmpty()) {
-            Text(error ?: if (loading) "Loading your exercises…" else "No exercises logged on Sparky yet.", color = ByteTextSecondary, fontSize = 12.sp)
+            Text(error ?: if (loading) "Loading your exercises…" else com.bytelog.app.Brand.pick("No exercises logged on Sparky yet.", "No exercises logged yet."), color = ByteTextSecondary, fontSize = 12.sp)
             return@ReportCard
         }
         ExercisePicker(exercises, selected, onSelect)

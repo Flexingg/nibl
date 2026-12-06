@@ -427,7 +427,7 @@ private fun FoodPicker(line: ReceiptViewModel.Line, st: ReceiptViewModel.FoodSea
         )
         if (st.mine.isNotEmpty()) SectionLabel("Your foods")
         st.mine.forEach { c -> PickRow(c) { viewModel.pick(line.id, c) } }
-        if (st.online.isNotEmpty()) SectionLabel("Sparky & Open Food Facts")
+        if (st.online.isNotEmpty()) SectionLabel(com.bytelog.app.Brand.pick("Sparky & Open Food Facts", "Online databases"))
         st.online.forEach { c -> PickRow(c) { viewModel.pick(line.id, c) } }
         if (st.mine.isEmpty() && st.online.isEmpty() && !st.searchingOnline) {
             Text(if (st.query.isBlank()) "Type to search your foods and online." else "Nothing matches \"${st.query}\".", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(4.dp))
@@ -511,10 +511,10 @@ private fun CreateFood(
         f.problem?.takeIf { f.calories.isNotBlank() || f.name.isBlank() }?.let { Text(it, color = cs.error, fontSize = 12.sp) }
         ActionRow {
             if (f.problem == null) Action("Save food", primary = true, onClick = onSave)
-            if (f.name.isNotBlank()) Action("Fill in with Sparky AI", primary = f.problem != null, onClick = onAi)
+            if (f.name.isNotBlank()) Action(com.bytelog.app.Brand.pick("Fill in with Sparky AI", "Fill in with AI"), primary = f.problem != null, onClick = onAi)
             Action("Scan its label", onClick = onLabel)
             Action("Cancel", onClick = onCancel)
         }
-        Text("Saved to your foods in Sparky. Sparky's AI estimates the nutrition from the name if you'd rather not type it.", color = cs.onSurfaceVariant, fontSize = 11.sp)
+        Text(com.bytelog.app.Brand.pick("Saved to your foods in Sparky. Sparky's AI estimates the nutrition from the name if you'd rather not type it.", "Saved to your foods. AI estimates the nutrition from the name if you'd rather not type it."), color = cs.onSurfaceVariant, fontSize = 11.sp)
     }
 }

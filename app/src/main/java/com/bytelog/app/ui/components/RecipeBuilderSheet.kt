@@ -299,7 +299,7 @@ fun RecipeBuilderSheet(
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(containerColor = ByteTomato)
             ) {
-                Text("Save Recipe to Sparky Fitness", color = ByteOnTomato, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(com.bytelog.app.Brand.pick("Save Recipe to Sparky Fitness", "Save Recipe"), color = ByteOnTomato, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

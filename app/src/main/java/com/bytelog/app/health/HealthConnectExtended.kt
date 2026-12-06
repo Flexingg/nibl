@@ -136,7 +136,14 @@ enum class HealthMetricGroup(
     );
 
     companion object {
-        val ALL_PERMISSIONS: Set<String> = entries.flatMap { it.permissions }.toSet()
+        /**
+         * The groups this build asks for: everything in the Sparky build; nutrition, hydration, weight and body fat
+         * in the Google Play build, whose manifest declares only those (BuildConfig.HEALTH_EXTENDED).
+         */
+        val AVAILABLE: List<HealthMetricGroup> =
+            if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) entries else listOf(NUTRITION_HYDRATION, WEIGHT_BODY_COMP)
+
+        val ALL_PERMISSIONS: Set<String> = AVAILABLE.flatMap { it.permissions }.toSet()
 
         fun permissionsFor(groups: Collection<HealthMetricGroup>): Set<String> =
             groups.flatMap { it.permissions }.toSet()
@@ -207,7 +214,8 @@ data class RangeSyncResult(
  */
 class HealthConnectExtendedSync(
     private val context: Context,
-    private val sparkyApiClient: SparkyApiClient,
+    /** Where readings are uploaded; null when this build has no Sparky server (Google Play). */
+    private val sparkyApiClient: SparkyApiClient?,
     private val weightRepository: WeightRepository,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     /** The SparkyFitness app sends Health Connect data to Sparky and writes weight there itself: Nibl only reads. */
@@ -669,7 +677,7 @@ class HealthConnectExtendedSync(
                 var recordsUploaded = 0
                 var uploadError: String? = null
                 // With the SparkyFitness app sending the same records, a second upload would store sleep and workouts twice
-                if (uploadToSparky && sparkyPayloads.isNotEmpty() && !runCatching { leaveToSparkyApp() }.getOrDefault(false)) {
+                if (uploadToSparky && sparkyApiClient != null && sparkyPayloads.isNotEmpty() && !runCatching { leaveToSparkyApp() }.getOrDefault(false)) {
                     val uploadResult = uploadToSparky(sparkyPayloads)
                     uploadResult.onSuccess { count -> recordsUploaded = count }
                         .onFailure { err -> uploadError = err.message ?: err.javaClass.simpleName }
@@ -753,6 +761,7 @@ class HealthConnectExtendedSync(
     }
 
     private suspend fun uploadToSparky(records: List<JsonObject>): Result<Int> = withContext(Dispatchers.IO) {
+        val sparkyApiClient = sparkyApiClient ?: return@withContext Result.success(0)
         val baseUrl = sparkyApiClient.currentBaseUrl().trimEnd('/')
         if (baseUrl.isBlank()) return@withContext Result.success(0)
 

@@ -62,7 +62,7 @@ class DatabaseMigrationTest {
         }
 
         val room = Room.databaseBuilder(context, ByteLogDatabase::class.java, name)
-            .addMigrations(ByteLogDatabase.MIGRATION_1_2, ByteLogDatabase.MIGRATION_2_3, ByteLogDatabase.MIGRATION_3_4, ByteLogDatabase.MIGRATION_4_5, ByteLogDatabase.MIGRATION_5_6, ByteLogDatabase.MIGRATION_6_7, ByteLogDatabase.MIGRATION_7_8, ByteLogDatabase.MIGRATION_8_9)
+            .addMigrations(*ByteLogDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
         try {
@@ -107,7 +107,7 @@ class DatabaseMigrationTest {
             db.version = 4
         }
         val room = Room.databaseBuilder(context, ByteLogDatabase::class.java, name)
-            .addMigrations(ByteLogDatabase.MIGRATION_4_5, ByteLogDatabase.MIGRATION_5_6, ByteLogDatabase.MIGRATION_6_7, ByteLogDatabase.MIGRATION_7_8, ByteLogDatabase.MIGRATION_8_9)
+            .addMigrations(*ByteLogDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
         try {
@@ -122,6 +122,55 @@ class DatabaseMigrationTest {
                 id = "p1", foodName = "Oats", mealTypeId = "breakfast", mealName = "Breakfast", quantity = 1f, unit = "cup",
                 calories = 300f, protein = 10f, carbs = 54f, fat = 5f, entryDate = "2026-10-31")))
             assertEquals("Oats", room.plannedEntryDao().forDate("2026-10-31").first().single().foodName)
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun migrate9To10AddsSyncBookkeepingAndTriggersRecordChanges() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "migration-test-10.db"
+        context.deleteDatabase(name)
+        val schema = JSONObject(File(System.getProperty("user.dir"), "schemas/com.bytelog.app.data.local.db.ByteLogDatabase/9.json").readText()).getJSONObject("database")
+        val entities = schema.getJSONArray("entities")
+        val file = context.getDatabasePath(name).apply { parentFile?.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            for (i in 0 until entities.length()) {
+                val e = entities.getJSONObject(i)
+                val table = e.getString("tableName")
+                db.execSQL(e.getString("createSql").replace("\${TABLE_NAME}", table))
+                e.optJSONArray("indices")?.let { idx ->
+                    for (j in 0 until idx.length()) db.execSQL(idx.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+                }
+            }
+            db.execSQL(
+                "INSERT INTO foods (id, name, servingSize, servingUnit, calories, protein, carbs, fat, fiber, isFavorite, useCount, lastUsedAt) " +
+                    "VALUES ('f1', 'Oreo', 100, 'g', 480, 5, 70, 20, 2, 1, 7, 0)"
+            )
+            db.version = 9
+        }
+        val room = Room.databaseBuilder(context, ByteLogDatabase::class.java, name)
+            .addMigrations(*ByteLogDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            // Opening validates the new tables against the v10 schema; old data is untouched and nothing is pending.
+            assertEquals(7, room.foodDao().getFoodById("f1")!!.useCount)
+            val store = com.bytelog.app.cloud.sync.DocStore(room)
+            assertEquals(0, store.outboxCount())
+
+            // Google Play build: the triggers record app changes, not changes applied from the cloud
+            com.bytelog.app.cloud.sync.SyncSchema.createTriggers(room.openHelper.writableDatabase)
+            room.foodDao().setHouseholdServings("f1", "cookie|0.14|2")
+            assertEquals(listOf("foods" to "f1"), store.outbox().map { it.collection to it.docId })
+            store.applying { store.deleteLocal("foods", "f1") }
+            assertEquals(1, store.outboxCount())
+
+            // Sparky build: no triggers, nothing recorded
+            com.bytelog.app.cloud.sync.SyncSchema.dropTriggers(room.openHelper.writableDatabase)
+            room.weightDao().insertOrUpdate(com.bytelog.app.data.local.model.WeightEntry(entryDate = "2026-11-02", weight = 80f))
+            assertEquals(1, store.outboxCount())
         } finally {
             room.close()
         }

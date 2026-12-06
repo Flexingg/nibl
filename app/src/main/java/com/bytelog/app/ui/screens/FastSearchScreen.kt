@@ -446,7 +446,7 @@ fun FastSearchScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Searching online databases (OpenFoodFacts & Sparky)…",
+                        text = com.bytelog.app.Brand.pick("Searching online databases (OpenFoodFacts & Sparky)…", "Searching online databases (OpenFoodFacts & USDA)…"),
                         color = ByteCreamMuted,
                         fontSize = 11.sp
                     )
@@ -616,7 +616,7 @@ fun FastSearchScreen(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "Querying OpenFoodFacts & custom foods on Sparky",
+                                        text = com.bytelog.app.Brand.pick("Querying OpenFoodFacts & custom foods on Sparky", "Querying OpenFoodFacts, USDA & your foods"),
                                         color = ByteCreamMuted,
                                         fontSize = 12.sp
                                     )
@@ -660,7 +660,7 @@ fun FastSearchScreen(
                                             }
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Text(
-                                                text = "Let Sparky AI estimate realistic macros and create this food in your library.",
+                                                text = com.bytelog.app.Brand.pick("Let Sparky AI estimate realistic macros and create this food in your library.", "Let AI estimate realistic macros and create this food in your library."),
                                                 color = ByteCreamMuted,
                                                 fontSize = 12.sp,
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center

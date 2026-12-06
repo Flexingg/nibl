@@ -37,7 +37,7 @@ class SplashScreenTest {
         var finished = false
         compose.mainClock.autoAdvance = false
         compose.setContent { ByteLogTheme(darkTheme = false, dynamicColor = false) { AnimatedSplashScreen(onSplashFinished = { finished = true }) } }
-        compose.onNodeWithContentDescription("Nibl", substring = true).assertExists()
+        compose.onNodeWithContentDescription(com.bytelog.app.Brand.APP, substring = true).assertExists()
         var t = 0L
         for ((at, name) in listOf(200L to "splash_1_bloom", 500L to "splash_2_nibble", 925L to "splash_3_flow", 1225L to "splash_4_lit", 1500L to "splash_5_pill", 1900L to "splash_6_open")) {
             compose.mainClock.advanceTimeBy(at - t); t = at

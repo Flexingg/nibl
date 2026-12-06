@@ -222,8 +222,8 @@ fun HealthConnectDetailScreen(
                     )
                 }
 
-                // 4. Historical Backfill Card
-                item(key = "backfill") {
+                // 4. Historical Backfill Card (needs the history permission: Sparky build only)
+                if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) item(key = "backfill") {
                     HistoricalBackfillCard(
                         selectedPreset = selectedPreset,
                         onSelectPreset = { selectedPreset = it },
@@ -477,12 +477,14 @@ private fun MetricTogglesCard(
     ) {
         Text("Sync Metrics", color = ByteCream, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            "Choose which Health Connect data types Nibl reads and forwards to SparkyFitness.",
+            if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) "Choose which Health Connect data types ${com.bytelog.app.Brand.APP} reads and forwards to SparkyFitness."
+            else "Choose what ${androidx.compose.ui.res.stringResource(com.bytelog.app.R.string.app_name)} reads from Health Connect.",
             color = ByteTextSecondary,
             fontSize = 12.sp
         )
         Spacer(Modifier.height(6.dp))
 
+        if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) {
         MetricToggleRow(
             icon = Icons.AutoMirrored.Filled.DirectionsWalk,
             title = "Steps & Activity",
@@ -491,21 +493,23 @@ private fun MetricTogglesCard(
             onCheckedChange = { on -> onUpdate { it.copy(syncActivitySteps = on) } }
         )
         HorizontalDivider(color = ByteSurfaceVariantDark.copy(alpha = 0.6f))
+        }
         MetricToggleRow(
             icon = Icons.Default.MonitorWeight,
             title = "Weight & Body Fat (Read)",
-            subtitle = "Import scale readings into Nibl without duplicates",
+            subtitle = "Import scale readings into ${com.bytelog.app.Brand.APP} without duplicates",
             checked = config.syncWeightBodyComp,
             onCheckedChange = { on -> onUpdate { it.copy(syncWeightBodyComp = on) } }
         )
         HorizontalDivider(color = ByteSurfaceVariantDark.copy(alpha = 0.6f))
         MetricToggleRow(
             icon = Icons.Default.MonitorWeight,
-            title = "Write Nibl Weight to Health Connect",
-            subtitle = "Bidirectional sync when you log weight in Nibl",
+            title = "Write ${com.bytelog.app.Brand.APP} Weight to Health Connect",
+            subtitle = "Bidirectional sync when you log weight in ${com.bytelog.app.Brand.APP}",
             checked = config.writeWeightToHealthConnect,
             onCheckedChange = { on -> onUpdate { it.copy(writeWeightToHealthConnect = on) } }
         )
+        if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) {
         HorizontalDivider(color = ByteSurfaceVariantDark.copy(alpha = 0.6f))
         MetricToggleRow(
             icon = Icons.Default.Bedtime,
@@ -538,6 +542,7 @@ private fun MetricTogglesCard(
             checked = config.backgroundSyncEnabled,
             onCheckedChange = { on -> onUpdate { it.copy(backgroundSyncEnabled = on) } }
         )
+        }
     }
 }
 

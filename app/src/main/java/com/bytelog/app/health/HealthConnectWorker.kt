@@ -64,7 +64,7 @@ class HealthConnectWorker(
         if (!HealthConnectStore.isAvailable(applicationContext)) return Result.success()
 
         val extendedSync = extendedSyncProvider?.invoke(applicationContext)
-            ?: HealthConnectExtendedSync(applicationContext, app.sparkyApiClient, app.weightRepository)
+            ?: HealthConnectExtendedSync(applicationContext, app.sparkyOrNull, app.weightRepository)
 
         val config = extendedSync.loadConfig()
         if (!config.backgroundSyncEnabled) {

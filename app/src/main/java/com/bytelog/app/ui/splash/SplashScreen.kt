@@ -139,7 +139,7 @@ fun AnimatedSplashScreen(onSplashFinished: () -> Unit) {
     Canvas(
         Modifier.fillMaxSize()
             .pointerInput(Unit) { detectTapGestures { skip() } }
-            .semantics { contentDescription = "Nibl. Tap to skip" }
+            .semantics { contentDescription = "${com.bytelog.app.Brand.APP}. Tap to skip" }
     ) {
         val t = time.value
         val dp = density

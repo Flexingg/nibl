@@ -297,7 +297,7 @@ private fun RecipesTab(
     if (!state.isConnected) {
         EmptyConnectionCard(
             title = "Connect Mealie",
-            body = "Add your Mealie URL and API token in the Connect tab, or enable a Mealie provider in Sparky Fitness to browse and import recipes.",
+            body = com.bytelog.app.Brand.pick("Add your Mealie URL and API token in the Connect tab, or enable a Mealie provider in Sparky Fitness to browse and import recipes.", "Add your Mealie URL and API token in the Connect tab to browse and import recipes."),
             onOpenConnect = onOpenConnect
         )
         return
@@ -456,7 +456,7 @@ private fun MealieRecipeCard(
                 } else {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Import to Nibl", maxLines = 1)
+                    Text("Import to ${com.bytelog.app.Brand.APP}", maxLines = 1)
                 }
             }
             if (canAddToShopping) {
@@ -483,7 +483,7 @@ private fun MealPlanTab(
     if (!state.config.isDirectConfigured) {
         EmptyConnectionCard(
             title = "Direct Mealie required",
-            body = "Connect directly with your Mealie URL and API token to view, edit, and sync 7-day household meal plans with Nibl's planner.",
+            body = "Connect directly with your Mealie URL and API token to view, edit, and sync 7-day household meal plans with ${com.bytelog.app.Brand.APP}'s planner.",
             onOpenConnect = onOpenConnect
         )
         return
@@ -544,7 +544,7 @@ private fun MealPlanTab(
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Import to Nibl", maxLines = 1, fontSize = 12.sp)
+                        Text("Import to ${com.bytelog.app.Brand.APP}", maxLines = 1, fontSize = 12.sp)
                     }
                     OutlinedButton(
                         onClick = onPushNiblPlan,
@@ -553,7 +553,7 @@ private fun MealPlanTab(
                     ) {
                         Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Push Nibl Plan", maxLines = 1, fontSize = 12.sp)
+                        Text("Push ${com.bytelog.app.Brand.APP} Plan", maxLines = 1, fontSize = 12.sp)
                     }
                 }
             }
@@ -577,7 +577,7 @@ private fun MealPlanTab(
                 ) {
                     Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = cs.primary, modifier = Modifier.size(28.dp))
                     Text("No meals planned this week", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Tap + to schedule a meal in Mealie, or push your Nibl planner.", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                    Text("Tap + to schedule a meal in Mealie, or push your ${com.bytelog.app.Brand.APP} planner.", color = cs.onSurfaceVariant, fontSize = 13.sp)
                 }
             }
         } else {
@@ -650,7 +650,7 @@ private fun ShoppingTab(
     if (!state.config.isDirectConfigured) {
         EmptyConnectionCard(
             title = "Direct Mealie required",
-            body = "Connect your Mealie instance in the Connect tab to check off Mealie shopping lists and push Nibl's weekly groceries.",
+            body = "Connect your Mealie instance in the Connect tab to check off Mealie shopping lists and push ${com.bytelog.app.Brand.APP}'s weekly groceries.",
             onOpenConnect = onOpenConnect
         )
         return
@@ -726,11 +726,11 @@ private fun ShoppingTab(
                         if (state.pushingShopping) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("Pushing Nibl list...")
+                            Text("Pushing ${com.bytelog.app.Brand.APP} list...")
                         } else {
                             Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Push Nibl List to Mealie")
+                            Text("Push ${com.bytelog.app.Brand.APP} List to Mealie")
                         }
                     }
                 }
@@ -935,7 +935,7 @@ private fun ConnectTab(
             }
         }
 
-        item(key = "sparky_status") {
+        if (com.bytelog.app.cloud.CloudFlavor.HAS_SERVER) item(key = "sparky_status") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -144,7 +144,7 @@ fun FoodPickerDialog(
                     if (results.isEmpty() && !loading) {
                         item {
                             Text(
-                                if (query.isBlank()) "Type to search your foods, Sparky and OpenFoodFacts." else "No foods found. Try a shorter name.",
+                                if (query.isBlank()) com.bytelog.app.Brand.pick("Type to search your foods, Sparky and OpenFoodFacts.", "Type to search your foods, OpenFoodFacts and USDA.") else "No foods found. Try a shorter name.",
                                 color = ByteTextSecondary, fontSize = 13.sp, modifier = Modifier.padding(8.dp)
                             )
                         }

@@ -187,7 +187,7 @@ fun SparkyChatScreen(
                         Text(action.argsPreview, color = ByteCreamMuted, fontSize = 12.sp)
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(action.note ?: "The assistant wants to change your Sparky data.", color = ByteCreamMuted, fontSize = 12.sp)
+                    Text(action.note ?: com.bytelog.app.Brand.pick("The assistant wants to change your Sparky data.", "The assistant wants to change your data."), color = ByteCreamMuted, fontSize = 12.sp)
                 }
             },
             confirmButton = {
@@ -204,12 +204,12 @@ fun SparkyChatScreen(
         AlertDialog(
             onDismissRequest = { showImageSourceDialog = false },
             title = {
-                Text("Attach Image for Sparky AI", color = ByteCream, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(com.bytelog.app.Brand.pick("Attach Image for Sparky AI", "Attach Image for AI"), color = ByteCream, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Sparky can analyze meal photos, food nutrition labels, or body check-in photos directly on the backend.",
+                        com.bytelog.app.Brand.pick("Sparky can analyze meal photos, food nutrition labels, or body check-in photos directly on the backend.", "The AI can look at meal photos, nutrition labels, or check-in photos with your own provider and key."),
                         color = ByteCreamMuted,
                         fontSize = 13.sp
                     )
@@ -263,7 +263,7 @@ fun SparkyChatScreen(
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text("Clear Chat History", color = ByteCream) },
-            text = { Text("Are you sure you want to clear your conversation history with Sparky AI on the server?", color = ByteCreamMuted) },
+            text = { Text(com.bytelog.app.Brand.pick("Are you sure you want to clear your conversation history with Sparky AI on the server?", "Are you sure you want to clear this conversation?"), color = ByteCreamMuted) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -289,8 +289,8 @@ fun SparkyChatScreen(
         containerColor = Color.Transparent,
         topBar = {
             com.bytelog.app.ui.components.ScreenHeader(
-                title = "Sparky AI Coach",
-                subtitle = "Your Sparky server's AI, plus web search",
+                title = com.bytelog.app.Brand.pick("Sparky AI Coach", "${com.bytelog.app.Brand.APP} AI Coach"),
+                subtitle = com.bytelog.app.Brand.pick("Your Sparky server's AI, plus web search", "Your own AI provider and key"),
                 onBack = onNavigateBack,
                 leading = {
                     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
@@ -448,7 +448,7 @@ fun SparkyChatScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Sparky AI will inspect this image with vision",
+                                text = com.bytelog.app.Brand.pick("Sparky AI will inspect this image with vision", "The AI will inspect this image with vision"),
                                 color = ByteCreamMuted,
                                 fontSize = 11.sp
                             )
@@ -537,7 +537,7 @@ fun SparkyChatScreen(
                         onValueChange = { inputText = it },
                         placeholder = {
                             Text(
-                                text = if (attachedBitmap != null) "Describe or ask about this photo…" else "Ask Sparky or log food/weight…",
+                                text = if (attachedBitmap != null) "Describe or ask about this photo…" else com.bytelog.app.Brand.pick("Ask Sparky or log food/weight…", "Ask or log food/weight…"),
                                 color = ByteCreamMuted,
                                 fontSize = 14.sp
                             )
@@ -1026,7 +1026,7 @@ fun SparkyThinkingIndicator(status: String? = null, partialAnswer: String? = nul
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = status ?: "Sparky is thinking & executing tools on server…",
+                    text = status ?: com.bytelog.app.Brand.pick("Sparky is thinking & executing tools on server…", "Thinking & using tools…"),
                     color = ByteCreamMuted,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium

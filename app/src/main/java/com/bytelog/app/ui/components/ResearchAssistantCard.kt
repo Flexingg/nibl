@@ -66,10 +66,10 @@ fun ResearchAssistantCard(settings: SettingsRepository, modifier: Modifier = Mod
     CollapsibleCard("Web research assistant", androidx.compose.material.icons.Icons.Default.Language, modifier,
         summary = if (config.isConfigured) "${provider.label} · ${config.modelFor(provider)}" else "Not set up · add an API key") {
         Text(
-            "In Sparky chat, switch on \"Web search\" to let a model search the internet and read your Sparky food library and diary. " +
-                "It can log what it finds straight into your diary (you approve each change), or pass the job to Sparky's own AI. " +
+            com.bytelog.app.Brand.pick("In Sparky chat, switch on \"Web search\" to let a model search the internet and read your Sparky food library and diary. ", "In chat, switch on \"Web search\" to let a model search the internet and read your food library and diary. ") +
+                com.bytelog.app.Brand.pick("It can log what it finds straight into your diary (you approve each change), or pass the job to Sparky's own AI. ", "It can log what it finds straight into your diary (you approve each change). ") +
                 "It uses your own API key, stored encrypted on this phone and sent only to the provider you pick. " +
-                "Your messages, and the Sparky data it looks up to answer, go to that provider.",
+                com.bytelog.app.Brand.pick("Your messages, and the Sparky data it looks up to answer, go to that provider.", "Your messages, and the diary data it looks up to answer, go to that provider."),
             color = ByteCreamMuted, fontSize = 12.sp
         )
 
@@ -173,7 +173,7 @@ fun ResearchAssistantCard(settings: SettingsRepository, modifier: Modifier = Mod
                 Column(Modifier.weight(1f)) {
                     Text("Estimate meal photos with ${config.provider.shortName}", color = ByteCream, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Photo logging uses your key and gives a couple of best guesses for each food to pick from. Off: Sparky's AI estimates photos.",
+                        com.bytelog.app.Brand.pick("Photo logging uses your key and gives a couple of best guesses for each food to pick from. Off: Sparky's AI estimates photos.", "Photo logging uses your key and gives a couple of best guesses for each food to pick from. Off: one quick estimate per photo."),
                         color = ByteCreamMuted, fontSize = 11.sp
                     )
                 }

@@ -19,12 +19,6 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import com.bytelog.app.data.remote.fetchWaterIntake
-import com.bytelog.app.data.remote.fetchWaterLog
-import com.bytelog.app.data.remote.upsertWaterIntake
-import com.bytelog.app.data.remote.deleteWaterLog
-import com.bytelog.app.data.remote.fetchWaterContainers
-import com.bytelog.app.data.remote.createWaterContainer
 
 const val ML_PER_FL_OZ = 29.5735f
 
@@ -34,10 +28,21 @@ fun WaterLogEntry.waterOz(): Float = this.waterMl / ML_PER_FL_OZ
 
 class WaterRepository(
     private val waterLogDao: WaterLogDao,
-    private val sparkyApiClient: SparkyApiClient,
+    private val remote: com.bytelog.app.data.remote.WaterRemote,
     private val settingsRepository: SettingsRepository,
     private val appScope: CoroutineScope
 ) {
+    constructor(waterLogDao: WaterLogDao, api: SparkyApiClient, settingsRepository: SettingsRepository, appScope: CoroutineScope) :
+        this(waterLogDao, com.bytelog.app.data.remote.SparkyWaterRemote(api), settingsRepository, appScope)
+
+    /** No server (Google Play build): a drink logged or removed on the phone is done once it is in Room. */
+    private val local get() = !remote.hasServer
+
+    private suspend fun commitLocally() {
+        waterLogDao.getPendingInsertLogs().forEach { waterLogDao.updateSyncStatus(it.id, WaterLogEntry.SYNC_STATUS_SYNCED) }
+        waterLogDao.getPendingDeleteLogs().forEach { waterLogDao.deleteLogById(it.id) }
+    }
+
     private val _containers = MutableStateFlow<List<WaterContainer>>(emptyList())
     val containers: StateFlow<List<WaterContainer>> = _containers.asStateFlow()
 
@@ -128,6 +133,7 @@ class WaterRepository(
      */
     suspend fun pushPendingWater(): Int = withContext(Dispatchers.IO) {
         pushLock.withLock {
+            if (local) { commitLocally(); return@withLock 0 }
             var failed = 0
             for (log in waterLogDao.getPendingInsertLogs()) {
                 val oz = log.waterMl / ML_PER_FL_OZ
@@ -137,7 +143,7 @@ class WaterRepository(
             for (log in waterLogDao.getPendingDeleteLogs()) {
                 // Only ever by id. The old "-1 drink" fallback ran whenever the delete merely timed out, and as the
                 // delete had often gone through anyway, one tap on "-" took off two drinks.
-                val ok = try { sparkyApiClient.deleteWaterLog(log.id).isSuccess } catch (_: Exception) { false }
+                val ok = try { remote.deleteWaterLog(log.id).isSuccess } catch (_: Exception) { false }
                 if (ok) waterLogDao.deleteLogById(log.id) else failed++
             }
             failed
@@ -148,7 +154,7 @@ class WaterRepository(
 
     /** Removes a drink: straight away if Sparky never got it, otherwise once Sparky confirms. */
     private suspend fun removeLog(log: WaterLogEntry) {
-        if (log.syncStatus == WaterLogEntry.SYNC_STATUS_PENDING_INSERT) {
+        if (log.syncStatus == WaterLogEntry.SYNC_STATUS_PENDING_INSERT || local) {
             waterLogDao.deleteLogById(log.id)
             return
         }
@@ -184,33 +190,33 @@ class WaterRepository(
     /** Sends one drink to Sparky, creating a matching container if needed. True when Sparky accepted it. */
     private suspend fun pushDrink(cleanDate: String, amountOz: Float, containerId: Int?, displayName: String): Boolean {
         if (containerId != null) {
-            return sparkyApiClient.upsertWaterIntake(cleanDate, 1, containerId).isSuccess
+            return remote.upsertWaterIntake(cleanDate, 1, containerId).isSuccess
         }
         val amountMl = amountOz * ML_PER_FL_OZ
         // Know Sparky's containers before deciding one is missing. Logging from a widget, tile, the watch or
         // straight after launch used to see an empty list here and make a new "20 oz" container for every drink.
         if (_containers.value.isEmpty()) {
-            sparkyApiClient.fetchWaterContainers().getOrNull()?.let { _containers.value = it }
+            remote.fetchWaterContainers().getOrNull()?.let { _containers.value = it }
         }
         // Check if matching container already exists on Sparky.
         // Container volumes are always in ml on Sparky, whatever their unit label says.
         val existingContainer = matchingContainer(amountMl)
         if (existingContainer != null) {
-            return sparkyApiClient.upsertWaterIntake(cleanDate, 1, existingContainer.id).isSuccess
+            return remote.upsertWaterIntake(cleanDate, 1, existingContainer.id).isSuccess
         }
         // Sparky might have one we haven't seen yet (made on the web, or by another device): look again before making one
-        sparkyApiClient.fetchWaterContainers().getOrNull()?.let { fresh ->
+        remote.fetchWaterContainers().getOrNull()?.let { fresh ->
             _containers.value = fresh
-            matchingContainer(amountMl)?.let { return sparkyApiClient.upsertWaterIntake(cleanDate, 1, it.id).isSuccess }
+            matchingContainer(amountMl)?.let { return remote.upsertWaterIntake(cleanDate, 1, it.id).isSuccess }
         }
         // Create a container for this amount (volume in ml, as Sparky stores it)
-        val created = sparkyApiClient.createWaterContainer(name = displayName, volume = amountMl, unit = "ml").getOrNull()
+        val created = remote.createWaterContainer(name = displayName, volume = amountMl, unit = "ml").getOrNull()
         if (created != null) {
             _containers.value = _containers.value + created
-            return sparkyApiClient.upsertWaterIntake(cleanDate, 1, created.id).isSuccess
+            return remote.upsertWaterIntake(cleanDate, 1, created.id).isSuccess
         }
         val changeDrinks = (amountMl / 250f).coerceAtLeast(1f).roundToInt()
-        return sparkyApiClient.upsertWaterIntake(cleanDate, changeDrinks, null).isSuccess
+        return remote.upsertWaterIntake(cleanDate, changeDrinks, null).isSuccess
     }
 
     /** Sparky's container holding [amountMl] (within 5 ml: Sparky keeps whole ml), the primary one first. */
@@ -243,10 +249,11 @@ class WaterRepository(
 
         // 0. Send the phone's unsent drinks and removals first, so the download below can't drop them
         try { pushPendingWater() } catch (_: Exception) {}
+        if (local) return@withContext Result.success(waterLogDao.getTotalWaterForDate(cleanDate).first() / ML_PER_FL_OZ)
 
         // 1. Fetch user water containers if empty
         try {
-            val containersRes = sparkyApiClient.fetchWaterContainers()
+            val containersRes = remote.fetchWaterContainers()
             if (containersRes.isSuccess) {
                 val list = containersRes.getOrNull().orEmpty()
                 _containers.value = list
@@ -268,7 +275,7 @@ class WaterRepository(
         syncWaterLogs(cleanDate)
 
         // 3. Fetch authoritative total
-        val intakeRes = sparkyApiClient.fetchWaterIntake(cleanDate)
+        val intakeRes = remote.fetchWaterIntake(cleanDate)
         if (intakeRes.isSuccess) {
             val totalMl = intakeRes.getOrNull() ?: 0f
             Result.success(totalMl / ML_PER_FL_OZ)
@@ -278,8 +285,9 @@ class WaterRepository(
     }
 
     private suspend fun syncWaterLogs(cleanDate: String) = pushLock.withLock {
+        if (local) return@withLock
         try {
-            val logsRes = sparkyApiClient.fetchWaterLog(cleanDate)
+            val logsRes = remote.fetchWaterLog(cleanDate)
             if (logsRes.isSuccess) {
                 val serverDtos = logsRes.getOrNull().orEmpty()
                 val serverEntries = serverDtos.map { dto ->

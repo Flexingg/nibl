@@ -92,7 +92,7 @@ fun AskSparkyScreen(
                     contentColor = tone.accent
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Sparky", modifier = Modifier.padding(start = 6.dp))
+                    Text(androidx.compose.ui.res.stringResource(com.bytelog.wear.R.string.assistant_name), modifier = Modifier.padding(start = 6.dp))
                 }
             }
 

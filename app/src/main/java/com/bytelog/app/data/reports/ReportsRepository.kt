@@ -145,12 +145,15 @@ data class CompareResult(
  * and [HealthConnectExtendedSync.snapshots] so every report section works online and offline.
  */
 class ReportsRepository(
-    private val reportsApi: ReportsApi,
+    /** Null in the Google Play build: every report is computed from the phone's data. */
+    private val reportsApi: ReportsApi?,
     private val foodEntryDao: FoodEntryDao,
     private val waterLogDao: WaterLogDao,
     private val weightDao: WeightDao,
     private val settingsRepository: SettingsRepository,
-    private val healthExtendedSync: HealthConnectExtendedSync
+    private val healthExtendedSync: HealthConnectExtendedSync,
+    /** Fasts kept on the phone (Google Play build), for the fasting section when there is no [reportsApi]. */
+    private val localFasting: com.bytelog.app.data.remote.FastingRemote? = null
 ) {
     companion object {
         private const val OZ_TO_ML = 29.5735
@@ -201,14 +204,16 @@ class ReportsRepository(
     }
 
     /** The exercises the user has logged on Sparky, for the Exercise Progress picker. */
-    suspend fun loggedExercises(): Result<List<LoggedExercise>> = reportsApi.getLoggedExercises()
+    suspend fun loggedExercises(): Result<List<LoggedExercise>> =
+        reportsApi?.getLoggedExercises() ?: Result.success(emptyList())
 
     /** One exercise's progress over [range], grouped by day, week or month. */
     suspend fun loadExerciseProgress(exercise: LoggedExercise, range: ReportRange, grouping: ProgressGrouping): Result<ExerciseProgressReport> =
         withContext(Dispatchers.IO) {
             val today = LocalDate.now()
             val start = today.minusDays((range.days - 1).toLong())
-            reportsApi.getExerciseProgress(exercise.id, start.format(DATE_FMT), today.format(DATE_FMT))
+            (reportsApi ?: return@withContext Result.failure(IllegalStateException("Exercise progress needs a Sparky server")))
+                .getExerciseProgress(exercise.id, start.format(DATE_FMT), today.format(DATE_FMT))
                 .map { ExerciseProgress.report(exercise, it, grouping) }
         }
 
@@ -224,10 +229,20 @@ class ReportsRepository(
 
         // Read settings & local Room data + fetch Sparky APIs in parallel
         coroutineScope {
-            val remoteNutritionDeferred = async { reportsApi.getMiniNutritionTrends(startDate, endDate).getOrNull() }
-            val remoteHydrationDeferred = async { reportsApi.getHydrationNutritionRange(startDate, endDate).getOrNull() }
-            val remoteFastingDeferred = async { reportsApi.getFastingRange(startDate, endDate).getOrNull() }
-            val remoteWorkoutsDeferred = async { reportsApi.getExerciseDashboard(startDate, endDate).getOrNull() }
+            val api = reportsApi
+            val remoteNutritionDeferred = async { api?.getMiniNutritionTrends(startDate, endDate)?.getOrNull() }
+            val remoteHydrationDeferred = async { api?.getHydrationNutritionRange(startDate, endDate)?.getOrNull() }
+            val remoteFastingDeferred = async {
+                api?.getFastingRange(startDate, endDate)?.getOrNull() ?: localFasting?.getHistoryRange(startDate, endDate)?.getOrNull()?.map { f ->
+                    val start = f.startInstant()
+                    FastingSessionItem(
+                        id = f.id, date = start?.atZone(java.time.ZoneId.systemDefault())?.toLocalDate()?.toString() ?: startDate,
+                        startTime = f.startTime, endTime = f.endTime, durationHours = f.elapsedMillis() / 3_600_000.0,
+                        completed = f.status.equals("completed", ignoreCase = true)
+                    )
+                }
+            }
+            val remoteWorkoutsDeferred = async { api?.getExerciseDashboard(startDate, endDate)?.getOrNull() }
 
             val localEntriesDeferred = async { foodEntryDao.getEntriesInRange(startDate, endDate).first() }
             // The TDEE for the range looks back 28 days before it, so that's all the history needed
@@ -255,7 +270,7 @@ class ReportsRepository(
             val allWeights = allWeightsDeferred.await()
             val localWaterByDate = localWaterByDateDeferred.await()
 
-            val isOfflineFallback = remoteNutrition == null && remoteHydration == null && remoteFasting == null && remoteWorkouts == null
+            val isOfflineFallback = api != null && remoteNutrition == null && remoteHydration == null && remoteFasting == null && remoteWorkouts == null
 
             // 1. Nutrition & Macros (merge remote + local Room)
             val remoteNutByDate = remoteNutrition.orEmpty().associateBy { it.date }
@@ -401,7 +416,9 @@ class ReportsRepository(
             )
 
             // 5. Caffeine
-            val dailyCaffeine = dateStrings.map { ds -> ds to (remoteNutByDate[ds]?.caffeineMg ?: 0.0) }
+            // Sparky's totals, or the caffeine of the phone's diary entries (Google Play build)
+            val localCaffeineByDate = localByDate.mapValues { (_, es) -> es.sumOf { (it.caffeineMg ?: 0f).toDouble() } }
+            val dailyCaffeine = dateStrings.map { ds -> ds to (remoteNutByDate[ds]?.caffeineMg ?: localCaffeineByDate[ds] ?: 0.0) }
             val nonZeroCaf = dailyCaffeine.filter { it.second > 0.0 }
             val avgCaf = if (nonZeroCaf.isNotEmpty()) nonZeroCaf.map { it.second }.average() else 0.0
             val peakCafEntry = nonZeroCaf.maxByOrNull { it.second }
@@ -491,12 +508,12 @@ class ReportsRepository(
             metricB == CompareMetric.WORKOUT_VOLUME
 
         if (!usesLocalOnly) {
-            val remote = reportsApi.getCompareReport(
+            val remote = reportsApi?.getCompareReport(
                 metricA = metricA.apiKey,
                 metricB = metricB.apiKey,
                 startDate = snapshot.startDate,
                 endDate = snapshot.endDate
-            ).getOrNull()
+            )?.getOrNull()
 
             if (remote != null && remote.points.size >= 2) {
                 val paired = remote.points.filter { it.valueA != null && it.valueB != null }

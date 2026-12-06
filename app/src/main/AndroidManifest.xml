@@ -97,7 +97,7 @@
         <activity
             android:name=".quick.QuickCommandActivity"
             android:exported="true"
-            android:label="Nibl"
+            android:label="@string/app_name"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:taskAffinity=""
             android:excludeFromRecents="true"

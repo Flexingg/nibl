@@ -67,7 +67,7 @@ fun MyFoodsScreen(viewModel: MyFoodsViewModel, onBack: () -> Unit, onOpenFood: (
         containerColor = Color.Transparent,
         topBar = {
             ScreenHeader(
-                title = "My foods", subtitle = "Your Sparky library", onBack = onBack, fraction = rememberScrollFraction(list),
+                title = "My foods", subtitle = com.bytelog.app.Brand.pick("Your Sparky library", "Your food library"), onBack = onBack, fraction = rememberScrollFraction(list),
                 actions = { androidx.compose.material3.IconButton(onClick = onBestValue) { Icon(Icons.Default.Savings, contentDescription = "Best value foods", tint = cs.onSurface) } }
             )
         }
@@ -95,7 +95,7 @@ fun MyFoodsScreen(viewModel: MyFoodsViewModel, onBack: () -> Unit, onOpenFood: (
                 s.error != null && s.foods.isEmpty() -> Column(
                     Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                 ) {
-                    Text("Couldn't reach Sparky", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(com.bytelog.app.Brand.pick("Couldn't reach Sparky", "Couldn't load your foods"), color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Text(s.error.orEmpty(), color = cs.onSurfaceVariant, fontSize = 13.sp)
                     TextButton(onClick = { viewModel.refresh() }) { Text("Try again") }
                 }

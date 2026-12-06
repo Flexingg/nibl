@@ -431,6 +431,6 @@ class PlanningAndPricesTest {
         // Sparky's AI failing to make one says so on the line
         vm.createWithAi(lines[0].id, "Greek Yogurt")
         val failed = waitFor({ vm.state.value.lines[0] }) { it.note != null }
-        assertTrue(failed.note!!, failed.note!!.startsWith("Sparky's AI couldn't make it"))
+        assertTrue(failed.note!!, failed.note!!.startsWith(com.bytelog.app.Brand.pick("Sparky's AI", "AI") + " couldn't make it"))
     }
 }

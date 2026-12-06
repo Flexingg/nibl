@@ -38,7 +38,11 @@ import java.util.UUID
  * The local entryId -> relativePaths index is persisted in `context.filesDir/entry_photo_index.json`
  * so Diary rows can display photo thumbnails without requiring a Room schema migration.
  */
-class SparkyEntryPhotos(private val api: SparkyApiClient) {
+/**
+ * [localDir]: when set (no Sparky server, the Google Play build), photos are kept on the phone under
+ * `localDir/{entryId}/` and their "paths" are absolute file paths; nothing is uploaded.
+ */
+class SparkyEntryPhotos(private val api: SparkyApiClient, private val localDir: File? = null) {
 
     private val indexLock = Any()
     private val indexSerializer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
@@ -65,6 +69,16 @@ class SparkyEntryPhotos(private val api: SparkyApiClient) {
         newFiles: List<File>,
         isMealEntry: Boolean = false
     ): Result<List<String>> = withContext(Dispatchers.IO) {
+        if (localDir != null) return@withContext runCatching {
+            val dir = File(localDir, entryId.replace(Regex("[^A-Za-z0-9_-]"), "_")).apply { mkdirs() }
+            val kept = keepPaths.filter { File(it).exists() }
+            dir.listFiles()?.filter { it.absolutePath !in kept }?.forEach { it.delete() }
+            kept + newFiles.map { f ->
+                val dest = File(dir, "${UUID.randomUUID()}.jpg")
+                f.copyTo(dest, overwrite = true)
+                dest.absolutePath
+            }
+        }
         try {
             val baseUrl = api.currentBaseUrl().trimEnd('/')
             val endpoint = if (isMealEntry) {
@@ -118,6 +132,10 @@ class SparkyEntryPhotos(private val api: SparkyApiClient) {
         entryId: String,
         isMealEntry: Boolean = false
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (localDir != null) return@withContext runCatching {
+            File(localDir, entryId.replace(Regex("[^A-Za-z0-9_-]"), "_")).deleteRecursively()
+            Unit
+        }
         try {
             val baseUrl = api.currentBaseUrl().trimEnd('/')
             val endpoint = if (isMealEntry) {
@@ -159,6 +177,12 @@ class SparkyEntryPhotos(private val api: SparkyApiClient) {
         val memKey = "$trimmed@$maxDim"
         memoryCache.get(memKey)?.let { cached ->
             if (!cached.isRecycled) return@withContext cached
+        }
+
+        if (localDir != null && trimmed.startsWith("/")) {
+            val decodedLocal = decodeSampledFile(File(trimmed), maxDim)
+            if (decodedLocal != null) memoryCache.put(memKey, decodedLocal)
+            return@withContext decodedLocal
         }
 
         val cacheDir = File(context.cacheDir, CACHE_DIR_NAME).apply { mkdirs() }

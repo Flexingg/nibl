@@ -66,7 +66,7 @@ fun PhotoQualityCardContent(current: PhotoUploadQuality, onChange: (PhotoUploadQ
             }
         }
         Text(
-            "${current.description}. Photos you send to Sparky or the research assistant (chat, meal photos, " +
+            "${current.description}. Photos you send to ${com.bytelog.app.Brand.pick("Sparky or the research assistant", "the AI")} (chat, meal photos, " +
                 "nutrition labels, receipts) are resized to this before upload. Raise it if the AI can't read small print.",
             color = cs.onSurfaceVariant, fontSize = 12.sp
         )

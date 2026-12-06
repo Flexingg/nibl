@@ -36,7 +36,7 @@ internal object QuickNotifications {
     const val KEY_REPLY = "reply_text"
 
     private val you = Person.Builder().setName("You").build()
-    private val sparky = Person.Builder().setName("Sparky").setBot(true).build()
+    private val sparky = Person.Builder().setName(com.bytelog.app.Brand.ASSISTANT).setBot(true).build()
 
     /** The conversation shown on Sparky's notification (while Nibl is running), oldest first. */
     private val thread = ArrayDeque<Pair<Boolean, String>>()
@@ -46,10 +46,10 @@ internal object QuickNotifications {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CHANNEL_RESULTS, "Search bar results", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Sparky's answers and food matches for commands from your launcher or search bar"
+            description = com.bytelog.app.Brand.pick("Sparky's answers and food matches for commands from your launcher or search bar", "Answers and food matches for commands from your launcher or search bar")
         })
         nm.createNotificationChannel(NotificationChannel(CHANNEL_WORKING, "Search bar progress", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Shown while Nibl works on a command in the background"
+            description = "Shown while ${com.bytelog.app.Brand.APP} works on a command in the background"
             setShowBadge(false)
         })
     }
@@ -69,7 +69,7 @@ internal object QuickNotifications {
         channels(context)
         return NotificationCompat.Builder(context, CHANNEL_WORKING)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Nibl")
+            .setContentTitle(context.getString(R.string.app_name))
             .setContentText(text)
             .setProgress(0, 0, true)
             .setOngoing(true)
@@ -99,7 +99,7 @@ internal object QuickNotifications {
             while (thread.size > THREAD_KEEP) thread.removeFirst()
         }
         channels(context)
-        val style = NotificationCompat.MessagingStyle(you).setConversationTitle(if (web) "Sparky · web research" else "Sparky")
+        val style = NotificationCompat.MessagingStyle(you).setConversationTitle(if (web) "${com.bytelog.app.Brand.ASSISTANT} · web research" else com.bytelog.app.Brand.ASSISTANT)
         val now = System.currentTimeMillis()
         synchronized(thread) { thread.toList() }.forEachIndexed { i, (mine, text) ->
             style.addMessage(text, now - (thread.size - i), if (mine) null else sparky)
@@ -113,7 +113,7 @@ internal object QuickNotifications {
         val replyPi = PendingIntent.getForegroundService(context, 4201, reply,
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
         val replyAction = NotificationCompat.Action.Builder(R.drawable.ic_notification, "Reply", replyPi)
-            .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Ask Sparky").build())
+            .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Ask ${com.bytelog.app.Brand.ASSISTANT}").build())
             .setAllowGeneratedReplies(false)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
             .setShowsUserInterface(false)
@@ -141,7 +141,7 @@ internal object QuickNotifications {
         val body = (listOf(summary) + items.take(6).map { "• $it" }).joinToString("\n")
         val n = NotificationCompat.Builder(context, CHANNEL_RESULTS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Sparky wants to make a change")
+            .setContentTitle("${com.bytelog.app.Brand.ASSISTANT} wants to make a change")
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -165,7 +165,7 @@ internal object QuickNotifications {
             .setAutoCancel(true)
             .setContentIntent(open)
         if (foods.isEmpty()) {
-            b.setContentTitle("No foods found for “$query”").setContentText("Tap to search in Nibl")
+            b.setContentTitle("No foods found for “$query”").setContentText("Tap to search in ${com.bytelog.app.Brand.APP}")
         } else {
             val lines = foods.map { (f, p) -> line(f, p) }
             val style = NotificationCompat.InboxStyle().setBigContentTitle("“$query” · log to $mealName")

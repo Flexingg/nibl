@@ -27,25 +27,59 @@ data class FamilyState(
     val loading: Boolean = true,
     val error: String? = null,
     val members: List<FamilyMember> = emptyList(),
-    val today: Map<String, MemberToday> = emptyMap()
+    val today: Map<String, MemberToday> = emptyMap(),
+    /** The user grants access from the app (Google Play build): who they share their own diary with. */
+    val managesShares: Boolean = false,
+    val howToJoin: String = "",
+    val myShares: List<com.bytelog.app.data.family.FamilyShare> = emptyList(),
+    val shareError: String? = null,
+    val sharing: Boolean = false,
 )
 
 /** Everyone who shares their diary with the signed-in user, and today's numbers for each. Shared by all pages. */
 class FamilyViewModel(private val repo: FamilyRepository) : ViewModel() {
-    private val _state = MutableStateFlow(FamilyState())
+    private val _state = MutableStateFlow(FamilyState(managesShares = repo.managesShares, howToJoin = repo.howToJoin))
     val state: StateFlow<FamilyState> = _state.asStateFlow()
 
     init { refresh() }
 
+    private fun loadShares() {
+        if (!repo.managesShares) return
+        viewModelScope.launch {
+            repo.myShares()
+                .onSuccess { list -> _state.update { it.copy(myShares = list, shareError = null) } }
+                .onFailure { e -> _state.update { it.copy(shareError = e.message) } }
+        }
+    }
+
+    /** Lets [email] see the user's diary ([canWrite]: and add food to it). */
+    fun addShare(email: String, canWrite: Boolean, onDone: (Boolean) -> Unit = {}) {
+        _state.update { it.copy(sharing = true, shareError = null) }
+        viewModelScope.launch {
+            val r = repo.share(email, canWrite)
+            _state.update { it.copy(sharing = false, shareError = r.exceptionOrNull()?.message) }
+            onDone(r.isSuccess)
+            loadShares()
+        }
+    }
+
+    fun removeShare(email: String) {
+        viewModelScope.launch {
+            repo.unshare(email).onFailure { e -> _state.update { it.copy(shareError = e.message) } }
+            loadShares()
+        }
+    }
+
     fun refresh() {
         _state.update { it.copy(loading = true, error = null) }
+        loadShares()
         viewModelScope.launch {
             repo.members()
                 .onSuccess { members ->
                     _state.update { it.copy(loading = false, members = members) }
                     loadToday(members)
                 }
-                .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: "Couldn't reach Sparky") } }
+                .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: "Couldn't load family") } }
         }
     }
 

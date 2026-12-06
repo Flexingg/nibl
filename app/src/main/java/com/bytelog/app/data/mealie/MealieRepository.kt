@@ -96,6 +96,7 @@ class MealieRepository(
      * Checks whether the connected Sparky Fitness server has an active Mealie external provider configured.
      */
     suspend fun getSparkyMealieProvider(): ExternalProviderInfo? = withContext(Dispatchers.IO) {
+        if (!com.bytelog.app.cloud.CloudFlavor.HAS_SERVER) return@withContext null // no Sparky server in this build
         runCatching {
             externalProviders.listActiveFoodProviders()
                 .firstOrNull { it.type.equals("mealie", ignoreCase = true) && it.isActive }
@@ -118,7 +119,7 @@ class MealieRepository(
             // Fallback to Sparky-configured Mealie provider
             val sparkyMealie = getSparkyMealieProvider()
                 ?: return@withContext Result.failure(
-                    IOException("Mealie is not connected. Add your Mealie URL & API token in Connect, or enable Mealie on Sparky.")
+                    IOException(com.bytelog.app.Brand.pick("Mealie is not connected. Add your Mealie URL & API token in Connect, or enable Mealie on Sparky.", "Mealie is not connected. Add your Mealie URL & API token in Connect."))
                 )
             runCatching {
                 val effectiveQuery = query.trim().ifBlank { "a" }
@@ -421,9 +422,9 @@ class MealieRepository(
                     importedCount = planItems.size,
                     skippedCount = skipped,
                     message = if (planItems.isEmpty()) {
-                        "All ${remote.size} Mealie meals are already in your Nibl planner."
+                        "All ${remote.size} Mealie meals are already in your ${com.bytelog.app.Brand.APP} planner."
                     } else {
-                        "Imported ${planItems.size} meal${if (planItems.size == 1) "" else "s"} to Nibl planner" +
+                        "Imported ${planItems.size} meal${if (planItems.size == 1) "" else "s"} to ${com.bytelog.app.Brand.APP} planner" +
                             if (skipped > 0) " ($skipped skipped)." else "."
                     }
                 )
@@ -442,7 +443,7 @@ class MealieRepository(
                     return@runCatching MealieSyncResult(
                         success = true,
                         pushedCount = 0,
-                        message = "No Nibl planned meals found between $startDate and $endDate."
+                        message = "No ${com.bytelog.app.Brand.APP} planned meals found between $startDate and $endDate."
                     )
                 }
 
@@ -479,7 +480,7 @@ class MealieRepository(
                     pushedCount = pushed,
                     skippedCount = skipped,
                     message = if (pushed == 0) {
-                        "All Nibl planned meals are already in Mealie."
+                        "All ${com.bytelog.app.Brand.APP} planned meals are already in Mealie."
                     } else {
                         "Pushed $pushed meal${if (pushed == 1) "" else "s"} to Mealie" +
                             if (skipped > 0) " ($skipped skipped)." else "."
@@ -543,7 +544,7 @@ class MealieRepository(
                 return@runCatching MealieSyncResult(
                     success = true,
                     pushedCount = 0,
-                    message = "Your Nibl shopping list for the next $days days is empty."
+                    message = "Your ${com.bytelog.app.Brand.APP} shopping list for the next $days days is empty."
                 )
             }
 
@@ -571,7 +572,7 @@ class MealieRepository(
                 pushedCount = pushed,
                 skippedCount = skipped,
                 message = if (pushed == 0) {
-                    "All Nibl shopping items are already on this Mealie list."
+                    "All ${com.bytelog.app.Brand.APP} shopping items are already on this Mealie list."
                 } else {
                     "Pushed $pushed item${if (pushed == 1) "" else "s"} to Mealie" +
                         if (skipped > 0) " ($skipped already listed)." else "."

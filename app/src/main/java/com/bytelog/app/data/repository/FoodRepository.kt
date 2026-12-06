@@ -24,30 +24,17 @@ import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
-import com.bytelog.app.data.remote.copyMealFromYesterday
-import com.bytelog.app.data.remote.copyMeal
-import com.bytelog.app.data.remote.copyAllFromYesterday
-import com.bytelog.app.data.remote.createCustomFood
-import com.bytelog.app.data.remote.getFoodDetails
-import com.bytelog.app.data.remote.listMyFoods
-import com.bytelog.app.data.remote.updateFood
-import com.bytelog.app.data.remote.updateFoodVariant
-import com.bytelog.app.data.remote.createFoodFull
-import com.bytelog.app.data.remote.updatePastEntries
-import com.bytelog.app.data.remote.deleteFood
-import com.bytelog.app.data.remote.createFoodVariant
-import com.bytelog.app.data.remote.fetchFoodVariants
-import com.bytelog.app.data.remote.addFoodImages
-import com.bytelog.app.data.remote.sendChatMessage
-import com.bytelog.app.data.remote.estimateFoodPhoto
-import com.bytelog.app.data.remote.scanNutritionLabel
-import com.bytelog.app.data.remote.estimateMealPhoto
 
 class FoodRepository(
     private val foodDao: FoodDao,
     private val foodEntryDao: FoodEntryDao,
     private val mealTypeDao: MealTypeDao,
-    private val sparkyApiClient: SparkyApiClient,
+    /** The diary and food library on the server (Sparky), or none (the Google Play build). */
+    private val remote: com.bytelog.app.data.remote.DiaryRemote,
+    /** Food search beyond the phone. */
+    private val search: com.bytelog.app.data.remote.FoodSearchRemote,
+    /** Goals and meal types on the server. */
+    private val settingsRemote: com.bytelog.app.data.remote.SettingsRemote,
     private val settingsRepository: SettingsRepository,
     private val appScope: CoroutineScope,
     private val prepBatchDao: com.bytelog.app.data.local.db.PrepBatchDao? = null,
@@ -55,6 +42,27 @@ class FoodRepository(
     private val providerBaseUrl: String? = null,
     private val providerHttp: com.bytelog.app.research.ProviderHttp = com.bytelog.app.research.ProviderHttp()
 ) {
+    /** Against a Sparky server through [sparkyApiClient] (the sparky build, and tests). */
+    constructor(
+        foodDao: FoodDao,
+        foodEntryDao: FoodEntryDao,
+        mealTypeDao: MealTypeDao,
+        sparkyApiClient: SparkyApiClient,
+        settingsRepository: SettingsRepository,
+        appScope: CoroutineScope,
+        prepBatchDao: com.bytelog.app.data.local.db.PrepBatchDao? = null,
+        providerBaseUrl: String? = null,
+        providerHttp: com.bytelog.app.research.ProviderHttp = com.bytelog.app.research.ProviderHttp()
+    ) : this(
+        foodDao, foodEntryDao, mealTypeDao,
+        com.bytelog.app.data.remote.SparkyDiaryRemote(sparkyApiClient),
+        com.bytelog.app.data.remote.SparkyFoodSearchRemote(sparkyApiClient),
+        com.bytelog.app.data.remote.SparkySettingsRemote(sparkyApiClient),
+        settingsRepository, appScope, prepBatchDao, providerBaseUrl, providerHttp
+    )
+
+    /** No server (the Google Play build): every change is final once it is in Room, and foods are made here. */
+    val isLocalOnly: Boolean get() = !remote.hasServer
 
     /**
      * Replaces a pending entry with its server-assigned id. Batch links follow the new id
@@ -93,14 +101,14 @@ class FoodRepository(
 
         // Already a Sparky food: just needs its default serving
         if (localId != null && uuidRegex.matches(localId)) {
-            val sparky = sparkyApiClient.getFoodDetails(localId).getOrNull()
+            val sparky = remote.getFoodDetails(localId).getOrNull()
             if (sparky?.variantId != null) return@runCatching (sparky.id to sparky.variantId).also { sparkyLinks[localId] = it }
         }
 
         val local = localId?.let { foodDao.getFoodById(it) }
         val created = if (local != null) {
             val fromOff = local.id.startsWith("off_")
-            sparkyApiClient.createFoodFull(
+            remote.createFoodFull(
                 name = local.name, brand = local.brand,
                 n = SparkyNutrients(
                     servingSize = local.servingSize, servingUnit = local.servingUnit,
@@ -112,7 +120,7 @@ class FoodRepository(
             ).getOrThrow()
         } else {
             // Quick add / voice: a food holding exactly this entry's amount and nutrition, kept out of search
-            sparkyApiClient.createFoodFull(
+            remote.createFoodFull(
                 name = entry.foodName, brand = entry.brandName,
                 n = SparkyNutrients(
                     servingSize = entry.quantity.takeIf { it > 0f } ?: 1f, servingUnit = entry.unit.ifBlank { "serving" },
@@ -121,13 +129,13 @@ class FoodRepository(
                 quickFood = true
             ).getOrThrow()
         }
-        val variantId = created.variantId ?: sparkyApiClient.getFoodDetails(created.id).getOrThrow().variantId
+        val variantId = created.variantId ?: remote.getFoodDetails(created.id).getOrThrow().variantId
             ?: error("Sparky has no serving for ${entry.foodName}")
         // Its household servings ("2 cookies") go to Sparky too, so Sparky's own apps offer them (best effort)
         local?.let { food ->
             com.bytelog.app.recipes.HouseholdServings.decode(food.householdServings).forEach { h ->
                 val r = h.perUnit * h.quantity
-                sparkyApiClient.createFoodVariant(
+                remote.createFoodVariant(
                     created.id, h.quantity, com.bytelog.app.recipes.HouseholdServings.plural(h.unit, h.quantity),
                     food.calories * r, food.protein * r, food.carbs * r, food.fat * r
                 )
@@ -156,7 +164,7 @@ class FoodRepository(
      * caffeine card.
      */
     private suspend fun caffeineFor(entry: FoodEntry, foodId: String, variantId: String?): Float? {
-        val variants = sparkyApiClient.fetchFoodVariants(foodId).getOrNull() ?: return null
+        val variants = remote.fetchFoodVariants(foodId).getOrNull() ?: return null
         fun kotlinx.serialization.json.JsonObject.s(k: String) =
             (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content
         fun kotlinx.serialization.json.JsonObject.n(k: String) = s(k)?.toFloatOrNull()
@@ -192,7 +200,7 @@ class FoodRepository(
         val unansweredAt = runCatching { settingsRepository.unansweredCreates()[entry.id] }.getOrNull()
         if (unansweredAt != null) {
             // Can't tell whether it got there: try again later rather than risk a second copy
-            val server = sparkyApiClient.fetchEntriesForDate(entry.entryDate.take(10)).getOrElse { e ->
+            val server = remote.fetchEntriesForDate(entry.entryDate.take(10)).getOrElse { e ->
                 lastPushError = e.message; return false
             }
             val known = foodEntryDao.getEntriesForDateOnce(entry.entryDate.take(10)).map { it.id }.toSet()
@@ -210,7 +218,7 @@ class FoodRepository(
         val linked = entry.copy(foodId = link.first)
         val attemptAt = System.currentTimeMillis()
         val caffeine = runCatching { caffeineFor(linked, link.first, link.second) }.getOrNull()
-        val res = sparkyApiClient.createFoodEntry(linked, link.first, link.second, caffeineMg = caffeine)
+        val res = remote.createFoodEntry(linked, link.first, link.second, caffeineMg = caffeine)
         if (res.isFailure) {
             val e = res.exceptionOrNull()
             lastPushError = e?.message
@@ -238,7 +246,7 @@ class FoodRepository(
      */
     private suspend fun pushUpdate(entry: FoodEntry): Boolean {
         val caffeine = entry.foodId?.let { id -> runCatching { caffeineFor(entry, id, null) }.getOrNull() }
-        val res = sparkyApiClient.updateFoodEntry(entry, caffeine)
+        val res = remote.updateFoodEntry(entry, caffeine)
         if (res.isSuccess) {
             foodEntryDao.updateSyncStatus(entry.id, FoodEntry.SYNC_STATUS_UPLOADED)
             if (caffeine != null) runCatching { afterCaffeineLogged?.invoke(entry.entryDate.take(10)) }
@@ -251,7 +259,7 @@ class FoodRepository(
     }
 
     private suspend fun pushDelete(entry: FoodEntry): Boolean {
-        val res = sparkyApiClient.deleteFoodEntry(entry.id)   // 404 counts as done
+        val res = remote.deleteFoodEntry(entry.id)   // 404 counts as done
         if (res.isFailure) { lastPushError = res.exceptionOrNull()?.message; return false }
         foodEntryDao.deleteEntryById(entry.id)
         return true
@@ -268,6 +276,7 @@ class FoodRepository(
      */
     suspend fun pushPendingEntries(): PushReport = withContext(Dispatchers.IO) {
         pushLock.withLock {
+            if (isLocalOnly) return@withLock commitLocally()
             var sent = 0; var failed = 0
             lastPushError = null
             for (entry in foodEntryDao.getPendingSyncEntries()) {
@@ -282,6 +291,17 @@ class FoodRepository(
             }
             PushReport(sent, failed, lastPushError)
         }
+    }
+
+    /** No server: what was waiting is done (removals are carried out). */
+    private suspend fun commitLocally(): PushReport {
+        val pending = foodEntryDao.getPendingSyncEntries()
+        pending.forEach { e ->
+            if (e.syncStatus == FoodEntry.SYNC_STATUS_PENDING_DELETE) foodEntryDao.deleteEntryById(e.id)
+            else foodEntryDao.updateSyncStatus(e.id, FoodEntry.SYNC_STATUS_SYNCED)
+        }
+        lastPushError = null
+        return PushReport(pending.size, 0, null)
     }
 
     suspend fun countPendingSync(): Int = withContext(Dispatchers.IO) { foodEntryDao.countPendingSync() }
@@ -332,11 +352,11 @@ class FoodRepository(
             send(merged)
         }
         launch(Dispatchers.IO) {
-            val r = sparkyApiClient.searchSparkyFoods(query).getOrNull().orEmpty()
+            val r = search.searchServerFoods(query).getOrNull().orEmpty()
             lock.withLock { sparky = r; publish() }
         }
         launch(Dispatchers.IO) {
-            val r = sparkyApiClient.searchOpenFoodFacts(query, page = 1).getOrNull().orEmpty()
+            val r = search.searchOpenFoodFacts(query, page = 1).getOrNull().orEmpty()
             lock.withLock { off = r; publish() }
         }
     }
@@ -374,12 +394,12 @@ class FoodRepository(
      * once when the food is first used and kept on the phone.
      */
     private fun fetchHouseholdServings(food: FoodItem) {
-        if (food.id.startsWith("off_") || !servingsAsked.add(food.id)) return
+        if (isLocalOnly || food.id.startsWith("off_") || !servingsAsked.add(food.id)) return
         appScope.launch(Dispatchers.IO) {
             // Best effort: without them the food still logs by its own serving
             runCatching {
                 if (foodDao.getFoodById(food.id)?.householdServings != null) return@launch
-                val variants = sparkyApiClient.fetchFoodVariants(food.id).getOrNull() ?: return@launch
+                val variants = remote.fetchFoodVariants(food.id).getOrNull() ?: return@launch
                 val default = variants.firstOrNull { (it["is_default"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" } ?: return@launch
                 val households = SparkyFood.householdsFrom(default, variants, food.name)
                 com.bytelog.app.recipes.HouseholdServings.encode(households)?.let { foodDao.setHouseholdServings(food.id, it) }
@@ -406,7 +426,7 @@ class FoodRepository(
 
     private suspend fun ownUserId(): String? {
         myUserId?.let { return it }
-        return sparkyApiClient.listMyFoods(perPage = 1).getOrNull()?.firstOrNull()?.userId?.also { myUserId = it }
+        return remote.listMyFoods(perPage = 1).getOrNull()?.firstOrNull()?.userId?.also { myUserId = it }
     }
 
     /**
@@ -419,7 +439,12 @@ class FoodRepository(
 
     suspend fun loadFoodForEditing(foodId: String): Result<EditableFood> = withContext(Dispatchers.IO) {
         val local = foodDao.getFoodById(foodId)
-        val remote = if (foodId.startsWith("off_")) null else sparkyApiClient.getFoodDetails(foodId)
+        if (isLocalOnly) {
+            // Every food on the phone is the user's to edit: their own in place, a product from search as their copy
+            return@withContext if (local == null) Result.failure(IllegalStateException("Food not found"))
+            else Result.success(EditableFood(local, local.toSparkyFood(), owned = isOwnFood(local.id)))
+        }
+        val remote = if (foodId.startsWith("off_")) null else remote.getFoodDetails(foodId)
         val sparky = remote?.getOrNull()
         when {
             sparky != null -> {
@@ -435,12 +460,14 @@ class FoodRepository(
 
     /** Makes [jpeg] the picture of the user's Sparky food [foodId], in place of any it had. */
     suspend fun setFoodPicture(foodId: String, jpeg: ByteArray): Result<Unit> = withContext(Dispatchers.IO) {
-        sparkyApiClient.addFoodImages(foodId, emptyList(), listOf(jpeg to "image/jpeg"))
+        if (isLocalOnly) return@withContext Result.failure(com.bytelog.app.data.remote.NoServerException("Food pictures aren't kept in this build"))
+        remote.addFoodImages(foodId, emptyList(), listOf(jpeg to "image/jpeg"))
     }
 
     /** The user's own foods on Sparky, for the "My foods" library. */
     suspend fun myFoods(search: String = ""): Result<List<SparkyFood>> {
-        val res = sparkyApiClient.listMyFoods(search)
+        if (isLocalOnly) return withContext(Dispatchers.IO) { Result.success(foodDao.getOwnFoods(search.trim()).map { it.toSparkyFood() }) }
+        val res = remote.listMyFoods(search)
         res.getOrNull()?.firstOrNull()?.userId?.let { myUserId = it }
         return res
     }
@@ -458,23 +485,24 @@ class FoodRepository(
         nutrients: SparkyNutrients,
         updatePastEntries: Boolean
     ): Result<FoodItem> = withContext(Dispatchers.IO) {
+        if (isLocalOnly) return@withContext runCatching { saveFoodEditLocally(original, name, brand, barcode, nutrients, updatePastEntries) }
         runCatching {
             val sparky = original.sparky
             if (original.owned && sparky != null) {
-                sparkyApiClient.updateFood(sparky.id, name, brand, barcode).getOrThrow()
-                val variantId = sparky.variantId ?: sparkyApiClient.getFoodDetails(sparky.id).getOrThrow().variantId
+                remote.updateFood(sparky.id, name, brand, barcode).getOrThrow()
+                val variantId = sparky.variantId ?: remote.getFoodDetails(sparky.id).getOrThrow().variantId
                     ?: error("Sparky has no serving for this food")
-                sparkyApiClient.updateFoodVariant(variantId, sparky.id, nutrients).getOrThrow()
+                remote.updateFoodVariant(variantId, sparky.id, nutrients).getOrThrow()
                 val saved = sparky.copy(name = name, brand = brand, barcode = barcode, nutrients = nutrients).toFoodItem(original.local)
                 foodDao.insertFood(saved)
                 if (updatePastEntries) {
-                    sparkyApiClient.updatePastEntries(sparky.id, variantId).getOrThrow()
+                    remote.updatePastEntries(sparky.id, variantId).getOrThrow()
                     rewriteLocalEntries(saved)
                 }
                 saved
             } else {
-                val created = sparkyApiClient.createFoodFull(name, brand, nutrients).getOrThrow()
-                if (!barcode.isNullOrBlank()) sparkyApiClient.updateFood(created.id, name, brand, barcode).getOrThrow()
+                val created = remote.createFoodFull(name, brand, nutrients).getOrThrow()
+                if (!barcode.isNullOrBlank()) remote.updateFood(created.id, name, brand, barcode).getOrThrow()
                 val saved = created.copy(barcode = barcode).toFoodItem().copy(
                     isFavorite = original.local?.isFavorite ?: false,
                     mealTypeAffinity = original.local?.mealTypeAffinity
@@ -487,6 +515,40 @@ class FoodRepository(
             }
         }
     }
+
+    /**
+     * No server: the user's own food is changed in place; a product kept from search (Open Food Facts, USDA) becomes
+     * their own copy, which takes the product's place (its past entries point at the copy).
+     */
+    private suspend fun saveFoodEditLocally(
+        original: EditableFood, name: String, brand: String?, barcode: String?, nutrients: SparkyNutrients, updatePastEntries: Boolean
+    ): FoodItem {
+        val base = original.local
+        val inPlace = base != null && original.owned
+        val edited = (base ?: FoodItem(id = UUID.randomUUID().toString(), name = name)).copy(
+            id = if (inPlace) base!!.id else UUID.randomUUID().toString(),
+            name = name, brand = brand?.ifBlank { null }, barcode = barcode?.ifBlank { null },
+            servingSize = nutrients.servingSize, servingUnit = nutrients.servingUnit,
+            calories = nutrients.calories, protein = nutrients.protein, carbs = nutrients.carbs, fat = nutrients.fat,
+            fiber = nutrients.fiber ?: 0f
+        )
+        foodDao.insertFood(edited)
+        if (base != null && base.id != edited.id) {
+            foodEntryDao.relinkFood(base.id, edited.id)
+            foodDao.deleteFood(base.id)
+        }
+        if (updatePastEntries) rewriteLocalEntries(edited)
+        return edited
+    }
+
+    /** A food made on this phone (not a product kept from Open Food Facts or USDA search). */
+    private fun isOwnFood(id: String) = !id.startsWith("off_") && !id.startsWith("usda_")
+
+    private fun FoodItem.toSparkyFood() = SparkyFood(
+        id = id, name = name, brand = brand, barcode = barcode, isCustom = isOwnFood(id),
+        nutrients = SparkyNutrients(servingSize, servingUnit, calories, protein, carbs, fat, fiber?.takeIf { it > 0f }),
+        households = com.bytelog.app.recipes.HouseholdServings.decode(householdServings)
+    )
 
     /** Past entries of [food] on the phone take its new name and nutrition, keeping their amounts. */
     private suspend fun rewriteLocalEntries(food: FoodItem) {
@@ -503,7 +565,8 @@ class FoodRepository(
 
     /** Hides a food from search, or deletes it from the library (diary entries are kept either way). */
     suspend fun deleteFood(foodId: String, hideOnly: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
-        sparkyApiClient.deleteFood(foodId, hideOnly).onSuccess { foodDao.deleteFood(foodId) }
+        if (isLocalOnly) return@withContext Result.success(foodDao.deleteFood(foodId))
+        remote.deleteFood(foodId, hideOnly).onSuccess { foodDao.deleteFood(foodId) }
     }
 
     fun getRecentFoods(limit: Int = 25): Flow<List<FoodItem>> {
@@ -604,11 +667,11 @@ class FoodRepository(
     suspend fun estimateMealPhoto(images: List<Pair<String, String>>, note: String?): Result<com.bytelog.app.data.remote.PhotoMealEstimate> {
         val cfg = runCatching { settingsRepository.researchConfig.first() }.getOrNull()
         val provider = cfg?.takeIf { it.estimatesPhotos }?.let { com.bytelog.app.research.ResearchFactory.provider(it, providerHttp, providerBaseUrl) }
-        if (provider == null || !provider.readsImages) return sparkyApiClient.estimateMealPhoto(images, note)
+        if (provider == null || !provider.readsImages) return remote.estimateMealPhoto(images, note)
         val own = com.bytelog.app.research.MealPhotoGuesser(provider).estimate(images, note)
-        if (own.isSuccess) return own
+        if (own.isSuccess || isLocalOnly) return own // no Sparky AI to fall back to without a server
         val why = own.exceptionOrNull()?.message?.trimEnd('.') ?: "it failed"
-        return sparkyApiClient.estimateMealPhoto(images, note)
+        return remote.estimateMealPhoto(images, note)
             .map { it.copy(fallbackNote = "${provider.id.shortName} couldn't estimate this ($why), so Sparky's AI did.") }
             .let { sparky -> if (sparky.isSuccess) sparky else own }
     }
@@ -641,7 +704,7 @@ class FoodRepository(
             foodDao.deleteFood(localMatch.id)
         } else if (localMatch != null) return localMatch
 
-        val remoteResult = sparkyApiClient.getFoodByBarcode(barcode)
+        val remoteResult = search.getFoodByBarcode(barcode)
         val remoteFood = remoteResult.getOrNull()
         if (remoteFood != null) {
             cacheFoods(listOf(remoteFood))
@@ -876,9 +939,10 @@ class FoodRepository(
 
         // 1. Send the phone's changes first (every date), so nothing made here is lost to the download below
         try { pushPendingEntries() } catch (_: Exception) {}
+        if (isLocalOnly) return@withContext Result.success(0)
 
         // 2. Download Sparky's diary for the date and merge it in
-        val fetchResult = sparkyApiClient.fetchEntriesForDate(cleanDate)
+        val fetchResult = remote.fetchEntriesForDate(cleanDate)
         if (fetchResult.isSuccess) {
             // Food Nibl wrote to Health Connect that Sparky's phone app imported back is already here: skip the copy
             val serverEntries = com.bytelog.app.health.HealthConnectEcho.dropFoodEchoes(
@@ -887,7 +951,7 @@ class FoodRepository(
             mergeServerEntries(cleanDate, serverEntries)
 
             // 3. Update meal types
-            val mealTypesRes = sparkyApiClient.fetchMealTypes()
+            val mealTypesRes = settingsRemote.fetchMealTypes()
             if (mealTypesRes.isSuccess) {
                 val types = mealTypesRes.getOrNull().orEmpty()
                 if (types.isNotEmpty()) {
@@ -898,7 +962,7 @@ class FoodRepository(
 
             // 4. Update daily user macro goals from Sparky
             try {
-                val goalsRes = sparkyApiClient.fetchGoalsForDate(cleanDate)
+                val goalsRes = settingsRemote.fetchGoalsForDate(cleanDate)
                 if (goalsRes.isSuccess) {
                     val goals = goalsRes.getOrNull()
                     if (goals != null && goals.calories > 0f) {
@@ -957,15 +1021,16 @@ class FoodRepository(
     }
 
     suspend fun testConnection(): com.bytelog.app.data.remote.ConnectionTestResult {
-        return sparkyApiClient.testConnection()
+        return settingsRemote.testConnection()
     }
 
     suspend fun loginWithEmail(email: String, password: String): Result<String> {
-        return sparkyApiClient.signInEmail(email, password)
+        return settingsRemote.signInEmail(email, password)
     }
 
     suspend fun copyMealFromYesterday(mealType: String, targetDate: String): Result<Boolean> = withContext(Dispatchers.IO) {
-        val result = sparkyApiClient.copyMealFromYesterday(mealType, targetDate)
+        if (isLocalOnly) return@withContext copyLocally(targetDate, mealType)
+        val result = remote.copyMealFromYesterday(mealType, targetDate)
         if (result.isSuccess) {
             syncDateWithServer(targetDate)
         }
@@ -1006,7 +1071,12 @@ class FoodRepository(
             }
         } catch (_: Exception) {}
 
-        val result = sparkyApiClient.copyMeal(sDate, sourceMealType, tDate, targetMealType)
+        if (isLocalOnly) {
+            // No server to copy it: the phone's copies are the real ones
+            if (placeholders.isNotEmpty()) commitMultiAdd(placeholders)
+            return@withContext Result.success(placeholders.isNotEmpty())
+        }
+        val result = remote.copyMeal(sDate, sourceMealType, tDate, targetMealType)
         if (result.isSuccess) {
             if (placeholders.isNotEmpty()) foodEntryDao.deleteEntriesByIds(placeholders.map { it.id })
             syncDateWithServer(tDate)
@@ -1048,11 +1118,26 @@ class FoodRepository(
     }
 
     suspend fun copyAllFromYesterday(targetDate: String): Result<Boolean> = withContext(Dispatchers.IO) {
-        val result = sparkyApiClient.copyAllFromYesterday(targetDate)
+        if (isLocalOnly) return@withContext copyLocally(targetDate, mealName = null)
+        val result = remote.copyAllFromYesterday(targetDate)
         if (result.isSuccess) {
             syncDateWithServer(targetDate)
         }
         result
+    }
+
+    /** Copies yesterday's [mealName] (or the whole day) to [targetDate], on the phone. */
+    private suspend fun copyLocally(targetDate: String, mealName: String?): Result<Boolean> {
+        val tDate = targetDate.substringBefore("T")
+        val yesterday = runCatching { java.time.LocalDate.parse(tDate).minusDays(1).toString() }.getOrElse { return Result.failure(it) }
+        val source = foodEntryDao.getEntriesForDateOnce(yesterday)
+            .filter { it.syncStatus != FoodEntry.SYNC_STATUS_PENDING_DELETE }
+            .filter { mealName == null || it.mealName.trim().equals(mealName.trim(), ignoreCase = true) || it.mealTypeId.equals(mealName, ignoreCase = true) }
+        if (source.isEmpty()) return Result.success(false)
+        commitMultiAdd(source.map {
+            it.copy(id = UUID.randomUUID().toString(), entryDate = tDate, entryTime = null, createdAt = System.currentTimeMillis())
+        })
+        return Result.success(true)
     }
 
     suspend fun createCustomFood(
@@ -1068,7 +1153,16 @@ class FoodRepository(
         /** "2 cookies" when the serving is a count of pieces; kept on the phone and added to Sparky as a serving. */
         household: com.bytelog.app.recipes.HouseholdServing? = null
     ): Result<FoodItem> = withContext(Dispatchers.IO) {
-        val result = sparkyApiClient.createCustomFood(
+        if (isLocalOnly) {
+            val food = FoodItem(
+                id = UUID.randomUUID().toString(), name = name, brand = brand, servingSize = servingSize, servingUnit = servingUnit,
+                calories = calories, protein = protein, carbs = carbs, fat = fat, fiber = fiber,
+                householdServings = household?.let { com.bytelog.app.recipes.HouseholdServings.encode(listOf(it)) }
+            )
+            foodDao.insertFood(food)
+            return@withContext Result.success(food)
+        }
+        val result = remote.createCustomFood(
             name = name,
             brand = brand,
             servingSize = servingSize,
@@ -1083,7 +1177,7 @@ class FoodRepository(
             if (household == null) food
             else {
                 val r = household.perUnit * household.quantity
-                sparkyApiClient.createFoodVariant(
+                remote.createFoodVariant(
                     food.id, household.quantity, com.bytelog.app.recipes.HouseholdServings.plural(household.unit, household.quantity),
                     food.calories * r, food.protein * r, food.carbs * r, food.fat * r
                 )
@@ -1095,7 +1189,7 @@ class FoodRepository(
     }
 
     /** Reads a nutrition label photo (base64 JPEG) with Sparky's AI. */
-    suspend fun scanNutritionLabel(imageBase64: String) = sparkyApiClient.scanNutritionLabel(imageBase64)
+    suspend fun scanNutritionLabel(imageBase64: String) = remote.scanNutritionLabel(imageBase64)
 
     /**
      * Generate and estimate food nutrition with Sparky AI on the backend.
@@ -1112,7 +1206,7 @@ class FoodRepository(
 
         // Path 1: Photo estimate via SparkyFitnessServer
         if (!imageBase64.isNullOrBlank()) {
-            val photoResult = sparkyApiClient.estimateFoodPhoto(
+            val photoResult = remote.estimateFoodPhoto(
                 base64 = imageBase64,
                 mimeType = imageMimeType,
                 description = if (description.isNotBlank()) "$cleanName: $description" else cleanName
@@ -1122,7 +1216,7 @@ class FoodRepository(
                 val finalName = if (cleanName != "Custom Food") cleanName else est.mealSummary
                 return@withContext createCustomFood(
                     name = finalName,
-                    brand = "Sparky AI",
+                    brand = if (isLocalOnly) null else "Sparky AI",
                     servingSize = if (est.servingSize > 0f) est.servingSize else 100f,
                     servingUnit = est.servingUnit,
                     calories = est.calories,
@@ -1145,7 +1239,7 @@ class FoodRepository(
             append("```json\n{\"name\":\"").append(cleanName.replace("\"", "\\\"")).append("\",\"serving_size\":100,\"serving_unit\":\"g\",\"calories\":250,\"protein\":15,\"carbs\":30,\"fat\":8,\"fiber\":3}\n```")
         }
 
-        val chatResult = sparkyApiClient.sendChatMessage(
+        val chatResult = remote.sendChatMessage(
             listOf(com.bytelog.app.data.remote.ChatMessageInput("user", prompt)),
             toolCategories = listOf("food")
         )
@@ -1198,7 +1292,7 @@ class FoodRepository(
 
             return@withContext createCustomFood(
                 name = parsedName,
-                brand = "Sparky AI",
+                brand = if (isLocalOnly) null else "Sparky AI",
                 servingSize = servingSize,
                 servingUnit = servingUnit,
                 calories = calories,

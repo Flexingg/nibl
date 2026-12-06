@@ -29,7 +29,8 @@ import java.util.UUID
  */
 class ProgressPhotoRepository(
     context: Context,
-    private val api: ProgressPhotoApi
+    /** Null in the Google Play build: photos are kept on this phone only (never uploaded). */
+    private val api: ProgressPhotoApi?
 ) {
     private val appContext = context.applicationContext
     private val photosDir = File(appContext.filesDir, "progress_photos").apply { mkdirs() }
@@ -59,6 +60,7 @@ class ProgressPhotoRepository(
      * Fetches the gallery from Sparky and merges it with any local cached/unsynced photos.
      */
     suspend fun refresh(): Result<List<ProgressPhotoItem>> = withContext(Dispatchers.IO) {
+        if (api == null) return@withContext Result.success(_photos.value)
         val remoteResult = api.listGallery()
         remoteResult.map { remoteItems ->
             stateMutex.withLock {
@@ -99,7 +101,7 @@ class ProgressPhotoRepository(
         var diskFile = item.localPath?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
             ?: cacheFileFor(item.id).takeIf { it.exists() && it.length() > 0L }
 
-        if (diskFile == null && item.isSynced) {
+        if (diskFile == null && item.isSynced && api != null) {
             val bytes = api.downloadPhotoBytes(item.id).getOrNull() ?: return@withContext null
             val target = cacheFileFor(item.id)
             runCatching {
@@ -168,6 +170,16 @@ class ProgressPhotoRepository(
             return@withContext Result.failure(IllegalStateException("Could not decode or compress captured photo"))
         }
 
+        if (api == null) {
+            // Kept on the phone: the photo is final as soon as it is saved
+            val item = ProgressPhotoItem(id = tempLocalId, date = date, pose = pose, weightKg = null, localPath = localFile.absolutePath, isSynced = false)
+            stateMutex.withLock {
+                val updated = sortPhotos(_photos.value.filterNot { it.date == date && it.pose == pose } + item)
+                _photos.value = updated
+                saveIndexSync(updated)
+            }
+            return@withContext Result.success(item)
+        }
         val uploadResult = api.uploadPhoto(date, pose, localFile)
         if (uploadResult.isSuccess) {
             val uploaded = uploadResult.getOrThrow()
@@ -216,7 +228,7 @@ class ProgressPhotoRepository(
      * Deletes a photo from Sparky (if synced) and removes its local cache + index entry.
      */
     suspend fun deletePhoto(item: ProgressPhotoItem): Result<Unit> = withContext(Dispatchers.IO) {
-        if (item.isSynced) {
+        if (item.isSynced && api != null) {
             val remoteDelete = api.deletePhoto(item.id)
             if (remoteDelete.isFailure) {
                 return@withContext remoteDelete

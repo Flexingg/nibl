@@ -35,9 +35,14 @@ import java.util.UUID
         IngredientAlias::class,
         com.bytelog.app.data.local.model.PlannedEntry::class,
         com.bytelog.app.data.local.model.FoodPrice::class,
-        com.bytelog.app.data.local.model.ShoppingCheck::class
+        com.bytelog.app.data.local.model.ShoppingCheck::class,
+        com.bytelog.app.cloud.sync.SyncOutboxEntity::class,
+        com.bytelog.app.cloud.sync.SyncRemoteEntity::class,
+        com.bytelog.app.cloud.sync.SyncMetaEntity::class,
+        com.bytelog.app.data.local.model.FastEntity::class,
+        com.bytelog.app.data.local.model.UserPref::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class ByteLogDatabase : RoomDatabase() {
@@ -53,6 +58,8 @@ abstract class ByteLogDatabase : RoomDatabase() {
     abstract fun ingredientAliasDao(): IngredientAliasDao
     abstract fun plannedEntryDao(): PlannedEntryDao
     abstract fun foodPriceDao(): FoodPriceDao
+    abstract fun fastDao(): FastDao
+    abstract fun userPrefDao(): UserPrefDao
 
     companion object {
         @Volatile
@@ -145,6 +152,23 @@ abstract class ByteLogDatabase : RoomDatabase() {
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `food_prices` ADD COLUMN `packageName` TEXT")
+            }
+        }
+
+        /**
+         * Cloud sync bookkeeping (Google Play build, see [com.bytelog.app.cloud.sync.SyncSchema]), fasts and settings
+         * kept on the phone instead of on a Sparky server. Additive only.
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                com.bytelog.app.cloud.sync.SyncSchema.createTables(db)
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `fasts` (`id` TEXT NOT NULL, `startTime` TEXT NOT NULL, `endTime` TEXT, " +
+                        "`targetEndTime` TEXT, `fastingType` TEXT NOT NULL, `status` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_fasts_startTime` ON `fasts` (`startTime`)")
+                db.execSQL("ALTER TABLE `food_entries` ADD COLUMN `caffeineMg` REAL")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `user_prefs` (`key` TEXT NOT NULL, `json` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`key`))")
             }
         }
 
@@ -259,18 +283,26 @@ abstract class ByteLogDatabase : RoomDatabase() {
             }
         }
 
-        fun getDatabase(context: Context, scope: CoroutineScope): ByteLogDatabase {
+        val ALL_MIGRATIONS: Array<Migration>
+            get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+
+        /**
+         * [purgeDemoFoods]: remove the starter foods very old versions added (Sparky builds only).
+         * [syncTriggers]: record every change of a synced table for the cloud mirror (Google Play build); without it
+         * the triggers are removed, so the Sparky build records nothing.
+         */
+        fun getDatabase(context: Context, scope: CoroutineScope, purgeDemoFoods: Boolean = true, syncTriggers: Boolean = false): ByteLogDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     ByteLogDatabase::class.java,
                     "bytelog_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(*ALL_MIGRATIONS)
                     // Recipes and batches are user-authored local data: never wipe them on upgrade.
                     // Only downgrades (e.g. sideloading an older APK) fall back to a rebuild.
                     .fallbackToDestructiveMigrationOnDowngrade()
-                    .addCallback(DatabaseCallback(scope))
+                    .addCallback(DatabaseCallback(scope, purgeDemoFoods, syncTriggers))
                     .build()
                 INSTANCE = instance
                 instance
@@ -278,7 +310,9 @@ abstract class ByteLogDatabase : RoomDatabase() {
         }
 
         private class DatabaseCallback(
-            private val scope: CoroutineScope
+            private val scope: CoroutineScope,
+            private val purgeDemoFoods: Boolean,
+            private val syncTriggers: Boolean
         ) : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -291,10 +325,13 @@ abstract class ByteLogDatabase : RoomDatabase() {
 
             override fun onOpen(db: SupportSQLiteDatabase) {
                 super.onOpen(db)
+                // Before anything else touches the database: every later change is recorded (or none is).
+                if (syncTriggers) com.bytelog.app.cloud.sync.SyncSchema.createTriggers(db)
+                else com.bytelog.app.cloud.sync.SyncSchema.dropTriggers(db)
                 INSTANCE?.let { database ->
                     scope.launch(Dispatchers.IO) {
                         // Purge any legacy demo starter foods from previous runs
-                        database.foodDao().deleteDemoFoods()
+                        if (purgeDemoFoods) database.foodDao().deleteDemoFoods()
                         // If user has synced meal types from Sparky, purge redundant placeholder meal types
                         if (database.mealTypeDao().getCount() > 4) {
                             database.mealTypeDao().purgeDefaultMealTypes()

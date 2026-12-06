@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
         // installs an app's own update without asking (once the app has installed it before); if it does ask,
         // the update stays ready and the home screen offers Install next time.
         val app = application as ByteLogApplication
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        if (BuildConfig.SELF_UPDATE && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
             app.appUpdater.state.value is com.bytelog.app.data.update.UpdateState.Ready
         ) {
             app.applicationScope.launch {
@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
      * in the background so the home screen can offer it ready to install.
      */
     private fun checkForUpdate() {
+        if (!BuildConfig.SELF_UPDATE) return // the Play build is updated by Google Play
         val app = application as ByteLogApplication
         app.applicationScope.launch {
             val settings = app.settingsRepository
@@ -276,7 +277,7 @@ fun ByteLogNavHost(
         // 1. Daily Diary / Timeline
         page("diary") {
             val diaryViewModel: DiaryViewModel = viewModel {
-                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.sparkyApiClient, app.planRepository, app.priceRepository)
+                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.sparkyOrNull, app.planRepository, app.priceRepository)
             }
             DiaryScreen(
                 viewModel = diaryViewModel,
@@ -323,7 +324,7 @@ fun ByteLogNavHost(
                 onOpenMealie = { navController.navigate("mealie") { launchSingleTop = true } },
                 onOpenHealthConnect = { navController.navigate("health_connect_detail") { launchSingleTop = true } },
                 onEditFood = { id -> navController.navigate("food/${android.net.Uri.encode(id)}") { launchSingleTop = true } },
-                updateBanner = { modifier -> com.bytelog.app.ui.components.UpdateBanner(app.appUpdater, settingsRepo, modifier) },
+                updateBanner = if (BuildConfig.SELF_UPDATE) { modifier -> com.bytelog.app.ui.components.UpdateBanner(app.appUpdater, settingsRepo, modifier) } else null,
                 progressPhotos = app.progressPhotoRepository.photos,
                 loadPhoto = { item -> app.progressPhotoRepository.loadBitmap(item, maxDim = 320) },
                 mealieHost = remember {
@@ -405,7 +406,7 @@ fun ByteLogNavHost(
         page(NavMotion.RECENT_MEALS) { entry ->
             val diaryEntry = remember(entry) { navController.getBackStackEntry("diary") }
             val diaryViewModel: DiaryViewModel = viewModel(diaryEntry) {
-                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.sparkyApiClient, app.planRepository, app.priceRepository)
+                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.sparkyOrNull, app.planRepository, app.priceRepository)
             }
             val targetDate by diaryViewModel.selectedDate.collectAsState()
             val recentMeals by diaryViewModel.recentMealsHistory.collectAsState()
@@ -442,7 +443,7 @@ fun ByteLogNavHost(
             val date = backStackEntry.arguments?.getString("date") ?: ""
 
             val fastSearchViewModel: FastSearchViewModel = viewModel {
-                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository, app.sparkyExternalProviders).apply {
+                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository, app.sparkyExternalProviders.takeIf { app.remotes.hasServer }).apply {
                     initContext(mealTypeId, mealName, date)
                     if (planOnly && date.isNotBlank()) setPlanDays(setOf(date))
                     if (!initialQuery.isNullOrBlank()) setSearchQuery(initialQuery)
@@ -484,7 +485,7 @@ fun ByteLogNavHost(
             // The scanner adds to the same tray as the search it was opened from, so scanning and searching mix freely
             // (opened on its own, e.g. from a widget, it has a tray of its own)
             val fastSearchViewModel: FastSearchViewModel = viewModel(viewModelStoreOwner = com.bytelog.app.ui.navigation.rememberTrayOwner(navController, backStackEntry)) {
-                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository, app.sparkyExternalProviders).apply {
+                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository, app.sparkyExternalProviders.takeIf { app.remotes.hasServer }).apply {
                     initContext(mealTypeId, mealName, date)
                 }
             }
@@ -512,7 +513,10 @@ fun ByteLogNavHost(
                 onOpenProgressPhotos = { navController.navigate("progress_photos") { launchSingleTop = true } },
                 onOpenFasting = { navController.navigate("fasting") { launchSingleTop = true } },
                 onOpenCaffeine = { navController.navigate("caffeine") { launchSingleTop = true } },
-                appUpdater = app.appUpdater
+                appUpdater = if (BuildConfig.SELF_UPDATE) app.appUpdater else null,
+                accountManager = app.accountManager,
+                syncBackend = app.syncBackend,
+                hasServer = app.remotes.hasServer
             )
         }
 

@@ -46,6 +46,7 @@ fun NiblWearApp(
     val portionState by viewModel.portion.collectAsStateWithLifecycle()
 
     var pendingVoiceTarget by remember { mutableStateOf<VoiceTarget?>(null) }
+    val askPrompt = androidx.compose.ui.res.stringResource(com.bytelog.wear.R.string.ask_assistant) + "…"
 
     val voiceLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -79,7 +80,7 @@ fun NiblWearApp(
     fun startVoice(target: VoiceTarget) {
         pendingVoiceTarget = target
         val prompt = when (target) {
-            VoiceTarget.ASK_SPARKY -> "Ask Sparky…"
+            VoiceTarget.ASK_SPARKY -> askPrompt
             VoiceTarget.LOG_FOOD -> "Say a food to log…"
         }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
