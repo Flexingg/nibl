@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import com.bytelog.app.ui.splash.AnimatedSplashScreen
 import com.bytelog.app.ui.theme.ByteLogTheme
 import org.junit.Assert.assertFalse
@@ -16,7 +18,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** The Salt splash plays through (glass bloom, nibbles, the pill, the lit wordmark, opening) and hands over to the app. */
+/** The Salt splash plays through (the shaker lands, shakes out the word, hops, opens onto the app) and a tap skips it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi")
@@ -39,14 +41,28 @@ class SplashScreenTest {
         compose.setContent { ByteLogTheme(darkTheme = false, dynamicColor = false) { AnimatedSplashScreen(onSplashFinished = { finished = true }) } }
         compose.onNodeWithContentDescription(com.bytelog.app.Brand.APP, substring = true).assertExists()
         var t = 0L
-        for ((at, name) in listOf(200L to "splash_1_bloom", 500L to "splash_2_nibble", 925L to "splash_3_flow", 1225L to "splash_4_lit", 1500L to "splash_5_pill", 1900L to "splash_6_open")) {
+        val frames = listOf(150L to "1_drop", 360L to "2_land", 700L to "3_tip", 1000L to "4_shake", 1250L to "5_letters",
+            1500L to "6_letters", 1760L to "7_hop", 2100L to "8_done", 2350L to "9_reveal")
+        for ((at, name) in frames) {
             compose.mainClock.advanceTimeBy(at - t); t = at
             compose.waitForIdle()
-            shot(name)
+            shot("splash_$name")
         }
-        assertFalse("still showing before the fade", finished)
-        compose.mainClock.advanceTimeBy(300)
+        assertFalse("still showing before the reveal ends", finished)
+        compose.mainClock.advanceTimeBy(400)
         compose.waitForIdle()
         assertTrue("hands over to the app", finished)
+    }
+
+    @Test
+    fun tapSkipsToTheReveal() {
+        var finished = false
+        compose.mainClock.autoAdvance = false
+        compose.setContent { ByteLogTheme(darkTheme = false, dynamicColor = false) { AnimatedSplashScreen(onSplashFinished = { finished = true }) } }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithContentDescription("Tap to skip", substring = true).performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        assertTrue("a tap skips the rest", finished)
     }
 }

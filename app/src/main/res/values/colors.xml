@@ -15,4 +15,6 @@
     <!-- Material Design Theme fallbacks -->
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- the system splash: the plum the opening animation starts on -->
+    <color name="splash_background">#1B1328</color>
 </resources>
