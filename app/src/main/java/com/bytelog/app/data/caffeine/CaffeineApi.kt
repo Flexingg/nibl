@@ -22,7 +22,9 @@ import java.io.IOException
 /**
  * Sparky Fitness Server API client for caffeine tracking & user caffeine preferences.
  */
-class CaffeineApi(private val api: SparkyApiClient) {
+class CaffeineApi(private val api: SparkyApiClient) : com.bytelog.app.data.remote.CaffeineRemote {
+    override val hasServer = true
+
 
     private val jsonMediaType = "application/json".toMediaType()
     private val timePattern = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
@@ -30,9 +32,9 @@ class CaffeineApi(private val api: SparkyApiClient) {
     /**
      * `GET /api/v2/nutrition/caffeine/active?date=$date&dose_mg=$doseMg`
      */
-    suspend fun getActiveCaffeine(
+    override suspend fun getActiveCaffeine(
         date: String,
-        doseMg: Float = 200f
+        doseMg: Float
     ): Result<CaffeineStatus> = withContext(Dispatchers.IO) {
         try {
             val baseUrl = api.currentBaseUrl().trimEnd('/')
@@ -62,7 +64,7 @@ class CaffeineApi(private val api: SparkyApiClient) {
     /**
      * `GET /api/user-preferences` -> `(caffeine_half_life_hours, target_bedtime)`
      */
-    suspend fun getCaffeineSettings(): Result<Pair<Float, String>> = withContext(Dispatchers.IO) {
+    override suspend fun getCaffeineSettings(): Result<Pair<Float, String>> = withContext(Dispatchers.IO) {
         try {
             val baseUrl = api.currentBaseUrl().trimEnd('/')
             val request = Request.Builder()
@@ -93,7 +95,7 @@ class CaffeineApi(private val api: SparkyApiClient) {
     /**
      * `PUT /api/user-preferences` updating `caffeine_half_life_hours` and `target_bedtime`.
      */
-    suspend fun updateCaffeineSettings(
+    override suspend fun updateCaffeineSettings(
         halfLifeHours: Float,
         targetBedtime: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
@@ -127,12 +129,12 @@ class CaffeineApi(private val api: SparkyApiClient) {
     /**
      * Logs a 0-kcal caffeine quick entry via `POST /api/food-entries`.
      */
-    suspend fun logCaffeineQuickEntry(
+    override suspend fun logCaffeineQuickEntry(
         date: String,
         timeHHmm: String,
         name: String,
         mg: Float,
-        mealTypeId: String = ""
+        mealTypeId: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val baseUrl = api.currentBaseUrl().trimEnd('/')

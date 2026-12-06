@@ -21,7 +21,6 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
-import com.bytelog.app.data.remote.createCustomFood
 
 /** A batch together with what is left of it. */
 data class BatchStatus(
@@ -60,9 +59,12 @@ data class BatchStatus(
 class MealPrepRepository(
     private val prepBatchDao: PrepBatchDao,
     private val foodRepository: FoodRepository,
-    private val sparkyApiClient: SparkyApiClient,
+    private val remote: com.bytelog.app.data.remote.DiaryRemote,
     private val appScope: CoroutineScope
 ) {
+    constructor(prepBatchDao: PrepBatchDao, foodRepository: FoodRepository, api: SparkyApiClient, appScope: CoroutineScope) :
+        this(prepBatchDao, foodRepository, com.bytelog.app.data.remote.SparkyDiaryRemote(api), appScope)
+
     val activeBatches: Flow<List<BatchStatus>> = combine(
         prepBatchDao.observeActive(),
         prepBatchDao.observeAllConsumptions()
@@ -114,6 +116,8 @@ class MealPrepRepository(
      * web too). It is not added to the local food cache, so it never clutters search.
      */
     private fun createSnapshotFoodInBackground(batch: PrepBatch) {
+        // No server: the batch itself is what gets logged (and backed up), so there is no copy to make
+        if (!remote.hasServer) return
         appScope.launch(Dispatchers.IO) {
             val weighed = batch.cookedWeightG != null && batch.cookedWeightG > 0f
             val (size, unit, per) = when {
@@ -121,7 +125,7 @@ class MealPrepRepository(
                 batch.portions != null -> Triple(1f, PrepBatch.UNIT_PORTION, Macros(batch.calories, batch.protein, batch.carbs, batch.fat) / batch.portions.toFloat())
                 else -> Triple(1f, "serving", Macros(batch.calories, batch.protein, batch.carbs, batch.fat))
             }
-            val res = sparkyApiClient.createCustomFood(
+            val res = remote.createCustomFood(
                 name = batch.name,
                 brand = batchLabel(batch),
                 servingSize = size,

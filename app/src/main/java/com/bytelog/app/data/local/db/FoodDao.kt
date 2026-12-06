@@ -76,6 +76,10 @@ interface FoodDao {
     @Query("DELETE FROM foods WHERE id = :id")
     suspend fun deleteFood(id: String)
 
+    /** Foods made on this phone (not Open Food Facts or USDA products kept from search), for "My foods". */
+    @Query("SELECT * FROM foods WHERE id NOT LIKE 'off\\_%' ESCAPE '\\' AND id NOT LIKE 'usda\\_%' ESCAPE '\\' AND (:search = '' OR name LIKE '%' || :search || '%' OR brand LIKE '%' || :search || '%') ORDER BY name COLLATE NOCASE LIMIT :limit")
+    suspend fun getOwnFoods(search: String, limit: Int = 200): List<FoodItem>
+
     @Query("SELECT COUNT(*) FROM foods")
     suspend fun getCount(): Int
 

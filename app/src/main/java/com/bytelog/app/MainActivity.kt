@@ -277,7 +277,7 @@ fun ByteLogNavHost(
         // 1. Daily Diary / Timeline
         page("diary") {
             val diaryViewModel: DiaryViewModel = viewModel {
-                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.sparkyApiClient, app.planRepository, app.priceRepository)
+                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.sparkyOrNull, app.planRepository, app.priceRepository)
             }
             DiaryScreen(
                 viewModel = diaryViewModel,
@@ -406,7 +406,7 @@ fun ByteLogNavHost(
         page(NavMotion.RECENT_MEALS) { entry ->
             val diaryEntry = remember(entry) { navController.getBackStackEntry("diary") }
             val diaryViewModel: DiaryViewModel = viewModel(diaryEntry) {
-                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.sparkyApiClient, app.planRepository, app.priceRepository)
+                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.sparkyOrNull, app.planRepository, app.priceRepository)
             }
             val targetDate by diaryViewModel.selectedDate.collectAsState()
             val recentMeals by diaryViewModel.recentMealsHistory.collectAsState()

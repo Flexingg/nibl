@@ -17,9 +17,15 @@ class ByteLogApplication : Application() {
 
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val database by lazy { ByteLogDatabase.getDatabase(this, applicationScope) }
+    val database by lazy { ByteLogDatabase.getDatabase(this, applicationScope, purgeDemoFoods = remotes.hasServer) }
     val sparkyApiClient by lazy { SparkyApiClient() }
     val settingsRepository by lazy { SettingsRepository(this) }
+
+    /** Each area's server: the user's Sparky server (sparky build), or none (Google Play build). See Remotes. */
+    val remotes: com.bytelog.app.data.remote.Remotes by lazy { com.bytelog.app.cloud.CloudFlavor.remotes(this, sparkyApiClient) }
+
+    /** The Sparky client, when this build talks to a Sparky server; null in the Google Play build. */
+    val sparkyOrNull: SparkyApiClient? get() = if (remotes.hasServer) sparkyApiClient else null
 
     /** The Cor925 account (Google Play build); a no-op in the self-hosted Sparky build. */
     val accountManager: com.bytelog.app.cloud.AccountManager by lazy { com.bytelog.app.cloud.CloudFlavor.accountManager(this) }
@@ -36,7 +42,9 @@ class ByteLogApplication : Application() {
             foodDao = database.foodDao(),
             foodEntryDao = database.foodEntryDao(),
             mealTypeDao = database.mealTypeDao(),
-            sparkyApiClient = sparkyApiClient,
+            remote = remotes.diary,
+            search = remotes.search,
+            settingsRemote = remotes.settings,
             settingsRepository = settingsRepository,
             appScope = applicationScope,
             prepBatchDao = database.prepBatchDao()
@@ -47,7 +55,7 @@ class ByteLogApplication : Application() {
     }
 
     val planRepository by lazy { com.bytelog.app.data.repository.PlanRepository(database.plannedEntryDao(), foodRepository) }
-    val priceRepository by lazy { com.bytelog.app.data.repository.PriceRepository(database.foodPriceDao(), sparkyApiClient) }
+    val priceRepository by lazy { com.bytelog.app.data.repository.PriceRepository(database.foodPriceDao(), sparkyOrNull) }
 
     val healthConnectSync by lazy {
         com.bytelog.app.health.HealthConnectSync(
@@ -89,7 +97,7 @@ class ByteLogApplication : Application() {
     val waterRepository by lazy {
         com.bytelog.app.data.repository.WaterRepository(
             waterLogDao = database.waterLogDao(),
-            sparkyApiClient = sparkyApiClient,
+            remote = remotes.water,
             settingsRepository = settingsRepository,
             appScope = applicationScope
         )
@@ -98,7 +106,7 @@ class ByteLogApplication : Application() {
     val weightRepository: com.bytelog.app.data.repository.WeightRepository by lazy {
         com.bytelog.app.data.repository.WeightRepository(
             weightDao = database.weightDao(),
-            sparkyApiClient = sparkyApiClient,
+            remote = remotes.weight,
             settingsRepository = settingsRepository,
             appScope = applicationScope
         ).also { repo ->
@@ -110,8 +118,27 @@ class ByteLogApplication : Application() {
     val mealTemplateRepository by lazy {
         com.bytelog.app.data.repository.MealTemplateRepository(
             mealTemplateDao = database.mealTemplateDao(),
-            sparkyApiClient = sparkyApiClient,
-            appScope = applicationScope
+            remote = remotes.meals,
+            appScope = applicationScope,
+            localDiary = object : com.bytelog.app.data.repository.MealTemplateRepository.LocalMealDiary {
+                override suspend fun mealEntries(date: String, mealName: String) =
+                    database.foodEntryDao().getEntriesForDateOnce(date).filter {
+                        it.syncStatus != com.bytelog.app.data.local.model.FoodEntry.SYNC_STATUS_PENDING_DELETE &&
+                            it.mealName.trim().equals(mealName.trim(), ignoreCase = true)
+                    }
+
+                override suspend fun logFoods(
+                    foods: List<com.bytelog.app.data.local.model.TemplateIngredient>, scale: Float, date: String, mealTypeId: String?, mealName: String
+                ) = foodRepository.commitMultiAdd(foods.map { f ->
+                    com.bytelog.app.data.local.model.FoodEntry(
+                        id = java.util.UUID.randomUUID().toString(), foodId = f.foodId, foodName = f.foodName,
+                        mealTypeId = mealTypeId ?: mealName.lowercase(), mealName = mealName,
+                        quantity = f.quantity * scale, unit = f.unit,
+                        calories = f.calories * scale, protein = f.protein * scale, carbs = f.carbs * scale, fat = f.fat * scale,
+                        entryDate = date.substringBefore("T")
+                    )
+                })
+            }
         )
     }
 
@@ -122,7 +149,8 @@ class ByteLogApplication : Application() {
             foodDao = database.foodDao(),
             foodRepository = foodRepository,
             mealTemplateRepository = mealTemplateRepository,
-            sparkyApiClient = sparkyApiClient
+            remote = remotes.diary,
+            search = remotes.search
         )
     }
 
@@ -130,7 +158,7 @@ class ByteLogApplication : Application() {
         com.bytelog.app.data.repository.MealPrepRepository(
             prepBatchDao = database.prepBatchDao(),
             foodRepository = foodRepository,
-            sparkyApiClient = sparkyApiClient,
+            remote = remotes.diary,
             appScope = applicationScope
         )
     }
@@ -177,7 +205,7 @@ class ByteLogApplication : Application() {
     }
 
     val caffeineRepository by lazy {
-        com.bytelog.app.data.caffeine.CaffeineRepository(this, sparkyApiClient)
+        com.bytelog.app.data.caffeine.CaffeineRepository(this, remotes.caffeine)
     }
 
     val progressPhotoApi by lazy {
@@ -191,13 +219,13 @@ class ByteLogApplication : Application() {
     val fastingRepository by lazy {
         com.bytelog.app.data.fasting.FastingRepository(
             context = this,
-            sparkyApiClient = sparkyApiClient,
+            api = remotes.fasting,
             appScope = applicationScope
         )
     }
 
     val healthConnectExtendedSync: com.bytelog.app.health.HealthConnectExtendedSync by lazy {
-        com.bytelog.app.health.HealthConnectExtendedSync(this, sparkyApiClient, weightRepository, leaveToSparkyApp = { leaveHealthToSparkyApp() })
+        com.bytelog.app.health.HealthConnectExtendedSync(this, sparkyOrNull, weightRepository, leaveToSparkyApp = { leaveHealthToSparkyApp() })
     }
 
     val healthConnectBackfill by lazy {
@@ -233,13 +261,14 @@ class ByteLogApplication : Application() {
             settingsRepository.photoUploadQuality.collect { com.bytelog.app.util.ImageUtils.uploadQuality = it }
         }
 
-        // 1. Purge any leftover demo starter foods
-        applicationScope.launch(Dispatchers.IO) {
+        // 1. Purge any leftover demo starter foods (only old Sparky installs ever had them; in the Google Play build
+        //    the same names can be the user's own foods)
+        if (remotes.hasServer) applicationScope.launch(Dispatchers.IO) {
             database.foodDao().deleteDemoFoods()
         }
 
         // 2. Dynamically keep API client configuration in sync with Settings in real-time
-        applicationScope.launch {
+        if (remotes.hasServer) applicationScope.launch {
             combine(
                 settingsRepository.serverUrl,
                 settingsRepository.authToken,

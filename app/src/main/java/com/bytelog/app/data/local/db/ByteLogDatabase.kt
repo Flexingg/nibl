@@ -259,7 +259,8 @@ abstract class ByteLogDatabase : RoomDatabase() {
             }
         }
 
-        fun getDatabase(context: Context, scope: CoroutineScope): ByteLogDatabase {
+        /** [purgeDemoFoods]: remove the starter foods very old versions added (Sparky builds only). */
+        fun getDatabase(context: Context, scope: CoroutineScope, purgeDemoFoods: Boolean = true): ByteLogDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
@@ -270,7 +271,7 @@ abstract class ByteLogDatabase : RoomDatabase() {
                     // Recipes and batches are user-authored local data: never wipe them on upgrade.
                     // Only downgrades (e.g. sideloading an older APK) fall back to a rebuild.
                     .fallbackToDestructiveMigrationOnDowngrade()
-                    .addCallback(DatabaseCallback(scope))
+                    .addCallback(DatabaseCallback(scope, purgeDemoFoods))
                     .build()
                 INSTANCE = instance
                 instance
@@ -278,7 +279,8 @@ abstract class ByteLogDatabase : RoomDatabase() {
         }
 
         private class DatabaseCallback(
-            private val scope: CoroutineScope
+            private val scope: CoroutineScope,
+            private val purgeDemoFoods: Boolean
         ) : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -294,7 +296,7 @@ abstract class ByteLogDatabase : RoomDatabase() {
                 INSTANCE?.let { database ->
                     scope.launch(Dispatchers.IO) {
                         // Purge any legacy demo starter foods from previous runs
-                        database.foodDao().deleteDemoFoods()
+                        if (purgeDemoFoods) database.foodDao().deleteDemoFoods()
                         // If user has synced meal types from Sparky, purge redundant placeholder meal types
                         if (database.mealTypeDao().getCount() > 4) {
                             database.mealTypeDao().purgeDefaultMealTypes()

@@ -29,7 +29,7 @@ import java.time.format.DateTimeFormatter
  */
 class CaffeineRepository(
     private val context: Context,
-    private val caffeineApi: CaffeineApi
+    private val caffeineApi: com.bytelog.app.data.remote.CaffeineRemote
 ) {
     constructor(context: Context, api: SparkyApiClient) : this(context, CaffeineApi(api))
 

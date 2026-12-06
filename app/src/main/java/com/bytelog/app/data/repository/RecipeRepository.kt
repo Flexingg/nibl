@@ -1,8 +1,5 @@
 package com.bytelog.app.data.repository
 
-import com.bytelog.app.data.remote.listMyFoods
-import com.bytelog.app.data.remote.fetchFoodVariants
-import com.bytelog.app.data.remote.foodJson
 import com.bytelog.app.data.local.db.FoodDao
 import com.bytelog.app.data.local.db.IngredientAliasDao
 import com.bytelog.app.data.local.db.RecipeDetailsDao
@@ -47,8 +44,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import com.bytelog.app.data.remote.createCustomFood
-import com.bytelog.app.data.remote.sendChatMessage
 
 /** Everything needed to save a reviewed recipe. */
 data class RecipeDraft(
@@ -89,8 +84,17 @@ class RecipeRepository(
     private val foodDao: FoodDao,
     private val foodRepository: FoodRepository,
     private val mealTemplateRepository: MealTemplateRepository,
-    private val sparkyApiClient: SparkyApiClient
+    private val remote: com.bytelog.app.data.remote.DiaryRemote,
+    private val search: com.bytelog.app.data.remote.FoodSearchRemote
 ) {
+    constructor(
+        recipeDetailsDao: RecipeDetailsDao, ingredientAliasDao: IngredientAliasDao, foodDao: FoodDao, foodRepository: FoodRepository,
+        mealTemplateRepository: MealTemplateRepository, sparkyApiClient: SparkyApiClient
+    ) : this(
+        recipeDetailsDao, ingredientAliasDao, foodDao, foodRepository, mealTemplateRepository,
+        com.bytelog.app.data.remote.SparkyDiaryRemote(sparkyApiClient), com.bytelog.app.data.remote.SparkyFoodSearchRemote(sparkyApiClient)
+    )
+
     // A separate client with no Sparky auth headers: recipe sites must never see the user's token.
     private val webClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -181,7 +185,7 @@ class RecipeRepository(
         var source = MatchSource.LIBRARY
         if (candidates.none { IngredientMatching.score(parsed.name, it) >= 0.75f }) {
             for (q in IngredientMatching.searchQueries(parsed.name).take(2)) {
-                val remote = sparkyApiClient.searchFoods(q).getOrNull().orEmpty()
+                val remote = search.searchFoods(q).getOrNull().orEmpty()
                 candidates += remote
                 if (remote.any { IngredientMatching.score(parsed.name, it) >= 0.6f }) {
                     source = MatchSource.SEARCH
@@ -201,7 +205,7 @@ class RecipeRepository(
 
     suspend fun searchFoods(query: String): List<FoodItem> = withContext(Dispatchers.IO) {
         val local = foodDao.searchFoods(query.trim()).first()
-        val remote = sparkyApiClient.searchFoods(query).getOrNull().orEmpty()
+        val remote = search.searchFoods(query).getOrNull().orEmpty()
         (local + remote).distinctBy { it.id }.take(40)
     }
 
@@ -224,7 +228,7 @@ class RecipeRepository(
             append("[{\"raw\":\"...\",\"name\":\"Chicken Breast\",\"quantity\":1.5,\"unit\":\"lb\",\"grams\":680}].\n\nLines:\n")
             lines.forEachIndexed { i, l -> append(i + 1).append(". ").append(l).append('\n') }
         }
-        val res = sparkyApiClient.sendChatMessage(listOf(ChatMessageInput("user", prompt)), toolCategories = listOf("food"))
+        val res = remote.sendChatMessage(listOf(ChatMessageInput("user", prompt)), toolCategories = listOf("food"))
         res.mapCatching { output ->
             val text = output.content
             val jsonText = Regex("""```(?:json)?\s*(\[[\s\S]*?])\s*```""").find(text)?.groupValues?.get(1)
@@ -318,9 +322,9 @@ class RecipeRepository(
     suspend fun foodById(id: String): FoodItem? = withContext(Dispatchers.IO) {
         val local = foodDao.getFoodById(id)
         val remote = runCatching {
-            val obj = sparkyApiClient.foodJson(id).getOrThrow()
+            val obj = remote.foodJson(id).getOrThrow()
             val food = com.bytelog.app.data.remote.SparkyFood.parse(obj)
-            val variants = sparkyApiClient.fetchFoodVariants(id).getOrNull().orEmpty()
+            val variants = remote.fetchFoodVariants(id).getOrNull().orEmpty()
             val default = variants.firstOrNull { (it["is_default"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" }
                 ?: (obj["default_variant"] as? JsonObject)
             val households = default?.let { com.bytelog.app.data.remote.SparkyFood.householdsFrom(it, variants, food.name) }.orEmpty()
@@ -348,7 +352,7 @@ class RecipeRepository(
         fun best(foods: List<FoodItem>) = foods.filter { IngredientMatching.score(name, it) >= PANTRY_MATCH }
             .maxByOrNull { IngredientMatching.score(name, it) }
         for (q in IngredientMatching.searchQueries(name).take(2)) best(foodDao.searchFoods(q).first())?.let { return it }
-        val mine = sparkyApiClient.listMyFoods(name, perPage = 15).getOrNull().orEmpty().map { it.toFoodItem() }
+        val mine = remote.listMyFoods(name, perPage = 15).getOrNull().orEmpty().map { it.toFoodItem() }
         return best(mine)
     }
 
@@ -373,6 +377,8 @@ class RecipeRepository(
      * OpenFoodFacts are proxied, not stored, so copy them into Sparky as custom foods first.
      */
     private suspend fun ensureSparkyFood(food: FoodItem): FoodItem {
+        // No server: the food only has to be on the phone
+        if (foodRepository.isLocalOnly) return food.also { foodRepository.rememberFood(it) }
         if (isSparkyFoodId(food.id)) return food
         val created = foodRepository.createCustomFood(
             name = food.name,
