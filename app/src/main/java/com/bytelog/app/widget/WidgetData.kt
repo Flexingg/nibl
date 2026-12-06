@@ -114,7 +114,7 @@ object WidgetDataLoader {
         )
     }
 
-    /** Fetches family members' calories from Sparky into the cache (up to three of them). */
+    /** Fetches family members' calories into the cache (up to three of them). */
     suspend fun refreshFamily(app: ByteLogApplication) {
         val today = LocalDate.now().toString()
         val members = app.familyRepository.members().getOrNull() ?: return

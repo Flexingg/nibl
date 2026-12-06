@@ -32,10 +32,10 @@ data class FoodEntry(
     val entryTime: String? = null, // HH:mm:ss
     val syncStatus: String = SYNC_STATUS_PENDING_INSERT,
     val createdAt: Long = System.currentTimeMillis(),
-    /** Where Sparky got the entry when it wasn't logged by hand (e.g. "Health Connect"), and its id there. */
+    /** Where the entry came from when it wasn't logged by hand (e.g. "Health Connect"), and its id there. */
     val source: String? = null,
     val sourceId: String? = null,
-    /** Caffeine in this entry (mg), kept on the phone in the Google Play build (Sparky keeps it on the server). */
+    /** Caffeine in this entry (mg), kept with the entry. */
     val caffeineMg: Float? = null
 ) {
     companion object {
@@ -43,7 +43,7 @@ data class FoodEntry(
         const val SYNC_STATUS_PENDING_INSERT = "pending_insert"
         const val SYNC_STATUS_PENDING_UPDATE = "pending_update"
         const val SYNC_STATUS_PENDING_DELETE = "pending_delete"
-        /** Sparky accepted it, but it hasn't come back in a diary download yet; never removed by a sync. */
+        /** Accepted by the server older versions used; treated like [SYNC_STATUS_SYNCED]. */
         const val SYNC_STATUS_UPLOADED = "uploaded"
     }
 }

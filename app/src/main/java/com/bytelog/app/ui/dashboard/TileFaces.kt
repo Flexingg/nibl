@@ -91,12 +91,10 @@ class DashboardData(
 )
 
 data class HealthSummary(
-    val on: Boolean, val lastRun: Long, val written: Int, val fromSparky: Int, val error: String?,
-    /** Today from Health Connect (what Nibl last read), null where nothing was there. */
+    val on: Boolean, val lastRun: Long, val written: Int, val error: String?,
+    /** Today from Health Connect (what the app last read), null where nothing was there. */
     val steps: Long? = null, val activeKcal: Double? = null, val sleepMinutes: Int? = null,
-    val restingHr: Int? = null, val distanceMeters: Double? = null,
-    /** The SparkyFitness app does the writing; Nibl only reads. */
-    val leftToSparkyApp: Boolean = false
+    val restingHr: Int? = null, val distanceMeters: Double? = null
 ) {
     val hasToday: Boolean get() = (steps ?: 0L) > 0L || (activeKcal ?: 0.0) > 0.0 || (sleepMinutes ?: 0) > 0 || restingHr != null
 }
@@ -325,7 +323,6 @@ internal fun tileFace(tile: HomeTile, d: DashboardData, a: DashboardActions, c: 
             val stepGoal = 10_000L
             val status = when {
                 h == null -> "Tap to set up"
-                h.leftToSparkyApp -> "via SparkyFitness app"
                 !h.on -> "reading only"
                 h.error != null -> "couldn't write"
                 h.lastRun > 0 -> "synced ${ago(h.lastRun, d.nowMs)}"
@@ -349,13 +346,12 @@ internal fun tileFace(tile: HomeTile, d: DashboardData, a: DashboardActions, c: 
                 )
             } else {
                 face(
-                    if (h?.on == true || h?.leftToSparkyApp == true) c.success to c.muted.second else c.warn to c.muted.second, Icons.Default.Favorite,
-                    when { h == null -> "Off"; h.on || h.leftToSparkyApp -> "On"; else -> "Off" },
+                    if (h?.on == true) c.success to c.muted.second else c.warn to c.muted.second, Icons.Default.Favorite,
+                    when { h == null -> "Off"; h.on -> "On"; else -> "Off" },
                     status,
                     a.health,
                     lines = listOfNotNull(
-                        h?.takeIf { it.on && !it.leftToSparkyApp }?.let { "Written by ${com.bytelog.app.Brand.APP}" to "${it.written}" },
-                        h?.takeIf { it.on && it.fromSparky > 0 }?.let { "Already from SparkyFitness" to "${it.fromSparky}" },
+                        h?.takeIf { it.on }?.let { "Written by ${com.bytelog.app.Brand.APP}" to "${it.written}" },
                         h?.error?.let { it to "" }
                     ).ifEmpty { listOf("Steps, sleep and heart rate" to "", "show here once read" to "") }
                 )

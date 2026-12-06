@@ -83,7 +83,6 @@ import androidx.compose.ui.unit.sp
 import com.bytelog.app.data.mealie.MealieMealPlanEntry
 import com.bytelog.app.data.mealie.MealieRecipeSummary
 import com.bytelog.app.data.mealie.MealieShoppingItem
-import com.bytelog.app.data.mealie.MealieSource
 import com.bytelog.app.ui.components.ScreenHeader
 import com.bytelog.app.ui.theme.fluidBackdrop
 import java.time.LocalDate
@@ -123,7 +122,6 @@ fun MealieScreen(
 
     val subtitle = when {
         state.config.isDirectConfigured -> state.config.normalizedUrl.removePrefix("https://").removePrefix("http://")
-        state.sparkyMealieProvider != null -> "Connected via Sparky (${state.sparkyMealieProvider!!.name})"
         else -> "Recipes, meal plans & shopping"
     }
 
@@ -143,7 +141,7 @@ fun MealieScreen(
                                 MealieTab.RECIPES -> viewModel.loadRecipes()
                                 MealieTab.MEAL_PLAN -> viewModel.loadMealPlan()
                                 MealieTab.SHOPPING -> viewModel.loadShoppingLists()
-                                MealieTab.CONNECT -> viewModel.refreshSparkyStatus()
+                                MealieTab.CONNECT -> Unit
                             }
                         }) {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = cs.onSurface)
@@ -185,7 +183,7 @@ fun MealieScreen(
                 MealieTab.RECIPES -> RecipesTab(
                     state = state,
                     onQueryChange = viewModel::onRecipeQueryChanged,
-                    onImport = viewModel::importRecipeToNibl,
+                    onImport = viewModel::importRecipe,
                     onAddToShopping = viewModel::addRecipeToShoppingList,
                     onOpenConnect = { viewModel.selectTab(MealieTab.CONNECT) }
                 )
@@ -193,7 +191,7 @@ fun MealieScreen(
                 MealieTab.MEAL_PLAN -> MealPlanTab(
                     state = state,
                     onShiftWeek = viewModel::shiftPlanWeek,
-                    onImportToNibl = viewModel::pullMealPlanToNibl,
+                    onPullMealPlan = viewModel::pullMealPlan,
                     onPushNiblPlan = viewModel::pushNiblPlanToMealie,
                     onDeleteEntry = viewModel::deleteMealPlanEntry,
                     onOpenConnect = { viewModel.selectTab(MealieTab.CONNECT) }
@@ -213,8 +211,7 @@ fun MealieScreen(
                     onUrlChange = viewModel::updateUrlInput,
                     onTokenChange = viewModel::updateTokenInput,
                     onSaveAndTest = viewModel::saveAndTestConnection,
-                    onDisconnect = viewModel::disconnectDirect,
-                    onRefreshSparky = viewModel::refreshSparkyStatus
+                    onDisconnect = viewModel::disconnectDirect
                 )
             }
         }
@@ -297,7 +294,7 @@ private fun RecipesTab(
     if (!state.isConnected) {
         EmptyConnectionCard(
             title = "Connect Mealie",
-            body = com.bytelog.app.Brand.pick("Add your Mealie URL and API token in the Connect tab, or enable a Mealie provider in Sparky Fitness to browse and import recipes.", "Add your Mealie URL and API token in the Connect tab to browse and import recipes."),
+            body = "Add your Mealie URL and API token in the Connect tab to browse and import recipes.",
             onOpenConnect = onOpenConnect
         )
         return
@@ -354,7 +351,7 @@ private fun RecipesTab(
                 }
             }
         } else {
-            items(state.recipes, key = { "${it.source}_${it.id}_${it.slug}" }) { recipe ->
+            items(state.recipes, key = { "${it.id}_${it.slug}" }) { recipe ->
                 MealieRecipeCard(
                     recipe = recipe,
                     importing = state.importingSlug == recipe.slug,
@@ -402,12 +399,12 @@ private fun MealieRecipeCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (recipe.source == MealieSource.DIRECT) cs.primaryContainer else cs.secondaryContainer)
+                    .background(cs.primaryContainer)
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
-                    text = if (recipe.source == MealieSource.DIRECT) "Mealie" else "Sparky",
-                    color = if (recipe.source == MealieSource.DIRECT) cs.onPrimaryContainer else cs.onSecondaryContainer,
+                    text = "Mealie",
+                    color = cs.onPrimaryContainer,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -474,7 +471,7 @@ private fun MealieRecipeCard(
 private fun MealPlanTab(
     state: MealieUiState,
     onShiftWeek: (Long) -> Unit,
-    onImportToNibl: () -> Unit,
+    onPullMealPlan: () -> Unit,
     onPushNiblPlan: () -> Unit,
     onDeleteEntry: (MealieMealPlanEntry) -> Unit,
     onOpenConnect: () -> Unit
@@ -538,7 +535,7 @@ private fun MealPlanTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilledTonalButton(
-                        onClick = onImportToNibl,
+                        onClick = onPullMealPlan,
                         enabled = !state.syncingMealPlan,
                         modifier = Modifier.weight(1f)
                     ) {
@@ -807,8 +804,7 @@ private fun ConnectTab(
     onUrlChange: (String) -> Unit,
     onTokenChange: (String) -> Unit,
     onSaveAndTest: () -> Unit,
-    onDisconnect: () -> Unit,
-    onRefreshSparky: () -> Unit
+    onDisconnect: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     var showToken by remember { mutableStateOf(false) }
@@ -935,37 +931,6 @@ private fun ConnectTab(
             }
         }
 
-        if (com.bytelog.app.cloud.CloudFlavor.HAS_SERVER) item(key = "sparky_status") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(cs.surfaceContainer)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Sparky Mealie Provider", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = onRefreshSparky, enabled = !state.checkingSparkyProvider) {
-                        Text(if (state.checkingSparkyProvider) "Checking..." else "Check")
-                    }
-                }
-                val provider = state.sparkyMealieProvider
-                Text(
-                    text = if (provider != null) {
-                        "Active on Sparky (${provider.name}). Recipe browsing and Sparky nutrition sync-back are available even without Direct Mealie credentials."
-                    } else {
-                        "No active Mealie provider detected on your Sparky Fitness server. You can still use Direct Mealie above."
-                    },
-                    color = cs.onSurfaceVariant,
-                    fontSize = 13.sp
-                )
-            }
-        }
     }
 }
 

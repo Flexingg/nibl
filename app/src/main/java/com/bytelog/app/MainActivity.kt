@@ -35,7 +35,7 @@ import com.bytelog.app.ui.screens.BarcodeScannerScreen
 import com.bytelog.app.ui.screens.DiaryScreen
 import com.bytelog.app.ui.screens.FastSearchScreen
 import com.bytelog.app.ui.screens.SettingsScreen
-import com.bytelog.app.ui.screens.SparkyChatScreen
+import com.bytelog.app.ui.screens.ChatScreen
 import com.bytelog.app.ui.splash.AnimatedSplashScreen
 import com.bytelog.app.ui.theme.ByteLogTheme
 import com.bytelog.app.ui.theme.LocalReduceMotion
@@ -49,7 +49,7 @@ import com.bytelog.app.ui.viewmodel.FoodEditorViewModel
 import com.bytelog.app.ui.viewmodel.MyFoodsViewModel
 import com.bytelog.app.ui.foods.FoodEditorScreen
 import com.bytelog.app.ui.foods.MyFoodsScreen
-import com.bytelog.app.ui.viewmodel.SparkyChatViewModel
+import com.bytelog.app.ui.viewmodel.ChatViewModel
 import com.bytelog.app.ui.viewmodel.RecipesViewModel
 import com.bytelog.app.ui.recipes.CookModeScreen
 import com.bytelog.app.ui.recipes.RecipeDetailScreen
@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         checkForUpdate()
-        // Health Connect is written while Nibl is open (on opening, and as the diary changes)
+        // Health Connect is written while Salt is open (on opening, and as the diary changes)
         (application as ByteLogApplication).apply { inForeground = true; requestHealthSync(delayMs = 500) }
     }
 
@@ -261,9 +261,11 @@ fun ByteLogNavHost(
         }
     }
 
-    // Family (people who share their Sparky diary with the user), shared by the Diary and the family pages
+    // Family (people who share their diary with the user), shared by the Diary and the family pages. It needs the
+    // Cor925 account, so the open-source build has no family pages.
     val familyRepo = app.familyRepository
     val familyViewModel: FamilyViewModel = viewModel { FamilyViewModel(familyRepo) }
+    val hasFamily = com.bytelog.app.BuildConfig.COR925_ACCOUNT
 
     val reduceMotion = LocalReduceMotion.current
     NavHost(
@@ -277,7 +279,7 @@ fun ByteLogNavHost(
         // 1. Daily Diary / Timeline
         page("diary") {
             val diaryViewModel: DiaryViewModel = viewModel {
-                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.sparkyOrNull, app.planRepository, app.priceRepository)
+                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.planRepository, app.priceRepository)
             }
             DiaryScreen(
                 viewModel = diaryViewModel,
@@ -305,7 +307,7 @@ fun ByteLogNavHost(
                 onOpenRecentMeals = {
                     navController.navigate(NavMotion.RECENT_MEALS) { launchSingleTop = true }
                 },
-                familyViewModel = familyViewModel,
+                familyViewModel = familyViewModel.takeIf { hasFamily },
                 onOpenFamily = { navController.navigate("family") { launchSingleTop = true } },
                 onOpenFamilyMember = { id -> navController.navigate("family/${android.net.Uri.encode(id)}") { launchSingleTop = true } },
                 openShareFor = shareRequest,
@@ -336,10 +338,9 @@ fun ByteLogNavHost(
                     ) { on, st, snaps ->
                         val today = snaps[java.time.LocalDate.now().toString()]
                         com.bytelog.app.ui.dashboard.HealthSummary(
-                            on, st.lastRun, st.written, st.leftToSparky, st.error,
+                            on, st.lastRun, st.written, st.error,
                             steps = today?.steps, activeKcal = today?.activeCaloriesKcal, sleepMinutes = today?.sleepMinutes,
-                            restingHr = today?.restingHrBpm, distanceMeters = today?.distanceMeters,
-                            leftToSparkyApp = st.leftToSparkyApp
+                            restingHr = today?.restingHrBpm, distanceMeters = today?.distanceMeters
                         )
                     }
                 }
@@ -406,7 +407,7 @@ fun ByteLogNavHost(
         page(NavMotion.RECENT_MEALS) { entry ->
             val diaryEntry = remember(entry) { navController.getBackStackEntry("diary") }
             val diaryViewModel: DiaryViewModel = viewModel(diaryEntry) {
-                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.sparkyOrNull, app.planRepository, app.priceRepository)
+                DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.planRepository, app.priceRepository)
             }
             val targetDate by diaryViewModel.selectedDate.collectAsState()
             val recentMeals by diaryViewModel.recentMealsHistory.collectAsState()
@@ -443,7 +444,7 @@ fun ByteLogNavHost(
             val date = backStackEntry.arguments?.getString("date") ?: ""
 
             val fastSearchViewModel: FastSearchViewModel = viewModel {
-                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository, app.sparkyExternalProviders.takeIf { app.remotes.hasServer }).apply {
+                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository).apply {
                     initContext(mealTypeId, mealName, date)
                     if (planOnly && date.isNotBlank()) setPlanDays(setOf(date))
                     if (!initialQuery.isNullOrBlank()) setSearchQuery(initialQuery)
@@ -485,7 +486,7 @@ fun ByteLogNavHost(
             // The scanner adds to the same tray as the search it was opened from, so scanning and searching mix freely
             // (opened on its own, e.g. from a widget, it has a tray of its own)
             val fastSearchViewModel: FastSearchViewModel = viewModel(viewModelStoreOwner = com.bytelog.app.ui.navigation.rememberTrayOwner(navController, backStackEntry)) {
-                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository, app.sparkyExternalProviders.takeIf { app.remotes.hasServer }).apply {
+                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository).apply {
                     initContext(mealTypeId, mealName, date)
                 }
             }
@@ -506,7 +507,7 @@ fun ByteLogNavHost(
                 mealTemplateRepository = app.mealTemplateRepository,
                 onNavigateBack = { navController.popBackStack() },
                 onOpenMyFoods = { navController.navigate("my_foods") { launchSingleTop = true } },
-                onOpenFamily = { navController.navigate("family") { launchSingleTop = true } },
+                onOpenFamily = if (hasFamily) ({ navController.navigate("family") { launchSingleTop = true } }) else null,
                 onOpenMealie = { navController.navigate("mealie") { launchSingleTop = true } },
                 onOpenHealthConnectDetail = { navController.navigate("health_connect_detail") { launchSingleTop = true } },
                 onOpenReports = { navController.navigate("reports") { launchSingleTop = true } },
@@ -515,8 +516,7 @@ fun ByteLogNavHost(
                 onOpenCaffeine = { navController.navigate("caffeine") { launchSingleTop = true } },
                 appUpdater = if (BuildConfig.SELF_UPDATE) app.appUpdater else null,
                 accountManager = app.accountManager,
-                syncBackend = app.syncBackend,
-                hasServer = app.remotes.hasServer
+                syncBackend = app.syncBackend
             )
         }
 
@@ -537,7 +537,7 @@ fun ByteLogNavHost(
             com.bytelog.app.ui.family.MemberDiaryScreen(viewModel = vm, onBack = { navController.popBackStack() })
         }
 
-        // 4b. The user's own foods on Sparky
+        // 4b. The user's own foods
         page("my_foods") { entry ->
             val vm: MyFoodsViewModel = viewModel { MyFoodsViewModel(foodRepo) }
             val foodEdit by entry.savedStateHandle.getStateFlow<String?>(FOOD_EDIT_RESULT, null).collectAsState()
@@ -552,7 +552,7 @@ fun ByteLogNavHost(
             )
         }
 
-        // 4c. Edit one food (saved to Sparky)
+        // 4c. Edit one food
         page(
             route = "food/{foodId}",
             arguments = listOf(navArgument("foodId") { type = NavType.StringType })
@@ -611,12 +611,12 @@ fun ByteLogNavHost(
             )
         }
 
-        // 8. Sparky AI Chatbot Screen
+        // 8. The assistant's chat
         page(NavMotion.CHAT) {
-            val chatViewModel: SparkyChatViewModel = viewModel {
-                SparkyChatViewModel(app.chatRepository)
+            val chatViewModel: ChatViewModel = viewModel {
+                ChatViewModel(app.chatRepository)
             }
-            SparkyChatScreen(
+            ChatScreen(
                 viewModel = chatViewModel,
                 onNavigateBack = { navController.popBackStack() },
                 onOpenShoppingList = { navController.navigate("shopping") { launchSingleTop = true } },
@@ -692,6 +692,7 @@ fun ByteLogNavHost(
             com.bytelog.app.ui.health.HealthConnectDetailScreen(
                 extendedSync = app.healthConnectExtendedSync,
                 backfill = app.healthConnectBackfill,
+                foodImport = app.healthConnectFoodImport,
                 onBack = { navController.popBackStack() }
             )
         }

@@ -43,7 +43,7 @@ sealed interface UpdateState {
     data class Downloading(val info: UpdateInfo, val progress: Float?) : UpdateState
     /** Downloaded; Android's installer is (or is about to be) asking the user to confirm. */
     data class Installing(val info: UpdateInfo) : UpdateState
-    /** Android needs the user to let Nibl install apps before it can update itself. */
+    /** Android needs the user to let Salt install apps before it can update itself. */
     data class NeedsPermission(val info: UpdateInfo) : UpdateState
     data class Failed(val message: String, val info: UpdateInfo? = null) : UpdateState
     /** Downloaded and waiting to install: one tap, or by itself when the user leaves the app. */
@@ -51,7 +51,7 @@ sealed interface UpdateState {
 }
 
 /**
- * Keeps Nibl up to date from its GitHub releases: finds the latest release, downloads its APK and hands it to
+ * Keeps Salt up to date from its GitHub releases: finds the latest release, downloads its APK and hands it to
  * Android's package installer, which asks the user to confirm. The releases are signed with the same key as the
  * installed app, so the update installs in place and keeps all data.
  */
@@ -92,14 +92,14 @@ class AppUpdater(
             runCatching {
                 val request = Request.Builder().url("$apiBase/repos/$repo/releases/latest")
                     .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "Nibl-Android")
+                    .header("User-Agent", "Salt-Android")
                     // An unchanged answer comes back as 304, which GitHub doesn't count against the rate limit
                     .apply { etag?.let { header("If-None-Match", it) } }
                     .build()
                 client.newCall(request).execute().use { r ->
                     val body = if (r.code == 304) lastBody.orEmpty() else r.body?.string().orEmpty()
                     // GitHub answers 404 when it won't show the releases (the repository isn't public): that's not "up to date"
-                    if (r.code == 404) throw IllegalStateException("GitHub doesn't show Nibl's releases. The repository may not be public.")
+                    if (r.code == 404) throw IllegalStateException("GitHub doesn't show Salt's releases. The repository may not be public.")
                     if (!r.isSuccessful && r.code != 304) throw IllegalStateException(if (r.code == 403) "GitHub is limiting requests right now. Try again later." else "GitHub answered HTTP ${r.code}.")
                     if (r.code == 200) { etag = r.header("ETag"); lastBody = body }
                     val release = Json.parseToJsonElement(body) as? JsonObject ?: throw IllegalStateException("GitHub sent an unreadable answer.")
@@ -150,7 +150,7 @@ class AppUpdater(
         private set
 
     /**
-     * Installs the ready update. [quietly]: started by Nibl itself as the user leaves the app. Android 12 and later
+     * Installs the ready update. [quietly]: started by Salt itself as the user leaves the app. Android 12 and later
      * install an app's own update without asking once that app has installed it before; otherwise the update
      * stays ready and the user taps Install next time.
      */
@@ -171,14 +171,14 @@ class AppUpdater(
     /** A quiet install needed the user to confirm: it stays ready for when they're back. */
     internal fun onConfirmationNeededWhileAway() {
         val info = (_state.value as? UpdateState.Installing)?.info ?: return
-        val apk = File(File(context.cacheDir, "updates"), "Nibl-${info.tag}.apk")
+        val apk = File(File(context.cacheDir, "updates"), "Salt-${info.tag}.apk")
         _state.value = if (apk.exists()) UpdateState.Ready(info, apk) else UpdateState.Available(info)
     }
 
-    /** True when Android lets Nibl install packages (the user allowed "Install unknown apps" for it). */
+    /** True when Android lets Salt install packages (the user allowed "Install unknown apps" for it). */
     fun canInstall(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
 
-    /** The system screen where the user lets Nibl install apps. */
+    /** The system screen where the user lets Salt install apps. */
     fun installPermissionIntent(): Intent =
         Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:${context.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -214,11 +214,11 @@ class AppUpdater(
 
     private suspend fun download(info: UpdateInfo): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val target = File(dir, "Nibl-${info.tag}.apk")
+        val target = File(dir, "Salt-${info.tag}.apk")
         // Downloaded already (all of it): no need to fetch it again
         if (target.exists() && info.apkSize > 0 && target.length() == info.apkSize) return@withContext target
         dir.listFiles()?.forEach { it.delete() }   // older or partial downloads
-        val request = Request.Builder().url(info.apkUrl).header("User-Agent", "Nibl-Android").build()
+        val request = Request.Builder().url(info.apkUrl).header("User-Agent", "Salt-Android").build()
         client.newCall(request).execute().use { r ->
             if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
             val body = r.body ?: throw IllegalStateException("empty download")
@@ -276,6 +276,8 @@ class AppUpdater(
             val tag = release.text("tag_name") ?: return null
             val apks = (release["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
                 .filter { it.text("name")?.endsWith(".apk", ignoreCase = true) == true }
+                // The Wear OS app is released beside the phone app; it is never this app's update
+                .filterNot { it.text("name")!!.contains("wear", ignoreCase = true) }
             val isDebug = { a: JsonObject -> a.text("name")!!.contains("debug", ignoreCase = true) }
             val asset = apks.firstOrNull { isDebug(it) == debugBuild } ?: apks.firstOrNull() ?: return null
             return UpdateInfo(
@@ -312,7 +314,7 @@ class AppUpdater(
                     .replace(Regex("""^\s*[-*]\s+"""), "• ")
                     .trimEnd()
             }
-            .filterNot { it.startsWith("Nibl v", ignoreCase = true) && it.length < 24 }
+            .filterNot { (it.startsWith("Salt v", ignoreCase = true) || it.startsWith("Nibl v", ignoreCase = true)) && it.length < 24 }
             .joinToString("\n")
             .replace(Regex("\n{3,}"), "\n\n")
             .trim()

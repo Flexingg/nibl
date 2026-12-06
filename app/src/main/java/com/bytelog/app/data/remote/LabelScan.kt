@@ -22,7 +22,7 @@ data class LabelScan(
     companion object {
         private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-        /** Sparky answers with the AI's JSON object; it may come wrapped in a code fence. Null when there are no calories. */
+        /** The AI answers with a JSON object; it may come wrapped in a code fence. Null when there are no calories. */
         fun parse(content: String): LabelScan? {
             val text = content.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
             val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null

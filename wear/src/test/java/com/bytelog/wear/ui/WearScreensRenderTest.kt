@@ -156,10 +156,10 @@ class WearScreensRenderTest {
     }
 
     @Test
-    fun askSparkyAnswer() {
-        render("wear_sparky") {
-            AskSparkyScreen(
-                state = AskSparkyUiState(
+    fun askAssistantAnswer() {
+        render("wear_assistant") {
+            AskAssistantScreen(
+                state = AskAssistantUiState(
                     prompt = "How much protein do I have left?",
                     answer = "You've had 92 g of protein today — 58 g to go. A Greek yogurt would get you most of the way.",
                     options = listOf("Log Greek yogurt", "Show high-protein snacks")
@@ -172,10 +172,10 @@ class WearScreensRenderTest {
     }
 
     @Test
-    fun askSparkyApproval() {
-        render("wear_sparky_approval") {
-            AskSparkyScreen(
-                state = AskSparkyUiState(prompt = "Log my usual breakfast"),
+    fun askAssistantApproval() {
+        render("wear_assistant_approval") {
+            AskAssistantScreen(
+                state = AskAssistantUiState(prompt = "Log my usual breakfast"),
                 pendingApproval = WearPendingApproval(
                     requestId = "a1",
                     summary = "Log 2 foods to Breakfast?",
@@ -185,6 +185,6 @@ class WearScreensRenderTest {
             )
         }
         compose.onNodeWithText("Log 2 foods to Breakfast?").assertExists()
-        saveScrolledToEnd("wear_sparky_approval_end")
+        saveScrolledToEnd("wear_assistant_approval_end")
     }
 }

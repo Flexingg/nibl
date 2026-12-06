@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
  * ([RecipeRepository.recipeFromHtml]) the recipe is handed to [onRecipe]. They can also browse to the
  * recipe page from a site's home page, or tap "Import this page".
  *
- * Nothing from the app is sent to the site: no Sparky credentials, no JavaScript bridge.
+ * Nothing from the app is sent to the site: no keys or sign-ins, no JavaScript bridge.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable

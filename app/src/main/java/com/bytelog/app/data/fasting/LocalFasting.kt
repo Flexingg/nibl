@@ -13,8 +13,7 @@ import java.time.ZoneId
 import java.util.UUID
 
 /**
- * Fasting kept in Room (Google Play build): the same operations Sparky's `/api/fasting` offers, so
- * [FastingRepository] works unchanged. Fasts sync to the cloud as the `fasts` collection, preferences as the
+ * Fasting kept in Room: the operations [FastingRepository] needs. Fasts sync to the cloud as the `fasts` collection, preferences as the
  * "fasting" settings group.
  */
 class LocalFasting(
@@ -22,9 +21,6 @@ class LocalFasting(
     private val prefs: UserPrefDao,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : FastingRemote {
-    /** The phone is the server: every call succeeds without a network. */
-    override val hasServer = true
-
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun FastEntity.toLog(): FastingLog {

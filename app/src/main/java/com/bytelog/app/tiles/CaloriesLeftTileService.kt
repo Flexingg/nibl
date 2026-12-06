@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Quick Settings tile displaying today's remaining calories right in the shade
- * and opening Nibl Diary on tap.
+ * and opening Salt Diary on tap.
  */
 class CaloriesLeftTileService : TileService() {
 

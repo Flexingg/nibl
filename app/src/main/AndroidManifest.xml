@@ -10,10 +10,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- Answering a launcher command (ask Sparky, find a food) in the background, for a minute or so -->
+    <!-- Answering a launcher command (ask the assistant, find a food) in the background, for a minute or so -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
-    <!-- Health Connect: write the diary's food and water; read them to avoid doubling up with the SparkyFitness app -->
+    <!-- Health Connect: write the diary's food and water; read food logged by other apps to import it -->
     <uses-permission android:name="android.permission.health.WRITE_NUTRITION" />
     <uses-permission android:name="android.permission.health.READ_NUTRITION" />
     <uses-permission android:name="android.permission.health.WRITE_HYDRATION" />
@@ -29,18 +29,11 @@
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
-    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
-    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
-    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
-    <uses-permission android:name="android.permission.health.READ_BLOOD_GLUCOSE" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
-        <!-- The SparkyFitness app: when it's here, Nibl leaves Health Connect writing and uploading to it -->
-        <package android:name="com.SparkyApps.SparkyFitnessMobile" />
-        <package android:name="com.SparkyApps.SparkyFitnessMobile.dev" />
     </queries>
 
     <uses-feature
@@ -77,7 +70,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Health Connect's "why does Nibl need this?" link (Android 13 and below) opens Nibl's settings -->
+            <!-- Health Connect's "why does Salt need this?" link (Android 13 and below) opens Salt's settings -->
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
@@ -92,7 +85,7 @@
         <!--
             Launcher and search bar commands (OmniPrompt, XGesture, Tasker, `am start` over Shizuku): nibl://ask, food,
             search and chat links, or the com.bytelog.app.action.* intents. No window: the work happens in the
-            background and comes back as a notification. In its own task so Nibl doesn't come to the front.
+            background and comes back as a notification. In its own task so Salt doesn't come to the front.
         -->
         <activity
             android:name=".quick.QuickCommandActivity"
@@ -106,6 +99,8 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="salt" />
+                <!-- Links made for earlier versions -->
                 <data android:scheme="nibl" />
             </intent-filter>
             <intent-filter>
@@ -283,7 +278,7 @@
             </intent-filter>
         </service>
 
-        <!-- Wear OS companion bridge: answers Ask Sparky, voice food search, logging, and nutrition sync -->
+        <!-- Wear OS companion bridge: answers the assistant, voice food search, logging, and nutrition sync -->
         <service
             android:name=".wear.WearBridgeService"
             android:exported="true">

@@ -1,6 +1,5 @@
 package com.bytelog.app.data.mealie
 
-import com.bytelog.app.data.remote.SparkyApiClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -24,7 +23,7 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Direct Mealie v1/v2 REST API client plus Sparky-proxied Mealie recipe-import writeback helpers.
+ * Direct Mealie v1/v2 REST API client.
  */
 class MealieApiClient(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
@@ -449,102 +448,6 @@ class MealieApiClient(
         }
     }
 
-    // --- Sparky-proxied Mealie Recipe Import & Nutrition Sync-back ---
-
-    /**
-     * Previews a Mealie recipe import via Sparky (`POST /api/v2/recipe-imports/mealie/preview`).
-     */
-    suspend fun sparkyPreviewMealieRecipe(
-        sparkyApi: SparkyApiClient,
-        slug: String,
-        providerId: String? = null
-    ): Result<MealieImportPreview> = withContext(Dispatchers.IO) {
-        runCatching {
-            val base = sparkyApi.currentBaseUrl().trimEnd('/')
-            val payload = buildJsonObject {
-                put("slug", slug.trim())
-                if (!providerId.isNullOrBlank()) put("providerId", providerId)
-            }.toString()
-            val req = Request.Builder()
-                .url("$base/api/v2/recipe-imports/mealie/preview")
-                .post(payload.toRequestBody(jsonMediaType))
-                .build()
-            sparkyApi.httpClient().newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) throw IOException("Sparky Mealie preview failed (HTTP ${resp.code})")
-                val obj = sparkyApi.jsonCodec().parseToJsonElement(body) as? JsonObject
-                    ?: throw IOException("Unexpected Sparky preview payload")
-                val data = (obj["recipe"] as? JsonObject) ?: (obj["data"] as? JsonObject) ?: obj
-                val ingredients = (data["ingredients"] as? JsonArray)?.mapNotNull { el ->
-                    when (el) {
-                        is JsonPrimitive -> el.contentOrNull
-                        is JsonObject -> el.str("display") ?: el.str("note") ?: el.str("name")
-                        else -> null
-                    }
-                }.orEmpty()
-                val nutrition = (data["nutrition"] as? JsonObject) ?: data
-                MealieImportPreview(
-                    name = data.str("name") ?: slug,
-                    slug = data.str("slug") ?: slug,
-                    servings = data.num("servings") ?: data.num("recipe_servings") ?: 1f,
-                    ingredients = ingredients,
-                    calories = nutrition.num("calories"),
-                    protein = nutrition.num("protein"),
-                    carbs = nutrition.num("carbs"),
-                    fat = nutrition.num("fat"),
-                    rawPayload = body
-                )
-            }
-        }
-    }
-
-    /**
-     * Saves a previewed Mealie recipe into Sparky (`POST /api/v2/recipe-imports/mealie/save`).
-     * Returns the created Sparky meal/template ID.
-     */
-    suspend fun sparkySaveMealieRecipe(
-        sparkyApi: SparkyApiClient,
-        payloadJson: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val base = sparkyApi.currentBaseUrl().trimEnd('/')
-            val req = Request.Builder()
-                .url("$base/api/v2/recipe-imports/mealie/save")
-                .post(payloadJson.toRequestBody(jsonMediaType))
-                .build()
-            sparkyApi.httpClient().newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) throw IOException("Sparky Mealie save failed (HTTP ${resp.code})")
-                val obj = runCatching { sparkyApi.jsonCodec().parseToJsonElement(body) as? JsonObject }.getOrNull()
-                obj?.str("mealId")
-                    ?: obj?.str("id")
-                    ?: (obj?.get("meal") as? JsonObject)?.str("id")
-                    ?: (obj?.get("data") as? JsonObject)?.str("id")
-                    ?: throw IOException("Sparky did not return a saved meal ID.")
-            }
-        }
-    }
-
-    /**
-     * Triggers Sparky nutrition writeback to Mealie for a previously imported meal (`POST /api/v2/recipe-imports/{mealId}/sync-nutrition`).
-     */
-    suspend fun sparkySyncRecipeNutrition(
-        sparkyApi: SparkyApiClient,
-        mealId: String
-    ): Result<Boolean> = withContext(Dispatchers.IO) {
-        runCatching {
-            val base = sparkyApi.currentBaseUrl().trimEnd('/')
-            val req = Request.Builder()
-                .url("$base/api/v2/recipe-imports/${encode(mealId)}/sync-nutrition")
-                .post("{}".toRequestBody(jsonMediaType))
-                .build()
-            sparkyApi.httpClient().newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException("Sparky nutrition sync-back failed (HTTP ${resp.code})")
-                true
-            }
-        }
-    }
-
     // --- Parsing helpers ---
 
     private fun parseRecipeSummary(baseUrl: String, obj: JsonObject): MealieRecipeSummary? {
@@ -564,8 +467,7 @@ class MealieApiClient(
             imageUrl = recipeImageUrl(baseUrl, id, obj.str("image")),
             tags = parseNamedList(obj["tags"]),
             categories = parseNamedList(obj["recipeCategory"]),
-            calories = nutrition?.macroNum("calories"),
-            source = MealieSource.DIRECT
+            calories = nutrition?.macroNum("calories")
         )
     }
 
@@ -642,8 +544,7 @@ class MealieApiClient(
             instructions = instructions,
             nutrition = nutrition,
             notes = notes,
-            tags = parseNamedList(obj["tags"]),
-            source = MealieSource.DIRECT
+            tags = parseNamedList(obj["tags"])
         )
     }
 

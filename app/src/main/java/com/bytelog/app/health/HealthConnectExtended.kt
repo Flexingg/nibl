@@ -6,15 +6,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
-import androidx.health.connect.client.records.BloodGlucoseRecord
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.DistanceRecord
-import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
-import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.HydrationRecord
 import androidx.health.connect.client.records.NutritionRecord
-import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
@@ -26,7 +22,6 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
-import com.bytelog.app.data.remote.SparkyApiClient
 import com.bytelog.app.data.repository.WeightRepository
 import com.bytelog.app.data.repository.dataStore
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +53,7 @@ import kotlin.math.roundToInt
 import kotlin.reflect.KClass
 
 /**
- * Logical permission groups for Nibl's extended Health Connect integration.
+ * Permission groups for the extended Health Connect integration.
  */
 enum class HealthMetricGroup(
     val title: String,
@@ -104,20 +99,10 @@ enum class HealthMetricGroup(
     ),
     HEART_RATE_VITALS(
         title = "Heart Rate & Vitals",
-        description = "Heart rate, resting HR, HRV, SpO2, and blood glucose",
+        description = "Heart rate and resting heart rate",
         permissions = setOf(
             HealthPermission.getReadPermission(HeartRateRecord::class),
-            HealthPermission.getReadPermission(RestingHeartRateRecord::class),
-            HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
-            HealthPermission.getReadPermission(OxygenSaturationRecord::class),
-            HealthPermission.getReadPermission(BloodGlucoseRecord::class)
-        )
-    ),
-    EXERCISE(
-        title = "Workouts",
-        description = "Exercise sessions and workout durations",
-        permissions = setOf(
-            HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+            HealthPermission.getReadPermission(RestingHeartRateRecord::class)
         )
     ),
     HISTORY(
@@ -137,7 +122,7 @@ enum class HealthMetricGroup(
 
     companion object {
         /**
-         * The groups this build asks for: everything in the Sparky build; nutrition, hydration, weight and body fat
+         * The groups this build asks for: everything in the open-source build; nutrition, hydration, weight and body fat
          * in the Google Play build, whose manifest declares only those (BuildConfig.HEALTH_EXTENDED).
          */
         val AVAILABLE: List<HealthMetricGroup> =
@@ -151,7 +136,7 @@ enum class HealthMetricGroup(
 }
 
 /**
- * Aggregated daily health metrics cached locally so Nibl's Diary and Reports can render
+ * Aggregated daily health metrics cached locally so Salt's Diary and Reports can render
  * Steps, Active Calories, Sleep, Resting HR, and Body Comp offline.
  */
 @Serializable
@@ -178,7 +163,6 @@ data class HealthSyncConfig(
     val writeWeightToHealthConnect: Boolean = false,
     val syncSleep: Boolean = true,
     val syncHeartRateVitals: Boolean = true,
-    val syncExercise: Boolean = true,
     val backgroundSyncEnabled: Boolean = false
 ) {
     fun enabledGroups(): Set<HealthMetricGroup> = buildSet {
@@ -186,7 +170,6 @@ data class HealthSyncConfig(
         if (syncWeightBodyComp) add(HealthMetricGroup.WEIGHT_BODY_COMP)
         if (syncSleep) add(HealthMetricGroup.SLEEP)
         if (syncHeartRateVitals) add(HealthMetricGroup.HEART_RATE_VITALS)
-        if (syncExercise) add(HealthMetricGroup.EXERCISE)
         if (backgroundSyncEnabled) add(HealthMetricGroup.BACKGROUND)
     }
 }
@@ -194,7 +177,7 @@ data class HealthSyncConfig(
 @Serializable
 data class ExtendedSyncStatus(
     val lastSyncEpochMs: Long = 0L,
-    val lastRecordsUploaded: Int = 0,
+    val lastRecordsRead: Int = 0,
     val lastWeightsImported: Int = 0,
     val lastDaysRead: Int = 0,
     val isSyncing: Boolean = false,
@@ -203,32 +186,25 @@ data class ExtendedSyncStatus(
 
 data class RangeSyncResult(
     val daysRead: Int,
-    val recordsUploaded: Int,
+    val recordsRead: Int,
     val weightsImported: Int,
     val error: String? = null
 )
 
 /**
- * Extended Health Connect reader, local 90-day snapshot cache, bidirectional weight sync,
- * and SparkyFitness `/api/health-data` (v3) uploader.
+ * Extended Health Connect reader, local 90-day snapshot cache and two-way weight sync.
  */
 class HealthConnectExtendedSync(
     private val context: Context,
-    /** Where readings are uploaded; null when this build has no Sparky server (Google Play). */
-    private val sparkyApiClient: SparkyApiClient?,
     private val weightRepository: WeightRepository,
-    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
-    /** The SparkyFitness app sends Health Connect data to Sparky and writes weight there itself: Nibl only reads. */
-    private val leaveToSparkyApp: suspend () -> Boolean = { false }
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() }
 ) {
     companion object {
         private const val SNAPSHOT_FILE_NAME = "hc_snapshots.json"
         private const val MAX_CACHED_DAYS = 90
-        private const val SPARKY_BATCH_SIZE = 500
         private const val NIBL_WEIGHT_ID_PREFIX = "nibl-weight-"
         private const val NIBL_BODY_FAT_ID_PREFIX = "nibl-bodyfat-"
         private val KEY_HC_EXTENDED_CONFIG = stringPreferencesKey("hc_extended_config")
-        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 
     private val json = Json {
@@ -286,21 +262,20 @@ class HealthConnectExtendedSync(
     /**
      * Convenience wrapper to sync the most recent [days] (inclusive of today).
      */
-    suspend fun syncRecent(days: Int = 7, uploadToSparky: Boolean = true): RangeSyncResult {
+    suspend fun syncRecent(days: Int = 7): RangeSyncResult {
         val today = LocalDate.now(zone())
         val start = today.minusDays((days - 1).coerceAtLeast(0).toLong())
-        return syncRange(start, today, uploadToSparky)
+        return syncRange(start, today)
     }
 
     /**
      * Reads all enabled & permitted Health Connect metrics for [startDate]..[endDate] inclusive,
      * updates the local 90-day [DailyHealthSnapshot] cache, imports new external weight entries
-     * into [WeightRepository], and uploads records to SparkyFitness `/api/health-data`.
+     * into [WeightRepository].
      */
     suspend fun syncRange(
         startDate: LocalDate,
-        endDate: LocalDate,
-        uploadToSparky: Boolean = true
+        endDate: LocalDate
     ): RangeSyncResult = syncMutex.withLock {
         if (!isAvailable()) {
             val err = "Health Connect is not available on this device"
@@ -338,74 +313,46 @@ class HealthConnectExtendedSync(
                 val externalWeightsToImport = mutableMapOf<String, Pair<Instant, Double>>()
                 val externalBodyFatToImport = mutableMapOf<String, Pair<Instant, Double>>()
 
-                val sparkyPayloads = mutableListOf<JsonObject>()
+                var recordsRead = 0
 
                 // 1. Steps & Activity
                 if (cfg.syncActivitySteps) {
                     if (HealthPermission.getReadPermission(StepsRecord::class) in granted) {
                         val records = readAll(StepsRecord::class, from, to)
+                        recordsRead += records.size
                         for (r in records) {
                             val d = r.startTime.atZone(z).toLocalDate().toString()
                             stepsByDay[d] = (stepsByDay[d] ?: 0L) + r.count
-                            sparkyPayloads += buildNumericPayload(
-                                type = "step",
-                                value = r.count.toDouble(),
-                                unit = "count",
-                                timestamp = r.endTime,
-                                startTime = r.startTime,
-                                source = r.metadata.dataOrigin.packageName
-                            )
                         }
                     }
 
                     if (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted) {
                         val records = readAll(ActiveCaloriesBurnedRecord::class, from, to)
+                        recordsRead += records.size
                         for (r in records) {
                             val kcal = r.energy.inKilocalories
                             val d = r.startTime.atZone(z).toLocalDate().toString()
                             activeCalByDay[d] = (activeCalByDay[d] ?: 0.0) + kcal
-                            sparkyPayloads += buildNumericPayload(
-                                type = "Active Calories",
-                                value = kcal,
-                                unit = "kcal",
-                                timestamp = r.endTime,
-                                startTime = r.startTime,
-                                source = r.metadata.dataOrigin.packageName
-                            )
                         }
                     }
 
                     if (HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) in granted) {
                         val records = readAll(TotalCaloriesBurnedRecord::class, from, to)
+                        recordsRead += records.size
                         for (r in records) {
                             val kcal = r.energy.inKilocalories
                             val d = r.startTime.atZone(z).toLocalDate().toString()
                             totalCalByDay[d] = (totalCalByDay[d] ?: 0.0) + kcal
-                            sparkyPayloads += buildNumericPayload(
-                                type = "total_calories",
-                                value = kcal,
-                                unit = "kcal",
-                                timestamp = r.endTime,
-                                startTime = r.startTime,
-                                source = r.metadata.dataOrigin.packageName
-                            )
                         }
                     }
 
                     if (HealthPermission.getReadPermission(DistanceRecord::class) in granted) {
                         val records = readAll(DistanceRecord::class, from, to)
+                        recordsRead += records.size
                         for (r in records) {
                             val meters = r.distance.inMeters
                             val d = r.startTime.atZone(z).toLocalDate().toString()
                             distanceByDay[d] = (distanceByDay[d] ?: 0.0) + meters
-                            sparkyPayloads += buildNumericPayload(
-                                type = "distance",
-                                value = meters,
-                                unit = "m",
-                                timestamp = r.endTime,
-                                startTime = r.startTime,
-                                source = r.metadata.dataOrigin.packageName
-                            )
                         }
                     }
                 }
@@ -414,6 +361,7 @@ class HealthConnectExtendedSync(
                 if (cfg.syncWeightBodyComp) {
                     if (HealthPermission.getReadPermission(WeightRecord::class) in granted) {
                         val records = readAll(WeightRecord::class, from, to)
+                        recordsRead += records.size
                         for (r in records) {
                             val kg = r.weight.inKilograms
                             if (kg <= 0.0) continue
@@ -431,19 +379,12 @@ class HealthConnectExtendedSync(
                                     externalWeightsToImport[d] = r.time to kg
                                 }
                             }
-
-                            sparkyPayloads += buildNumericPayload(
-                                type = "weight",
-                                value = kg,
-                                unit = "kg",
-                                timestamp = r.time,
-                                source = r.metadata.dataOrigin.packageName
-                            )
                         }
                     }
 
                     if (HealthPermission.getReadPermission(BodyFatRecord::class) in granted) {
                         val records = readAll(BodyFatRecord::class, from, to)
+                        recordsRead += records.size
                         for (r in records) {
                             val pct = r.percentage.value
                             if (pct <= 0.0 || pct >= 100.0) continue
@@ -460,13 +401,6 @@ class HealthConnectExtendedSync(
                                     externalBodyFatToImport[d] = r.time to pct
                                 }
                             }
-                            sparkyPayloads += buildNumericPayload(
-                                type = "body_fat",
-                                value = pct,
-                                unit = "%",
-                                timestamp = r.time,
-                                source = r.metadata.dataOrigin.packageName
-                            )
                         }
                     }
                 }
@@ -474,34 +408,12 @@ class HealthConnectExtendedSync(
                 // 3. Sleep
                 if (cfg.syncSleep && HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) {
                     val records = readAll(SleepSessionRecord::class, from, to)
+                    recordsRead += records.size
                     for (r in records) {
                         val minutes = Duration.between(r.startTime, r.endTime).toMinutes().toInt().coerceAtLeast(0)
                         // Attribute sleep session to wake-up day
                         val d = r.endTime.atZone(z).toLocalDate().toString()
                         sleepMinByDay[d] = (sleepMinByDay[d] ?: 0) + minutes
-
-                        sparkyPayloads += buildJsonObject {
-                            put("type", "SleepSession")
-                            put("startTime", r.startTime.toString())
-                            put("endTime", r.endTime.toString())
-                            put("timestamp", r.endTime.toString())
-                            put("durationMinutes", minutes)
-                            put("value", minutes)
-                            put("unit", "min")
-                            put("source", r.metadata.dataOrigin.packageName)
-                            r.title?.let { put("title", it) }
-                            if (r.stages.isNotEmpty()) {
-                                put("stages", buildJsonArray {
-                                    for (s in r.stages) {
-                                        add(buildJsonObject {
-                                            put("startTime", s.startTime.toString())
-                                            put("endTime", s.endTime.toString())
-                                            put("stage", sleepStageName(s.stage))
-                                        })
-                                    }
-                                })
-                            }
-                        }
                     }
                 }
 
@@ -509,101 +421,27 @@ class HealthConnectExtendedSync(
                 if (cfg.syncHeartRateVitals) {
                     if (HealthPermission.getReadPermission(RestingHeartRateRecord::class) in granted) {
                         val records = readAll(RestingHeartRateRecord::class, from, to)
+                        recordsRead += records.size
                         for (r in records) {
                             val bpm = r.beatsPerMinute.toInt()
                             val d = r.time.atZone(z).toLocalDate().toString()
                             restingHrByDay.getOrPut(d) { mutableListOf() }.add(bpm)
-                            sparkyPayloads += buildNumericPayload(
-                                type = "resting_heart_rate",
-                                value = bpm.toDouble(),
-                                unit = "bpm",
-                                timestamp = r.time,
-                                source = r.metadata.dataOrigin.packageName
-                            )
                         }
                     }
 
                     if (HealthPermission.getReadPermission(HeartRateRecord::class) in granted) {
                         val records = readAll(HeartRateRecord::class, from, to)
+                        recordsRead += records.size
                         for (r in records) {
                             for (sample in r.samples) {
                                 val d = sample.time.atZone(z).toLocalDate().toString()
                                 hrSamplesByDay.getOrPut(d) { mutableListOf() }.add(sample.beatsPerMinute)
                             }
                         }
-                        for ((dateStr, samples) in hrSamplesByDay) {
-                            if (samples.isEmpty()) continue
-                            val dayEnd = LocalDate.parse(dateStr).atTime(23, 59).atZone(z).toInstant()
-                            val minBpm = samples.min()
-                            val maxBpm = samples.max()
-                            val avgBpm = samples.average()
-                            sparkyPayloads += buildNumericPayload("heart_rate_min", minBpm.toDouble(), "bpm", dayEnd)
-                            sparkyPayloads += buildNumericPayload("heart_rate_max", maxBpm.toDouble(), "bpm", dayEnd)
-                            sparkyPayloads += buildNumericPayload("heart_rate_avg", avgBpm, "bpm", dayEnd)
-                        }
-                    }
-
-                    if (HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class) in granted) {
-                        val records = readAll(HeartRateVariabilityRmssdRecord::class, from, to)
-                        for (r in records) {
-                            sparkyPayloads += buildNumericPayload(
-                                type = "hrv",
-                                value = r.heartRateVariabilityMillis,
-                                unit = "ms",
-                                timestamp = r.time,
-                                source = r.metadata.dataOrigin.packageName
-                            )
-                        }
-                    }
-
-                    if (HealthPermission.getReadPermission(OxygenSaturationRecord::class) in granted) {
-                        val records = readAll(OxygenSaturationRecord::class, from, to)
-                        for (r in records) {
-                            sparkyPayloads += buildNumericPayload(
-                                type = "oxygen_saturation",
-                                value = r.percentage.value,
-                                unit = "%",
-                                timestamp = r.time,
-                                source = r.metadata.dataOrigin.packageName
-                            )
-                        }
-                    }
-
-                    if (HealthPermission.getReadPermission(BloodGlucoseRecord::class) in granted) {
-                        val records = readAll(BloodGlucoseRecord::class, from, to)
-                        for (r in records) {
-                            sparkyPayloads += buildNumericPayload(
-                                type = "blood_glucose",
-                                value = r.level.inMilligramsPerDeciliter,
-                                unit = "mg/dL",
-                                timestamp = r.time,
-                                source = r.metadata.dataOrigin.packageName
-                            )
-                        }
                     }
                 }
 
-                // 5. Exercise / Workouts
-                if (cfg.syncExercise && HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
-                    val records = readAll(ExerciseSessionRecord::class, from, to)
-                    for (r in records) {
-                        val minutes = Duration.between(r.startTime, r.endTime).toMinutes().toInt().coerceAtLeast(1)
-                        val exerciseName = exerciseTypeName(r.exerciseType)
-                        sparkyPayloads += buildJsonObject {
-                            put("type", "ExerciseSession")
-                            put("startTime", r.startTime.toString())
-                            put("endTime", r.endTime.toString())
-                            put("timestamp", r.startTime.toString())
-                            put("durationMinutes", minutes)
-                            put("exerciseType", exerciseName)
-                            put("title", r.title ?: exerciseName)
-                            r.notes?.let { put("notes", it) }
-                            put("source", r.metadata.dataOrigin.packageName)
-                        }
-                    }
-                }
-
-                // 6. Build DailyHealthSnapshot for every date in range and merge into 90-day local cache
+                // 5. Build DailyHealthSnapshot for every date in range and merge into 90-day local cache
                 val updatedMap = _snapshots.value.toMutableMap()
                 for (d in allDates) {
                     val existing = updatedMap[d]
@@ -643,7 +481,7 @@ class HealthConnectExtendedSync(
                 _snapshots.value = trimmed
                 saveCachedSnapshots(trimmed)
 
-                // 7. Import new external weight readings into WeightRepository (avoiding echo loops)
+                // 6. Import new external weight readings into WeightRepository (avoiding echo loops)
                 var weightsImported = 0
                 if (cfg.syncWeightBodyComp && externalWeightsToImport.isNotEmpty()) {
                     val preferredUnit = weightRepository.weightUnit.first()
@@ -673,21 +511,11 @@ class HealthConnectExtendedSync(
                     }
                 }
 
-                // 8. Upload to SparkyFitness POST /api/health-data in chunks of <= 500
-                var recordsUploaded = 0
-                var uploadError: String? = null
-                // With the SparkyFitness app sending the same records, a second upload would store sleep and workouts twice
-                if (uploadToSparky && sparkyApiClient != null && sparkyPayloads.isNotEmpty() && !runCatching { leaveToSparkyApp() }.getOrDefault(false)) {
-                    val uploadResult = uploadToSparky(sparkyPayloads)
-                    uploadResult.onSuccess { count -> recordsUploaded = count }
-                        .onFailure { err -> uploadError = err.message ?: err.javaClass.simpleName }
-                }
-
                 RangeSyncResult(
                     daysRead = allDates.size,
-                    recordsUploaded = recordsUploaded,
+                    recordsRead = recordsRead,
                     weightsImported = weightsImported,
-                    error = uploadError
+                    error = null
                 )
             } catch (e: Exception) {
                 RangeSyncResult(0, 0, 0, e.message ?: e.javaClass.simpleName)
@@ -697,7 +525,7 @@ class HealthConnectExtendedSync(
         val nowMs = System.currentTimeMillis()
         val newStatus = ExtendedSyncStatus(
             lastSyncEpochMs = nowMs,
-            lastRecordsUploaded = result.recordsUploaded,
+            lastRecordsRead = result.recordsRead,
             lastWeightsImported = result.weightsImported,
             lastDaysRead = result.daysRead,
             isSyncing = false,
@@ -709,7 +537,7 @@ class HealthConnectExtendedSync(
     }
 
     /**
-     * Writes a Nibl weight (and optional body fat %) entry to Health Connect using a deterministic
+     * Writes a Salt weight (and optional body fat %) entry to Health Connect using a deterministic
      * clientRecordId so subsequent reads skip it and avoid echo loops.
      */
     suspend fun writeWeightToHealthConnect(
@@ -719,8 +547,6 @@ class HealthConnectExtendedSync(
     ): Boolean = withContext(Dispatchers.IO) {
         if (!isAvailable() || weightKg <= 0.0) return@withContext false
         if (!_config.value.writeWeightToHealthConnect) return@withContext false
-        // The SparkyFitness app writes Sparky's weigh-ins (this one included, once it's there) to Health Connect
-        if (runCatching { leaveToSparkyApp() }.getOrDefault(false)) return@withContext false
         val granted = getGrantedPermissions()
         val z = zone()
         val day = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now(z) }
@@ -760,40 +586,6 @@ class HealthConnectExtendedSync(
         }.getOrDefault(false)
     }
 
-    private suspend fun uploadToSparky(records: List<JsonObject>): Result<Int> = withContext(Dispatchers.IO) {
-        val sparkyApiClient = sparkyApiClient ?: return@withContext Result.success(0)
-        val baseUrl = sparkyApiClient.currentBaseUrl().trimEnd('/')
-        if (baseUrl.isBlank()) return@withContext Result.success(0)
-
-        var uploaded = 0
-        for (chunk in records.chunked(SPARKY_BATCH_SIZE)) {
-            val payload = buildJsonObject {
-                put("data", buildJsonArray { chunk.forEach { add(it) } })
-            }.toString()
-
-            val request = Request.Builder()
-                .url("$baseUrl/api/health-data")
-                .header("X-Workout-Model-Version", "3")
-                .post(payload.toRequestBody(JSON_MEDIA_TYPE))
-                .build()
-
-            try {
-                sparkyApiClient.httpClient().newCall(request).execute().use { resp ->
-                    if (!resp.isSuccessful) {
-                        val errBody = resp.body?.string()?.take(200).orEmpty()
-                        return@withContext Result.failure(
-                            IllegalStateException("Sparky health-data upload failed (${resp.code}): $errBody")
-                        )
-                    }
-                    uploaded += chunk.size
-                }
-            } catch (e: Exception) {
-                return@withContext Result.failure(e)
-            }
-        }
-        Result.success(uploaded)
-    }
-
     private suspend fun <T : Record> readAll(type: KClass<T>, from: Instant, to: Instant): List<T> {
         val out = mutableListOf<T>()
         var token: String? = null
@@ -809,62 +601,6 @@ class HealthConnectExtendedSync(
             token = res.pageToken
         } while (token != null)
         return out
-    }
-
-    private fun buildNumericPayload(
-        type: String,
-        value: Double,
-        unit: String,
-        timestamp: Instant,
-        startTime: Instant? = null,
-        source: String? = null
-    ): JsonObject = buildJsonObject {
-        put("type", type)
-        put("value", value)
-        put("unit", unit)
-        put("timestamp", timestamp.toString())
-        startTime?.let { put("startTime", it.toString()) }
-        source?.let { put("source", it) }
-    }
-
-    private fun sleepStageName(stage: Int): String = when (stage) {
-        SleepSessionRecord.STAGE_TYPE_AWAKE -> "awake"
-        SleepSessionRecord.STAGE_TYPE_SLEEPING -> "sleeping"
-        SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> "out_of_bed"
-        SleepSessionRecord.STAGE_TYPE_LIGHT -> "light"
-        SleepSessionRecord.STAGE_TYPE_DEEP -> "deep"
-        SleepSessionRecord.STAGE_TYPE_REM -> "rem"
-        SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED -> "awake_in_bed"
-        else -> "unknown"
-    }
-
-    private fun exerciseTypeName(type: Int): String = when (type) {
-        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "running"
-        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "running_treadmill"
-        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "walking"
-        ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "hiking"
-        ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "biking"
-        ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "biking_stationary"
-        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING -> "strength_training"
-        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "weightlifting"
-        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "hiit"
-        ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "yoga"
-        ExerciseSessionRecord.EXERCISE_TYPE_PILATES -> "pilates"
-        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL -> "swimming_pool"
-        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "swimming_open_water"
-        ExerciseSessionRecord.EXERCISE_TYPE_ROWING -> "rowing"
-        ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE -> "rowing_machine"
-        ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL -> "elliptical"
-        ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING -> "stair_climbing"
-        ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING_MACHINE -> "stair_climbing_machine"
-        ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS -> "calisthenics"
-        ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING -> "stretching"
-        ExerciseSessionRecord.EXERCISE_TYPE_DANCING -> "dancing"
-        ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL -> "basketball"
-        ExerciseSessionRecord.EXERCISE_TYPE_SOCCER -> "soccer"
-        ExerciseSessionRecord.EXERCISE_TYPE_TENNIS -> "tennis"
-        ExerciseSessionRecord.EXERCISE_TYPE_BOXING -> "boxing"
-        else -> "other_workout"
     }
 
     private fun loadCachedSnapshots(): Map<String, DailyHealthSnapshot> {
@@ -891,7 +627,7 @@ class HealthConnectExtendedSync(
     private fun loadPersistedStatus(): ExtendedSyncStatus {
         return ExtendedSyncStatus(
             lastSyncEpochMs = prefs.getLong("last_sync_ms", 0L),
-            lastRecordsUploaded = prefs.getInt("last_uploaded", 0),
+            lastRecordsRead = prefs.getInt("last_uploaded", 0),
             lastWeightsImported = prefs.getInt("last_weights_imported", 0),
             lastDaysRead = prefs.getInt("last_days_read", 0),
             isSyncing = false,
@@ -902,7 +638,7 @@ class HealthConnectExtendedSync(
     private fun persistStatus(s: ExtendedSyncStatus) {
         prefs.edit()
             .putLong("last_sync_ms", s.lastSyncEpochMs)
-            .putInt("last_uploaded", s.lastRecordsUploaded)
+            .putInt("last_uploaded", s.lastRecordsRead)
             .putInt("last_weights_imported", s.lastWeightsImported)
             .putInt("last_days_read", s.lastDaysRead)
             .putString("last_error", s.error)

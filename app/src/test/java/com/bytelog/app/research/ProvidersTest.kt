@@ -17,7 +17,7 @@ import org.junit.Before
 import org.junit.Test
 
 private val searchTool = ToolSpec(
-    "sparky_search_foods", "Search foods",
+    "salt_search_foods", "Search foods",
     obj("""{"type":"object","properties":{"food_name":{"type":"string"}},"required":["food_name"],"additionalProperties":false,"${'$'}schema":"x"}""")
 )
 
@@ -34,11 +34,11 @@ class AnthropicProviderTest {
 
     @Test fun requestShapeAndToolCall() = runBlocking {
         reply("""{"content":[{"type":"thinking","thinking":"","signature":"sig-abc"},{"type":"text","text":"Checking."},
-            {"type":"tool_use","id":"toolu_1","name":"sparky_search_foods","input":{"food_name":"rice"}}],"stop_reason":"tool_use"}""")
+            {"type":"tool_use","id":"toolu_1","name":"salt_search_foods","input":{"food_name":"rice"}}],"stop_reason":"tool_use"}""")
         val turn = provider().newSession("SYSTEM", listOf(ChatTurn(true, "hi"), ChatTurn(false, "hello")), "How many calories in rice?", listOf(searchTool)).next()
 
         assertEquals("Checking.", turn.text)
-        assertEquals(listOf(ToolCall("toolu_1", "sparky_search_foods", obj("""{"food_name":"rice"}"""))), turn.toolCalls)
+        assertEquals(listOf(ToolCall("toolu_1", "salt_search_foods", obj("""{"food_name":"rice"}"""))), turn.toolCalls)
 
         val req = server.takeRequest()
         assertEquals("/v1/messages", req.path)
@@ -53,7 +53,7 @@ class AnthropicProviderTest {
         assertEquals("web_search_20260209", tools[0].jsonObject["type"]!!.jsonPrimitive.content)
         assertEquals("web_search", tools[0].jsonObject["name"]!!.jsonPrimitive.content)
         val custom = tools[1].jsonObject
-        assertEquals("sparky_search_foods", custom["name"]!!.jsonPrimitive.content)
+        assertEquals("salt_search_foods", custom["name"]!!.jsonPrimitive.content)
         assertFalse("draft marker removed", custom["input_schema"]!!.jsonObject.containsKey("\$schema"))
         assertTrue("tool list is cached", custom.containsKey("cache_control"))
         val messages = body["messages"]!!.jsonArray
@@ -62,12 +62,12 @@ class AnthropicProviderTest {
 
     @Test fun toolResultsGoBackInOneUserMessageAndTheAssistantTurnIsEchoedVerbatim() = runBlocking {
         reply("""{"content":[{"type":"thinking","thinking":"","signature":"sig-abc"},
-            {"type":"tool_use","id":"toolu_1","name":"sparky_search_foods","input":{"food_name":"rice"}},
-            {"type":"tool_use","id":"toolu_2","name":"sparky_search_foods","input":{"food_name":"beans"}}],"stop_reason":"tool_use"}""")
+            {"type":"tool_use","id":"toolu_1","name":"salt_search_foods","input":{"food_name":"rice"}},
+            {"type":"tool_use","id":"toolu_2","name":"salt_search_foods","input":{"food_name":"beans"}}],"stop_reason":"tool_use"}""")
         reply("""{"content":[{"type":"text","text":"Rice is 130 kcal."}],"stop_reason":"end_turn"}""")
         val session = provider().newSession("S", emptyList(), "q", listOf(searchTool))
         val first = session.next()
-        val second = session.next(listOf(ToolResult("toolu_1", "sparky_search_foods", "130 kcal"), ToolResult("toolu_2", "sparky_search_foods", "boom", isError = true)))
+        val second = session.next(listOf(ToolResult("toolu_1", "salt_search_foods", "130 kcal"), ToolResult("toolu_2", "salt_search_foods", "boom", isError = true)))
         assertEquals("Rice is 130 kcal.", second.text)
         assertTrue(second.toolCalls.isEmpty())
 
@@ -190,7 +190,7 @@ class AnthropicProviderTest {
             """{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"your foods."}}""",
             """{"type":"content_block_delta","index":1,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","url":"https://usda.gov/rice","title":"USDA"}}}""",
             """{"type":"content_block_stop","index":1}""",
-            """{"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_9","name":"sparky_search_foods","input":{}}}""",
+            """{"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_9","name":"salt_search_foods","input":{}}}""",
             """{"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"food_na"}}""",
             """{"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"me\":\"rice\"}"}}""",
             """{"type":"content_block_stop","index":2}""",
@@ -203,10 +203,10 @@ class AnthropicProviderTest {
         val turn = session.next(emptyList()) { pieces += it }
         assertEquals(listOf("Checking ", "your foods."), pieces)
         assertEquals("Checking your foods.", turn.text)
-        assertEquals(listOf(ToolCall("toolu_9", "sparky_search_foods", obj("""{"food_name":"rice"}"""))), turn.toolCalls)
+        assertEquals(listOf(ToolCall("toolu_9", "salt_search_foods", obj("""{"food_name":"rice"}"""))), turn.toolCalls)
         assertEquals(listOf("https://usda.gov/rice"), turn.sources.map { it.url })
 
-        session.next(listOf(ToolResult("toolu_9", "sparky_search_foods", "130 kcal")))
+        session.next(listOf(ToolResult("toolu_9", "salt_search_foods", "130 kcal")))
         val first = server.takeRequest().json()
         assertEquals("streamed", "true", first["stream"]!!.jsonPrimitive.content)
         assertEquals("the conversation is cached as it grows", "ephemeral", first["cache_control"]!!.jsonObject["type"]!!.jsonPrimitive.content)
@@ -222,7 +222,7 @@ class AnthropicProviderTest {
 
     @Test fun aBrokenStreamedToolInputIsReportedNotRun() = runBlocking {
         sse(
-            """{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"sparky_search_foods","input":{}}}""",
+            """{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"salt_search_foods","input":{}}}""",
             """{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"food_name\":\"ri"}}""",
             """{"type":"message_delta","delta":{"stop_reason":"tool_use"}}"""
         )
@@ -283,17 +283,17 @@ class GeminiProviderTest {
     @Test fun functionCallingRoundTripKeepsThoughtSignatures() = runBlocking {
         reply("""{"candidates":[{"content":{"role":"model","parts":[
             {"text":"internal reasoning","thought":true},
-            {"functionCall":{"name":"sparky_search_foods","args":{"food_name":"rice"}},"thoughtSignature":"SIGNATURE-1"}]},"finishReason":"STOP"}]}""")
+            {"functionCall":{"name":"salt_search_foods","args":{"food_name":"rice"}},"thoughtSignature":"SIGNATURE-1"}]},"finishReason":"STOP"}]}""")
         reply("""{"candidates":[{"content":{"role":"model","parts":[{"text":"Rice is 130 kcal."}]},"finishReason":"STOP"}]}""")
 
         val session = provider().newSession("SYSTEM", listOf(ChatTurn(true, "hi"), ChatTurn(false, "hello")), "rice?", listOf(searchTool))
         val first = session.next()
         assertEquals("", first.text)
-        assertEquals("sparky_search_foods", first.toolCalls.single().name)
+        assertEquals("salt_search_foods", first.toolCalls.single().name)
         assertEquals(obj("""{"food_name":"rice"}"""), first.toolCalls.single().args)
         assertTrue("thought text isn't shown", !first.text.contains("internal"))
 
-        val second = session.next(listOf(ToolResult(first.toolCalls.single().id, "sparky_search_foods", "130 kcal")))
+        val second = session.next(listOf(ToolResult(first.toolCalls.single().id, "salt_search_foods", "130 kcal")))
         assertEquals("Rice is 130 kcal.", second.text)
 
         val r1 = server.takeRequest()
@@ -303,7 +303,7 @@ class GeminiProviderTest {
         assertEquals("SYSTEM", b1["systemInstruction"]!!.jsonObject["parts"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content)
         assertEquals(listOf("user", "model", "user"), b1["contents"]!!.jsonArray.map { it.jsonObject["role"]!!.jsonPrimitive.content })
         val decl = b1["tools"]!!.jsonArray[0].jsonObject["functionDeclarations"]!!.jsonArray[0].jsonObject
-        assertEquals("sparky_search_foods", decl["name"]!!.jsonPrimitive.content)
+        assertEquals("salt_search_foods", decl["name"]!!.jsonPrimitive.content)
         val params = decl["parameters"]!!.jsonObject
         assertFalse(params.containsKey("\$schema")); assertFalse(params.containsKey("additionalProperties"))
 
@@ -313,13 +313,13 @@ class GeminiProviderTest {
         val echoedModel = contents[3].jsonObject["parts"]!!.jsonArray
         assertEquals("SIGNATURE-1", echoedModel[1].jsonObject["thoughtSignature"]!!.jsonPrimitive.content)
         val fr = contents[4].jsonObject["parts"]!!.jsonArray[0].jsonObject["functionResponse"]!!.jsonObject
-        assertEquals("sparky_search_foods", fr["name"]!!.jsonPrimitive.content)
+        assertEquals("salt_search_foods", fr["name"]!!.jsonPrimitive.content)
         assertEquals("130 kcal", fr["response"]!!.jsonObject["result"]!!.jsonPrimitive.content)
         assertFalse("made-up call ids aren't sent back", fr.containsKey("id"))
     }
 
     @Test fun geminiCallIdsAreEchoedWhenPresent() = runBlocking {
-        reply("""{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"abc123","name":"sparky_search_foods","args":{}}}]}}]}""")
+        reply("""{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"abc123","name":"salt_search_foods","args":{}}}]}}]}""")
         reply("""{"candidates":[{"content":{"role":"model","parts":[{"text":"x"}]}}]}""")
         val s = provider().newSession("S", emptyList(), "q", listOf(searchTool))
         val call = s.next().toolCalls.single()
@@ -364,12 +364,12 @@ class DeepSeekProviderTest {
 
     @Test fun toolCallRoundTripKeepsReasoningContent() = runBlocking {
         reply("""{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"reasoning_content":"need to look it up",
-            "tool_calls":[{"id":"call_1","type":"function","function":{"name":"sparky_search_foods","arguments":"{\"food_name\":\"rice\"}"}}]}}]}""")
+            "tool_calls":[{"id":"call_1","type":"function","function":{"name":"salt_search_foods","arguments":"{\"food_name\":\"rice\"}"}}]}}]}""")
         reply("""{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Rice is 130 kcal."}}]}""")
         val s = provider().newSession("SYSTEM", listOf(ChatTurn(true, "hi")), "rice?", listOf(searchTool))
         val first = s.next()
-        assertEquals(listOf(ToolCall("call_1", "sparky_search_foods", obj("""{"food_name":"rice"}"""))), first.toolCalls)
-        assertEquals("Rice is 130 kcal.", s.next(listOf(ToolResult("call_1", "sparky_search_foods", "130 kcal"))).text)
+        assertEquals(listOf(ToolCall("call_1", "salt_search_foods", obj("""{"food_name":"rice"}"""))), first.toolCalls)
+        assertEquals("Rice is 130 kcal.", s.next(listOf(ToolResult("call_1", "salt_search_foods", "130 kcal"))).text)
 
         val r1 = server.takeRequest()
         assertEquals("/chat/completions", r1.path)
@@ -378,7 +378,7 @@ class DeepSeekProviderTest {
         assertEquals("deepseek-flash", b1["model"]!!.jsonPrimitive.content)
         assertEquals(listOf("system", "user", "user"), b1["messages"]!!.jsonArray.map { it.jsonObject["role"]!!.jsonPrimitive.content })
         val fn = b1["tools"]!!.jsonArray[0].jsonObject["function"]!!.jsonObject
-        assertEquals("sparky_search_foods", fn["name"]!!.jsonPrimitive.content)
+        assertEquals("salt_search_foods", fn["name"]!!.jsonPrimitive.content)
         assertFalse(fn["parameters"]!!.jsonObject.containsKey("\$schema"))
 
         val messages = server.takeRequest().json()["messages"]!!.jsonArray

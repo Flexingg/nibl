@@ -8,8 +8,7 @@ import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.WaterLogEntry
 import com.bytelog.app.data.local.model.WeightEntry
 import com.bytelog.app.data.local.model.TemplateIngredient
-import com.bytelog.app.data.remote.Remotes
-import com.bytelog.app.data.remote.SparkyNutrients
+import com.bytelog.app.data.remote.FoodNutrients
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.MealTemplateRepository
 import com.bytelog.app.data.repository.SettingsRepository
@@ -49,7 +48,6 @@ class NoServerRepositoriesTest {
     private lateinit var scope: CoroutineScope
     private lateinit var settings: SettingsRepository
     private lateinit var foods: FoodRepository
-    private val remotes = Remotes.none()
 
     @Before
     fun setUp() {
@@ -58,7 +56,7 @@ class NoServerRepositoriesTest {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         settings = SettingsRepository(context)
         foods = FoodRepository(
-            db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), remotes.diary, remotes.search, remotes.settings,
+            db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), com.bytelog.app.testing.NoAi, com.bytelog.app.data.remote.NoFoodSearch,
             settings, scope, db.prepBatchDao()
         )
     }
@@ -82,7 +80,6 @@ class NoServerRepositoriesTest {
 
     @Test
     fun loggedEditedAndDeletedEntriesAreDoneOnThePhone() = runBlocking {
-        assertTrue(foods.isLocalOnly)
         val oats = entry("Oats", 150f)
         foods.commitMultiAdd(listOf(oats, entry("Coffee", 5f)))
         waitFor("nothing is left pending") { foods.countPendingSync() == 0 }
@@ -110,7 +107,7 @@ class NoServerRepositoriesTest {
 
         val editable = foods.loadFoodForEditing(made.id).getOrThrow()
         assertTrue("your own food is edited in place", editable.owned)
-        val saved = foods.saveFoodEdit(editable, "Granola, honey", null, null, SparkyNutrients(calories = 220f), updatePastEntries = false).getOrThrow()
+        val saved = foods.saveFoodEdit(editable, "Granola, honey", null, null, FoodNutrients(calories = 220f), updatePastEntries = false).getOrThrow()
         assertEquals(made.id, saved.id)
         assertEquals(220f, db.foodDao().getFoodById(made.id)!!.calories)
 
@@ -118,7 +115,7 @@ class NoServerRepositoriesTest {
         val product = made.copy(id = "off_123", name = "Bar", calories = 100f)
         db.foodDao().insertFood(product)
         db.foodEntryDao().insertEntry(entry("Bar", 100f).copy(foodId = "off_123", syncStatus = FoodEntry.SYNC_STATUS_SYNCED))
-        val copy = foods.saveFoodEdit(foods.loadFoodForEditing("off_123").getOrThrow(), "Bar", null, null, SparkyNutrients(calories = 90f), true).getOrThrow()
+        val copy = foods.saveFoodEdit(foods.loadFoodForEditing("off_123").getOrThrow(), "Bar", null, null, FoodNutrients(calories = 90f), true).getOrThrow()
         assertTrue(copy.id != "off_123")
         assertNull(db.foodDao().getFoodById("off_123"))
         assertEquals(copy.id, db.foodEntryDao().getEntriesForDateOnce(date).single().foodId)
@@ -141,7 +138,7 @@ class NoServerRepositoriesTest {
 
     @Test
     fun waterAndWeightNeedNoServer() = runBlocking {
-        val water = WaterRepository(db.waterLogDao(), remotes.water, settings, scope)
+        val water = WaterRepository(db.waterLogDao(), settings, scope)
         water.quickAddWaterOz(date, 20f)
         waitFor("the drink is logged and final") {
             db.waterLogDao().getLogsForDate(date).first().singleOrNull()?.syncStatus == WaterLogEntry.SYNC_STATUS_SYNCED
@@ -150,16 +147,15 @@ class NoServerRepositoriesTest {
         water.undoLastDrink(date)
         waitFor("the drink is removed") { db.waterLogDao().getLogsForDate(date).first().isEmpty() }
 
-        val weight = WeightRepository(db.weightDao(), remotes.weight, settings, scope)
+        val weight = WeightRepository(db.weightDao(), settings, scope)
         weight.logWeight(date, 180f, "lbs")
         waitFor("the weigh-in is final") { db.weightDao().getAllWeightsList().singleOrNull()?.syncStatus == WeightEntry.SYNC_STATUS_SYNCED }
         assertEquals(0, weight.countPending())
-        assertTrue(weight.syncWeightHistory().isSuccess)
     }
 
     @Test
     fun mealsAreMadeFromAndLoggedToTheDiaryOnThePhone() = runBlocking {
-        val templates = MealTemplateRepository(db.mealTemplateDao(), remotes.meals, scope, object : MealTemplateRepository.LocalMealDiary {
+        val templates = MealTemplateRepository(db.mealTemplateDao(), scope, object : MealTemplateRepository.LocalMealDiary {
             override suspend fun mealEntries(date: String, mealName: String) =
                 db.foodEntryDao().getEntriesForDateOnce(date).filter { it.mealName == mealName }
             override suspend fun logFoods(foods: List<TemplateIngredient>, scale: Float, date: String, mealTypeId: String?, mealName: String) =

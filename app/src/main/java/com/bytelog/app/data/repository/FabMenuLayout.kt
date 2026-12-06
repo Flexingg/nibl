@@ -4,7 +4,7 @@ package com.bytelog.app.data.repository
 enum class FabAction(val key: String, val label: String, val hideable: Boolean = true) {
     SETTINGS("settings", "Settings", hideable = false),
     FAMILY("family", "Family"),
-    ASK("ask", "Ask Sparky"),
+    ASK("ask", "Ask " + com.bytelog.app.Brand.ASSISTANT),
     IMPORT("import", "Import recipe"),
     PHOTO("photo", "Log from photo"),
     SCAN("scan", "Scan barcode"),

@@ -27,13 +27,17 @@ interface FoodEntryDao {
     """)
     suspend fun getLatestEntriesForFoods(foodIds: List<String>): List<FoodEntry>
 
+    /** The ids of entries that came from [source] (e.g. Health Connect), as that source knows them. */
+    @Query("SELECT sourceId FROM food_entries WHERE source = :source AND sourceId IS NOT NULL")
+    suspend fun sourceIds(source: String): List<String>
+
     @Query("SELECT EXISTS(SELECT 1 FROM food_entries LIMIT 1)")
     suspend fun hasAnyEntries(): Boolean
 
     @Query("SELECT * FROM food_entries WHERE id = :id LIMIT 1")
     suspend fun getEntryById(id: String): FoodEntry?
 
-    /** Changes made on the phone that Sparky hasn't accepted yet (any date). */
+    /** Changes made on the phone that older versions left waiting for a server (any date). */
     @Query("SELECT * FROM food_entries WHERE syncStatus IN ('pending_insert', 'pending_update', 'pending_delete') ORDER BY createdAt ASC")
     suspend fun getPendingSyncEntries(): List<FoodEntry>
 

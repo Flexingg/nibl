@@ -115,7 +115,7 @@ fun GenerateFoodAiDialog(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = com.bytelog.app.Brand.pick("Sparky AI creates & calculates on server", "AI estimates the nutrition with your key"),
+                        text = "AI estimates the nutrition with your key",
                         color = ByteCreamMuted,
                         fontSize = 11.sp
                     )
@@ -236,7 +236,7 @@ fun GenerateFoodAiDialog(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = com.bytelog.app.Brand.pick("Will be analyzed by Sparky AI", "Will be analyzed by your AI provider"),
+                                    text = "Will be analyzed by your AI provider",
                                     color = ByteCreamMuted,
                                     fontSize = 11.sp
                                 )
@@ -282,7 +282,7 @@ fun GenerateFoodAiDialog(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = com.bytelog.app.Brand.pick("Sparky AI is calculating nutrition & saving food…", "AI is calculating nutrition & saving food…"),
+                            text = "AI is calculating nutrition & saving food…",
                             color = ByteCreamMuted,
                             fontSize = 12.sp
                         )

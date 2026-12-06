@@ -11,24 +11,24 @@ import androidx.datastore.preferences.core.edit
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.bytelog.app.data.local.db.ByteLogDatabase
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.SettingsRepository
-import com.bytelog.app.data.repository.SparkyChatRepository
+import com.bytelog.app.data.repository.ChatRepository
 import com.bytelog.app.data.repository.WeightRepository
 import com.bytelog.app.data.repository.dataStore
 import com.bytelog.app.research.ProviderId
 import com.bytelog.app.research.SecretCipher
 import com.bytelog.app.ui.components.ResearchAssistantCard
-import com.bytelog.app.ui.components.SparkyToolsCard
-import com.bytelog.app.ui.screens.SparkyChatScreen
+import com.bytelog.app.ui.screens.ChatScreen
 import com.bytelog.app.ui.screens.ChatMessageBubble
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.bytelog.app.ui.theme.ByteLogTheme
-import com.bytelog.app.ui.viewmodel.SparkyChatViewModel
+import com.bytelog.app.ui.viewmodel.ChatViewModel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -71,7 +71,7 @@ class ResearchScreensRenderTest {
     private lateinit var server: MockWebServer
     private lateinit var db: ByteLogDatabase
     private lateinit var settings: SettingsRepository
-    private lateinit var chat: SparkyChatRepository
+    private lateinit var chat: ChatRepository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val replies = ConcurrentLinkedQueue<String>()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
@@ -81,11 +81,6 @@ class ResearchScreensRenderTest {
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
-                "/mcp" -> if (request.body.readUtf8().contains("tools/list"))
-                    MockResponse().setBody("""{"result":{"tools":[{"name":"sparky_manage_food","description":"Food","inputSchema":{"type":"object","properties":{"action":{"type":"string"}}}}]},"jsonrpc":"2.0","id":1}""")
-                else MockResponse().setBody("""{"result":{"content":[{"type":"text","text":"ok"}]},"jsonrpc":"2.0","id":1}""")
-                "/api/chat/ai-service-settings/active" -> MockResponse().setBody("""{"id":"svc-1"}""")
-                "/api/chat" -> MockResponse().setBody("""{"content":"Logged 1 Chipotle chicken bowl to lunch: 655 kcal, 44 g protein, 63 g carbs, 22 g fat.","action":"food_added","executedTools":[{"name":"sparky_manage_food","args":{}}]}""")
                 "/v1/messages" -> MockResponse().setBody(replies.poll() ?: """{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"}""")
                 else -> MockResponse().setResponseCode(404)
             }
@@ -94,11 +89,13 @@ class ResearchScreensRenderTest {
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
         settings = SettingsRepository(context, PlainCipher())
         val base = server.url("").toString().trimEnd('/')
-        val api = SparkyApiClient(baseUrl = base, apiKey = "k")
-        chat = SparkyChatRepository(
-            api, FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, settings, scope, db.prepBatchDao()),
-            WeightRepository(db.weightDao(), api, settings, scope), scope, settings, providerBaseUrl = base
+        val foods = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, settings, scope, db.prepBatchDao())
+        val weight = WeightRepository(db.weightDao(), settings, scope)
+        val tools = com.bytelog.app.research.LocalToolBackend(
+            foods, db.foodDao(), db.foodEntryDao(), NoFoodSearch, com.bytelog.app.data.repository.WaterRepository(db.waterLogDao(), settings, scope),
+            weight, db.weightDao(), settings
         )
+        chat = ChatRepository(foods, scope, settings, toolBackend = tools, providerBaseUrl = base)
         Unit
     }
 
@@ -129,14 +126,12 @@ class ResearchScreensRenderTest {
             ByteLogTheme(darkTheme = true) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                     ResearchAssistantCard(settings)
-                    SparkyToolsCard(com.bytelog.app.data.remote.SparkyTools.allSlugs, {})
                 }
             }
         }
         waitFor { compose.onAllNodes(androidx.compose.ui.test.hasText("Web research assistant"), true).fetchSemanticsNodes().isNotEmpty() }
-        // Both cards start tucked away
+        // The card starts tucked away
         compose.onNodeWithText("Web research assistant").performClick()
-        compose.onNodeWithText("Sparky AI tools").performClick()
         // DeepSeek has no search of its own; with a Gemini key saved, searches go through Google
         waitFor { compose.onAllNodes(androidx.compose.ui.test.hasText("via your Gemini key", substring = true), true).fetchSemanticsNodes().isNotEmpty() }
         shot("08-settings-research")
@@ -148,12 +143,10 @@ class ResearchScreensRenderTest {
             ByteLogTheme(darkTheme = false, dynamicColor = false) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                     com.bytelog.app.ui.components.AppearanceCard(com.bytelog.app.ui.theme.ThemeMode.LIGHT, false, onMode = { mode = it }, onDeviceColors = {})
-                    SparkyToolsCard(com.bytelog.app.data.remote.SparkyTools.allSlugs, {})
                 }
             }
         }
         compose.onNodeWithText("Appearance").performClick()
-        compose.onNodeWithText("Sparky AI tools").performClick()
         compose.onNodeWithText("Dark", substring = true).performClick()
         assertTrue(mode == com.bytelog.app.ui.theme.ThemeMode.DARK)
         shot("24-settings-light")
@@ -220,7 +213,7 @@ class ResearchScreensRenderTest {
     }
 
     @Test fun lightModeChat() {
-        compose.setContent { ByteLogTheme(darkTheme = false, dynamicColor = false) { SparkyChatScreen(SparkyChatViewModel(chat), onNavigateBack = {}) } }
+        compose.setContent { ByteLogTheme(darkTheme = false, dynamicColor = false) { ChatScreen(ChatViewModel(chat), onNavigateBack = {}) } }
         waitFor { compose.onAllNodes(androidx.compose.ui.test.hasText("Web search"), true).fetchSemanticsNodes().isNotEmpty() }
         shot("25-chat-light")
     }
@@ -231,7 +224,7 @@ class ResearchScreensRenderTest {
             {"type":"web_search_tool_result","tool_use_id":"s1","content":[{"type":"web_search_result","url":"https://www.chipotle.com/nutrition","title":"Chipotle Nutrition Calculator"},{"type":"web_search_result","url":"https://fatsecret.com/chipotle-bowl","title":"Chipotle Chicken Bowl - FatSecret"}]},
             {"type":"text","text":"A Chipotle chicken burrito bowl (rice, black beans, fajita veggies, salsa) is about 655 kcal, 44 g protein, 63 g carbs and 22 g fat. Your usual lunch bowl is 540 kcal."}],"stop_reason":"end_turn"}""")
         runBlocking { settings.saveResearchKey(ProviderId.ANTHROPIC, "sk-ant-x") }
-        compose.setContent { ByteLogTheme(darkTheme = true) { SparkyChatScreen(SparkyChatViewModel(chat), onNavigateBack = {}) } }
+        compose.setContent { ByteLogTheme(darkTheme = true) { ChatScreen(ChatViewModel(chat), onNavigateBack = {}) } }
         waitFor { compose.onAllNodes(androidx.compose.ui.test.hasText("Web search"), true).fetchSemanticsNodes().isNotEmpty() }
 
         compose.onNodeWithText("Web search", useUnmergedTree = true).performClick()
@@ -243,16 +236,15 @@ class ResearchScreensRenderTest {
         shot("09-chat-web-answer")
 
         // A change the assistant wants to make asks first
-        replies.add("""{"content":[{"type":"tool_use","id":"t1","name":"ask_sparky","input":{"message":"Log 1 Chipotle chicken bowl for lunch today: 655 kcal, 44 g protein, 63 g carbs, 22 g fat (source: chipotle.com/nutrition)"}}],"stop_reason":"tool_use"}""")
-        replies.add("""{"content":[{"type":"text","text":"Done. Sparky AI logged the Chipotle chicken bowl to lunch: 655 kcal, 44 g protein."}],"stop_reason":"end_turn"}""")
+        replies.add("""{"content":[{"type":"tool_use","id":"t1","name":"salt_manage_food","input":{"action":"create_food","name":"Chipotle chicken bowl","serving_size":1,"serving_unit":"bowl","calories":655,"protein":44,"carbs":63,"fat":22}}],"stop_reason":"tool_use"}""")
+        replies.add("""{"content":[{"type":"text","text":"Done. Saved the Chipotle chicken bowl to your foods: 655 kcal, 44 g protein."}],"stop_reason":"end_turn"}""")
         val sending = scope.async { chat.sendMessage("Log it for lunch", webResearch = true) }
         waitFor { chat.pendingAction.value != null }
         waitFor { compose.onAllNodes(androidx.compose.ui.test.hasText("Allow this change?"), true).fetchSemanticsNodes().isNotEmpty() }
         shot("10-chat-approval")
         compose.onNodeWithText("Allow", useUnmergedTree = true).performClick()
         runBlocking { sending.await() }
-        assertTrue(chat.messages.value.last().content.startsWith("Done. Sparky AI logged"))
-        waitFor { compose.onAllNodes(androidx.compose.ui.test.hasText("Sparky AI · logged food", substring = true), true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(chat.messages.value.last().content.startsWith("Done. Saved"))
         shot("11-chat-handoff-logged")
     }
 }

@@ -36,7 +36,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
 
     private fun describe(status: Int, message: String?): String = when (status) {
         PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-            "Android couldn't install it over this copy of Nibl (it may be signed differently). Install it from the release page instead."
+            "Android couldn't install it over this copy of Salt (it may be signed differently). Install it from the release page instead."
         PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn't enough storage space for the update."
         PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked the install."
         else -> "The update wasn't installed" + (message?.let { ": $it" } ?: ".")

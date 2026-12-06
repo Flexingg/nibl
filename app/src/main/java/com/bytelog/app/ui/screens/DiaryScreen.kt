@@ -129,9 +129,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
-import com.bytelog.app.data.remote.deleteWaterLog
-import com.bytelog.app.data.remote.copyMealFromYesterday
-import com.bytelog.app.data.remote.copyMeal
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -161,7 +158,7 @@ fun DiaryScreen(
     onBestValue: () -> Unit = {},
     fastingRepository: com.bytelog.app.data.fasting.FastingRepository? = null,
     caffeineRepository: com.bytelog.app.data.caffeine.CaffeineRepository? = null,
-    entryPhotos: com.bytelog.app.data.remote.SparkyEntryPhotos? = null,
+    entryPhotos: com.bytelog.app.data.remote.EntryPhotos? = null,
     /** Shown at the top when a new version of the app is available. */
     updateBanner: (@Composable (Modifier) -> Unit)? = null,
     onOpenFasting: () -> Unit = {},
@@ -194,7 +191,6 @@ fun DiaryScreen(
     val defaultContainerName by viewModel.defaultContainerName.collectAsState()
     val waterLogs by viewModel.waterLogsForDate.collectAsState()
     val waterWeekOz by viewModel.waterWeek.collectAsState()
-    val waterContainers by viewModel.waterContainers.collectAsState()
 
     val currentWeight by viewModel.currentWeight.collectAsState()
     val previousWeight by viewModel.previousWeight.collectAsState()
@@ -272,9 +268,8 @@ fun DiaryScreen(
     LaunchedEffect(Unit) { while (true) { clock = System.currentTimeMillis(); kotlinx.coroutines.delay(30_000) } }
     val fastText = lastMealAt?.let { clock - it }?.takeIf { selectedDate == LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd")) && it >= com.bytelog.app.data.repository.Fasting.SHOW_AFTER_MS }
         ?.let { "Fasting " + com.bytelog.app.data.repository.Fasting.format(it) }
-    val waterSizes = remember(waterContainers, defaultContainerOz, defaultContainerName) {
+    val waterSizes = remember(defaultContainerOz, defaultContainerName) {
         val out = LinkedHashMap<String, Float>()
-        waterContainers.forEach { c -> if (c.volumeOz >= 1f && kotlin.math.abs(c.volumeOz - defaultContainerOz) >= 0.5f) out.putIfAbsent(c.name, c.volumeOz) }
         listOf("Small glass" to 8f, "Glass" to 12f, "Pint" to 16f, "Large bottle" to 24f, "Quart" to 32f).forEach { (name, oz) ->
             if (kotlin.math.abs(oz - defaultContainerOz) >= 0.5f && out.values.none { kotlin.math.abs(it - oz) < 0.5f }) out[name] = oz
         }
@@ -885,7 +880,7 @@ fun DiaryScreen(
                 .then(Modifier.blurSource(haze))
                 .padding(horizontal = 16.dp)
         ) {
-            // The day, small, so the cards start near the top. Settings, Family and Sparky are in the + menu.
+            // The day, small, so the cards start near the top. Settings, Family and the assistant are in the + menu.
             Box(scrollsList) {
                 com.bytelog.app.ui.diary.CompactDayLine(
                     date = selectedDate,
@@ -972,7 +967,7 @@ fun DiaryScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = com.bytelog.app.Brand.pick("Choose a meal below to start logging. Entries from Sparky Fitness sync automatically.", "Choose a meal below to start logging."),
+                                        text = "Choose a meal below to start logging.",
                                         color = ByteCreamMuted,
                                         fontSize = 13.sp,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center

@@ -20,7 +20,7 @@ class EatenAtTest {
         assertEquals("Dec 31, 2025", EatenAtText.label(EatenAt(LocalDate.of(2025, 12, 31), null), today, false))
     }
 
-    @Test fun timesAreReadFromAnyShapeSparkySends() {
+    @Test fun timesAreReadFromAnyShape() {
         assertEquals(LocalTime.of(8, 15), EatenAtText.parse("08:15"))
         assertEquals(LocalTime.of(8, 15, 30), EatenAtText.parse("08:15:30"))
         assertEquals(LocalTime.of(21, 5), EatenAtText.parse("2026-11-25T21:05:00.000Z"))

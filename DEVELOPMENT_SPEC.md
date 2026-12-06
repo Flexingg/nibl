@@ -1,4 +1,8 @@
 # ByteLog: Engineering & Product Development Specification
+
+> **Historical document.** This is the original spec, written when the app (then ByteLog, later Nibl) was a client
+> for a Sparky Fitness server. The app is now **Salt** and keeps everything on the phone, with no server; see
+> [README.md](README.md). The UX goals below still apply.
 **Platform:** Native Android (Kotlin, Jetpack Compose)  
 **Primary Backend:** Sparky Fitness Server  
 **Design Baseline:** MacroFactor (High-speed UX, multi-add workflows, context-aware input)  

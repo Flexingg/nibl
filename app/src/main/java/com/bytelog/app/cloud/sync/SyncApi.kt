@@ -14,8 +14,8 @@ data class SyncStatus(
 )
 
 /**
- * Keeps Room and the cloud in step (Google Play build: Firestore under the Cor925 account). The Sparky build binds
- * [NoopSyncBackend]: its data lives on the Sparky server.
+ * Keeps Room and the cloud in step (Google Play build: Firestore under the Cor925 account). The open source build binds
+ * [NoopSyncBackend]: its data stays on the phone.
  */
 interface SyncBackend {
     val isAvailable: Boolean

@@ -167,7 +167,7 @@ class DatabaseMigrationTest {
             store.applying { store.deleteLocal("foods", "f1") }
             assertEquals(1, store.outboxCount())
 
-            // Sparky build: no triggers, nothing recorded
+            // The open source build: no triggers, nothing recorded
             com.bytelog.app.cloud.sync.SyncSchema.dropTriggers(room.openHelper.writableDatabase)
             room.weightDao().insertOrUpdate(com.bytelog.app.data.local.model.WeightEntry(entryDate = "2026-11-02", weight = 80f))
             assertEquals(1, store.outboxCount())

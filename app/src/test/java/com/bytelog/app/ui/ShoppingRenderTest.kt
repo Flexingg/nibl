@@ -25,12 +25,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.bytelog.app.data.local.db.ByteLogDatabase
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.FoodItem
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.PlanRepository
 import com.bytelog.app.data.repository.PriceRepository
 import com.bytelog.app.data.repository.SettingsRepository
-import com.bytelog.app.data.repository.SparkyPrice
+import com.bytelog.app.data.repository.StorePrice
 import com.bytelog.app.ui.components.PriceDraft
 import com.bytelog.app.ui.components.PriceForm
 import com.bytelog.app.ui.screens.ShoppingListScreen
@@ -68,10 +69,9 @@ class ShoppingRenderTest {
     @Before fun setUp() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
-        val api = SparkyApiClient(baseUrl = "http://127.0.0.1:9")
-        foods = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, SettingsRepository(context), scope, db.prepBatchDao())
+        foods = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, SettingsRepository(context), scope, db.prepBatchDao())
         plans = PlanRepository(db.plannedEntryDao(), foods)
-        prices = PriceRepository(db.foodPriceDao(), null)
+        prices = PriceRepository(db.foodPriceDao())
         db.foodDao().insertFood(FoodItem("f-yog", "Greek Yogurt", brand = "Fage", servingSize = 170f, servingUnit = "g", calories = 150f))
         fun e(id: String, d: Int, food: String, qty: Float, unit: String, foodId: String? = null, brand: String? = null, meal: String = "Dinner") = FoodEntry(
             id, foodId, food, brand, meal.lowercase(), meal, qty, unit, 300f, 20f, 20f, 10f, LocalDate.now().plusDays(d.toLong()).toString(), FoodEntry.SYNC_STATUS_PENDING_INSERT
@@ -80,10 +80,10 @@ class ShoppingRenderTest {
             (1..4).map { e("b$it", it, "Banana", 1f, "piece", meal = "Breakfast") } +
             listOf(e("s1", 1, "Salmon", 150f, "g"), e("s2", 3, "Salmon", 150f, "g"), e("r1", 2, "Brown Rice", 1f, "cup"), e("r2", 4, "Brown Rice", 1f, "cup"),
                 e("c1", 2, "Chicken Breast", 200f, "g"), e("t1", 4, "Tortillas", 2f, "piece", brand = "Mission")))
-        prices.save(null, "Greek Yogurt", "Fage", SparkyPrice("Costco", 6.49f, 48f, "oz"))
-        prices.save(null, "Banana", null, SparkyPrice("Aldi", 0.25f, 1f, "each"))
-        prices.save(null, "Salmon", null, SparkyPrice("Costco", 12.99f, 1f, "lb"))
-        prices.save(null, "Brown Rice", null, SparkyPrice("Aldi", 2.19f, 2f, "lb"))
+        prices.save(null, "Greek Yogurt", "Fage", StorePrice("Costco", 6.49f, 48f, "oz"))
+        prices.save(null, "Banana", null, StorePrice("Aldi", 0.25f, 1f, "each"))
+        prices.save(null, "Salmon", null, StorePrice("Costco", 12.99f, 1f, "lb"))
+        prices.save(null, "Brown Rice", null, StorePrice("Aldi", 2.19f, 2f, "lb"))
         Unit
     }
 
@@ -193,7 +193,7 @@ class ShoppingRenderTest {
             db.foodDao().insertFood(FoodItem("f-salmon", "Salmon", servingSize = 150f, servingUnit = "g", calories = 310f, protein = 34f, fat = 18f))
             db.foodDao().insertFood(FoodItem("f-rice", "Brown Rice", servingSize = 1f, servingUnit = "cup", calories = 216f, protein = 5f, carbs = 45f, fiber = 3.5f))
             db.foodDao().insertFood(FoodItem("f-chicken", "Chicken Breast", servingSize = 100f, servingUnit = "g", calories = 165f, protein = 31f, fat = 3.6f))
-            prices.save(null, "Chicken Breast", null, SparkyPrice("Costco", 12.99f, 3f, "lb"))
+            prices.save(null, "Chicken Breast", null, StorePrice("Costco", 12.99f, 3f, "lb"))
         }
         val vm = ShoppingListViewModel(plans, prices, foods)
         compose.setContent { ByteLogTheme(darkTheme = false, dynamicColor = false) { ShoppingListScreen(vm, onBack = {}) } }
@@ -208,9 +208,9 @@ class ShoppingRenderTest {
             db.foodDao().insertFood(FoodItem("f-chicken", "Chicken Breast", servingSize = 100f, servingUnit = "g", calories = 165f, protein = 31f, fat = 3.6f))
             db.foodDao().insertFood(FoodItem("f-eggs", "Large Eggs", servingSize = 1f, servingUnit = "each", calories = 72f, protein = 6.3f, fat = 4.8f))
             db.foodDao().insertFood(FoodItem("f-oats", "Rolled Oats", servingSize = 40f, servingUnit = "g", calories = 150f, protein = 5f, carbs = 27f, fiber = 4f))
-            prices.save(null, "Chicken Breast", null, SparkyPrice("Costco", 12.99f, 3f, "lb"))
-            prices.save(null, "Large Eggs", null, SparkyPrice("Aldi", 3.29f, 12f, "each"))
-            prices.save(null, "Rolled Oats", null, SparkyPrice("Aldi", 4.49f, 42f, "oz"))
+            prices.save(null, "Chicken Breast", null, StorePrice("Costco", 12.99f, 3f, "lb"))
+            prices.save(null, "Large Eggs", null, StorePrice("Aldi", 3.29f, 12f, "each"))
+            prices.save(null, "Rolled Oats", null, StorePrice("Aldi", 4.49f, 42f, "oz"))
         }
         val vm = com.bytelog.app.ui.viewmodel.BestValueViewModel(prices, foods)
         compose.setContent {

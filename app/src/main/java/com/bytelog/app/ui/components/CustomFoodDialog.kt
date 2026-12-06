@@ -408,7 +408,7 @@ fun CustomFoodForm(
                     com.bytelog.app.ui.diary.LoadingSpinner(modifier = Modifier.size(20.dp), color = ByteOnTomato)
                 } else {
                     Text(
-                        text = com.bytelog.app.Brand.pick("Save Custom Food to Sparky", "Save Custom Food"),
+                        text = "Save Custom Food",
                         color = ByteOnTomato,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold

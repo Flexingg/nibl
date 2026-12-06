@@ -10,7 +10,7 @@ data class HouseholdServing(val unit: String, val perUnit: Float, val quantity: 
 
 /**
  * Household servings for foods, so logging offers "1 medium", "2 cookies", "1 cup" or "4 oz" instead of the
- * 100 g that nutrition databases describe foods by. They come from the food's own servings (Sparky variants, the
+ * 100 g that nutrition databases describe foods by. They come from the food's own servings (USDA portions, the
  * serving on an Open Food Facts label), typical sizes of whole foods, and sensible portions for generic
  * per-100 g foods.
  */

@@ -27,16 +27,16 @@ android {
         applicationId = "com.bytelog.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = 78
-        versionName = "1.47.0"
+        versionCode = 79
+        versionName = "1.48.0"
     }
 
     // Same flavors and application ids as :app (the Data Layer only pairs a watch app with a phone app of the same
-    // applicationId and signing key): `play` = com.cor925.salt (Salt), `sparky` = com.bytelog.app.
+    // applicationId and signing key): `play` = com.cor925.salt (Salt), `foss` = com.bytelog.app.
     flavorDimensions += "distribution"
     productFlavors {
         create("play") { dimension = "distribution"; applicationId = "com.cor925.salt" }
-        create("sparky") { dimension = "distribution" }
+        create("foss") { dimension = "distribution" }
     }
 
     signingConfigs {

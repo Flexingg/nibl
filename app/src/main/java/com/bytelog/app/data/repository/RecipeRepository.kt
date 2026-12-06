@@ -9,7 +9,6 @@ import com.bytelog.app.data.local.model.MealTemplate
 import com.bytelog.app.data.local.model.RecipeDetails
 import com.bytelog.app.data.local.model.TemplateIngredient
 import com.bytelog.app.data.remote.ChatMessageInput
-import com.bytelog.app.data.remote.SparkyApiClient
 import com.bytelog.app.recipes.ImportedRecipe
 import com.bytelog.app.recipes.IngredientLineParser
 import com.bytelog.app.recipes.IngredientMatch
@@ -84,18 +83,10 @@ class RecipeRepository(
     private val foodDao: FoodDao,
     private val foodRepository: FoodRepository,
     private val mealTemplateRepository: MealTemplateRepository,
-    private val remote: com.bytelog.app.data.remote.DiaryRemote,
+    private val ai: com.bytelog.app.data.remote.DiaryAi,
     private val search: com.bytelog.app.data.remote.FoodSearchRemote
 ) {
-    constructor(
-        recipeDetailsDao: RecipeDetailsDao, ingredientAliasDao: IngredientAliasDao, foodDao: FoodDao, foodRepository: FoodRepository,
-        mealTemplateRepository: MealTemplateRepository, sparkyApiClient: SparkyApiClient
-    ) : this(
-        recipeDetailsDao, ingredientAliasDao, foodDao, foodRepository, mealTemplateRepository,
-        com.bytelog.app.data.remote.SparkyDiaryRemote(sparkyApiClient), com.bytelog.app.data.remote.SparkyFoodSearchRemote(sparkyApiClient)
-    )
-
-    // A separate client with no Sparky auth headers: recipe sites must never see the user's token.
+    // A plain client for recipe sites, with nothing of the user's in it
     private val webClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -176,7 +167,7 @@ class RecipeRepository(
             return@withContext IngredientMatching.matchWith(parsed, alias.toFoodItem(), MatchSource.ALIAS, key = base.key)
         }
 
-        // 2. The user's cached food library, then 3. Sparky / OpenFoodFacts search.
+        // 2. The user's food library, then 3. USDA / Open Food Facts search.
         val candidates = mutableListOf<FoodItem>()
         for (q in IngredientMatching.searchQueries(parsed.name)) {
             candidates += foodDao.searchFoods(q).first()
@@ -210,25 +201,20 @@ class RecipeRepository(
     }
 
     /**
-     * Asks Sparky AI to normalise ingredient lines the deterministic parser could not resolve.
-     * Uses the chat endpoint with the `food` tools: Sparky may search the user's food library and
-     * create foods that don't exist yet (so the match step finds them by name). The review screen
-     * still shows every match before anything is saved as a recipe. The exchange appears in the
-     * user's Sparky chat history.
+     * Asks the user's AI to read ingredient lines the deterministic parser could not resolve. The review screen still
+     * shows every match before anything is saved as a recipe.
      */
     suspend fun aiParseIngredients(lines: List<String>): Result<List<ParsedIngredient>> = withContext(Dispatchers.IO) {
         if (lines.isEmpty()) return@withContext Result.success(emptyList())
         val prompt = buildString {
-            append("You are helping import a recipe into the user's food library. Do not log anything to the diary. ")
-            append("For each ingredient line below: search the user's foods with your food tools; if there is no good match, ")
-            append("create a food for it (nutrition per 100 g, realistic values) so it exists in the library. ")
-            append("Then reply with ONLY a JSON array, one object per line in the same order, with the exact name of the food you matched or created, ")
+            append("You are helping import a recipe into a food-logging app. For each ingredient line below, reply with ONLY a ")
+            append("JSON array, one object per line in the same order, with a plain food name to search for, ")
             append("the quantity as a number, the unit (g, kg, oz, lb, ml, l, tsp, tbsp, cup, or a count word like clove/can/piece), ")
             append("and your best estimate of the weight in grams: ")
             append("[{\"raw\":\"...\",\"name\":\"Chicken Breast\",\"quantity\":1.5,\"unit\":\"lb\",\"grams\":680}].\n\nLines:\n")
             lines.forEachIndexed { i, l -> append(i + 1).append(". ").append(l).append('\n') }
         }
-        val res = remote.sendChatMessage(listOf(ChatMessageInput("user", prompt)), toolCategories = listOf("food"))
+        val res = ai.sendChatMessage(listOf(ChatMessageInput("user", prompt)))
         res.mapCatching { output ->
             val text = output.content
             val jsonText = Regex("""```(?:json)?\s*(\[[\s\S]*?])\s*```""").find(text)?.groupValues?.get(1)
@@ -254,7 +240,7 @@ class RecipeRepository(
     // --- Saving ---
 
     /**
-     * Saves a reviewed recipe: creates any foods Sparky doesn't have yet, creates the
+     * Saves a reviewed recipe: keeps any foods the phone doesn't have yet, creates the
      * template with a nutrition snapshot per ingredient, stores directions locally and
      * remembers each ingredient → food choice.
      */
@@ -264,7 +250,7 @@ class RecipeRepository(
             if (included.isEmpty()) return@withContext Result.failure(IOException("Match at least one ingredient to a food."))
 
             val ingredients = included.map { m ->
-                val food = ensureSparkyFood(m.food!!)
+                val food = m.food!!.also { foodRepository.rememberFood(it) }
                 val macros = m.copy(food = food).macros
                 TemplateIngredient(
                     foodId = food.id,
@@ -284,8 +270,7 @@ class RecipeRepository(
                 servingSize = 1f,
                 servingUnit = "serving",
                 totalServings = draft.servings.coerceAtLeast(1f),
-                foods = ingredients.map { it.first },
-                notes = sparkyNotes(draft)
+                foods = ingredients.map { it.first }
             ).getOrElse { return@withContext Result.failure(it) }
 
             recipeDetailsDao.upsert(
@@ -315,27 +300,12 @@ class RecipeRepository(
         }
     }
 
-    /**
-     * A food by its id, with its default serving and its other servings ("1 cup", "1 clove"): from Sparky, which has
-     * foods made a moment ago, else the phone's copy. Null when neither has it.
-     */
-    suspend fun foodById(id: String): FoodItem? = withContext(Dispatchers.IO) {
-        val local = foodDao.getFoodById(id)
-        val remote = runCatching {
-            val obj = remote.foodJson(id).getOrThrow()
-            val food = com.bytelog.app.data.remote.SparkyFood.parse(obj)
-            val variants = remote.fetchFoodVariants(id).getOrNull().orEmpty()
-            val default = variants.firstOrNull { (it["is_default"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" }
-                ?: (obj["default_variant"] as? JsonObject)
-            val households = default?.let { com.bytelog.app.data.remote.SparkyFood.householdsFrom(it, variants, food.name) }.orEmpty()
-            food.copy(households = households.ifEmpty { food.households }).toFoodItem(local)
-        }.getOrNull()
-        remote?.takeIf { it.calories > 0f || it.protein > 0f || it.carbs > 0f || it.fat > 0f } ?: local ?: remote
-    }
+    /** A food on the phone by its id, with its servings. Null when the phone doesn't have it. */
+    suspend fun foodById(id: String): FoodItem? = withContext(Dispatchers.IO) { foodDao.getFoodById(id) }
 
     /**
      * Whether the user's library already has a food for each of [names] (an ingredient they chose before, a close
-     * match among the phone's foods, or one of their own foods on Sparky). Missing ones come back with have = null.
+     * match among the phone's foods). Missing ones come back with have = null.
      * Checks a few at a time and stops once [missingWanted] are found missing.
      */
     suspend fun pantryCheck(names: List<String>, missingWanted: Int = Int.MAX_VALUE): List<Pair<String, FoodItem?>> = withContext(Dispatchers.IO) {
@@ -352,8 +322,7 @@ class RecipeRepository(
         fun best(foods: List<FoodItem>) = foods.filter { IngredientMatching.score(name, it) >= PANTRY_MATCH }
             .maxByOrNull { IngredientMatching.score(name, it) }
         for (q in IngredientMatching.searchQueries(name).take(2)) best(foodDao.searchFoods(q).first())?.let { return it }
-        val mine = remote.listMyFoods(name, perPage = 15).getOrNull().orEmpty().map { it.toFoodItem() }
-        return best(mine)
+        return null
     }
 
     suspend fun rememberAlias(ingredientName: String, food: FoodItem) = withContext(Dispatchers.IO) {
@@ -370,50 +339,6 @@ class RecipeRepository(
                 fat = food.fat
             )
         )
-    }
-
-    /**
-     * Template ingredients must reference foods that exist in Sparky. Search results from
-     * OpenFoodFacts are proxied, not stored, so copy them into Sparky as custom foods first.
-     */
-    private suspend fun ensureSparkyFood(food: FoodItem): FoodItem {
-        // No server: the food only has to be on the phone
-        if (foodRepository.isLocalOnly) return food.also { foodRepository.rememberFood(it) }
-        if (isSparkyFoodId(food.id)) return food
-        val created = foodRepository.createCustomFood(
-            name = food.name,
-            brand = food.brand,
-            servingSize = food.servingSize,
-            servingUnit = food.servingUnit,
-            calories = food.calories,
-            protein = food.protein,
-            carbs = food.carbs,
-            fat = food.fat,
-            fiber = food.fiber
-        ).getOrElse { throw IOException("Couldn't add ${food.name} to Sparky: ${it.message}", it) }
-        return created
-    }
-
-    /** Short plain-text summary stored in the Sparky template's notes so the web app shows directions too. */
-    private fun sparkyNotes(draft: RecipeDraft): String? {
-        if (draft.steps.isEmpty() && draft.sourceUrl == null && draft.notes.isNullOrBlank()) return null
-        return buildString {
-            draft.sourceUrl?.let { append("Source: ").append(it).append("\n\n") }
-            if (draft.steps.isNotEmpty()) {
-                append("Directions:\n")
-                var section: String? = null
-                var n = 1
-                draft.steps.forEach { step ->
-                    if (step.section != null && step.section != section) {
-                        section = step.section
-                        append('\n').append(step.section).append(":\n")
-                    }
-                    append(n++).append(". ").append(step.text).append('\n')
-                }
-            }
-            draft.notes?.takeIf { it.isNotBlank() }?.let { append("\nNotes:\n").append(it).append('\n') }
-            draft.storageNotes?.takeIf { it.isNotBlank() }?.let { append("\nStorage: ").append(it).append('\n') }
-        }.take(4000)
     }
 
     private fun IngredientAlias.toFoodItem() = FoodItem(
@@ -443,9 +368,7 @@ class RecipeRepository(
             return Result.success(recipe)
         }
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
-        private val uuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
-        fun isSparkyFoodId(id: String): Boolean = uuid.matches(id)
 
         /** Reads at most [max] bytes (InputStream.readNBytes needs API 33). */
         private fun readCapped(input: java.io.InputStream, max: Int): ByteArray {

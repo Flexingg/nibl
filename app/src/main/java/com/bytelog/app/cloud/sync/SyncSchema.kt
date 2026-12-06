@@ -58,7 +58,7 @@ class SyncTable(
  * transaction.
  *
  * The bookkeeping tables are in the schema of both flavors (one Room schema); the triggers are only installed in
- * the Google Play build ([ByteLogDatabase.getDatabase] with `syncTriggers`), so the Sparky build records nothing.
+ * the Google Play build ([ByteLogDatabase.getDatabase] with `syncTriggers`), so the open source build records nothing.
  */
 object SyncSchema {
     const val APPLYING_KEY = "applying"

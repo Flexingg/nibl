@@ -38,7 +38,7 @@ internal object QuickTasks {
     fun encode(cmd: QuickCommand): String = json.encodeToString<QuickCommand>(cmd)
     fun decode(raw: String?): QuickCommand? = raw?.let { runCatching { json.decodeFromString<QuickCommand>(it) }.getOrNull() }
 
-    /** A button that runs [cmd] (already confirmed: it comes from Nibl's own notification). */
+    /** A button that runs [cmd] (already confirmed: it comes from Salt's own notification). */
     fun button(context: Context, label: String, cmd: QuickCommand): NotificationCompat.Action {
         val intent = Intent(context, QuickCommandService::class.java).apply {
             action = QuickCommandService.ACTION_RUN
@@ -159,7 +159,7 @@ internal object QuickTasks {
                 val r = app.caffeineRepository.logCaffeine(cmd.name, cmd.mg, timeHHmm = "")
                 val status = app.caffeineRepository.status.value
                 val body = when {
-                    r.isFailure -> com.bytelog.app.Brand.pick("Saved on the phone; it goes to Sparky next time it's reachable.", "Saved on the phone; it syncs next time it can.")
+                    r.isFailure -> "Saved on the phone; it syncs next time it can."
                     status != null -> "${status.totalTodayMg.roundToInt()} mg today · about ${status.activeMgNow.roundToInt()} mg in your system now, " +
                         "${status.atBedtimeMg.roundToInt()} mg at bedtime"
                     else -> "Logged"

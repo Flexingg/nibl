@@ -17,8 +17,8 @@ import com.bytelog.wear.data.WearSummaryStore
 import com.bytelog.wear.shared.WearTodaySummary
 
 /**
- * Watch face complication for Nibl: displays today's calorie progress arc / remaining calories
- * right on the Pixel Watch face, and taps open directly into the Nibl Wear app.
+ * Watch face complication for Salt: displays today's calorie progress arc / remaining calories
+ * right on the Pixel Watch face, and taps open directly into the Salt Wear app.
  */
 class NiblComplicationService : SuspendingComplicationDataSourceService() {
 
@@ -48,11 +48,11 @@ class NiblComplicationService : SuspendingComplicationDataSourceService() {
         tapAction: PendingIntent?
     ): ComplicationData? {
         val icon = MonochromaticImage.Builder(
-            Icon.createWithResource(this, R.drawable.ic_complication_nibl)
+            Icon.createWithResource(this, R.drawable.ic_complication_salt)
         ).build()
         val label = if (summary.over > 0) "+${summary.over}" else "${summary.left}"
         val contentDesc = PlainComplicationText.Builder(
-            "Nibl: ${summary.eaten} of ${summary.goal} calories, ${summary.left} left"
+            "Salt: ${summary.eaten} of ${summary.goal} calories, ${summary.left} left"
         ).build()
 
         return when (type) {

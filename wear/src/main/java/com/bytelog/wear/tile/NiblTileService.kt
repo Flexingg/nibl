@@ -47,9 +47,9 @@ import kotlin.math.roundToInt
 
 /**
  * Wear OS Tile for Pixel Watch, built with ProtoLayout Material 3 Expressive. It follows the
- * watch's dynamic color theme on Wear OS 6+ (falling back to Nibl's tomato palette) and lays
+ * watch's dynamic color theme on Wear OS 6+ (falling back to Salt's tomato palette) and lays
  * out like the system tiles: a hero data card with the calorie ring, a water card plus a
- * voice "Log food" button beneath it, and an edge-hugging button to Ask Sparky.
+ * voice "Log food" button beneath it, and an edge-hugging button to ask the assistant.
  */
 class NiblTileService : TileService() {
 
@@ -63,7 +63,7 @@ class NiblTileService : TileService() {
         private const val COLOR_WATER_CONTENT = 0xFFDDFFF8.toInt()
         private const val COLOR_WATER_ACCENT = 0xFF8EF1E1.toInt()
 
-        // Mirrors the app's fallback tonal scheme (seeded from Nibl tomato)
+        // Mirrors the app's fallback tonal scheme (seeded from Salt tomato)
         private val FallbackTileColorScheme = ColorScheme(
             primary = 0xFFFFB4A1.toInt().argb,
             primaryDim = 0xFFF2876B.toInt().argb,
@@ -185,7 +185,7 @@ class NiblTileService : TileService() {
         val waterGoalOz = s.waterGoalOz.roundToInt()
 
         primaryLayout(
-            titleSlot = { text("Nibl · ${pct}%".layoutString) },
+            titleSlot = { text("Salt · ${pct}%".layoutString) },
             mainSlot = {
                 Column.Builder()
                     .setWidth(expand())
@@ -238,7 +238,7 @@ class NiblTileService : TileService() {
             },
             bottomSlot = {
                 iconEdgeButton(
-                    onClick = launchClickable(context, "btn_ask_sparky", MainActivity.ACTION_ASK_SPARKY),
+                    onClick = launchClickable(context, "btn_ask_assistant", MainActivity.ACTION_ASK_ASSISTANT),
                     modifier = LayoutModifier.contentDescription(context.getString(com.bytelog.wear.R.string.ask_assistant)),
                     iconContent = { icon(ID_IC_SPARKLE) }
                 )

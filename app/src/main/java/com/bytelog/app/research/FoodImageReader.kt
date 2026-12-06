@@ -113,9 +113,9 @@ object FoodImageReader {
             r.rows.forEachIndexed { i, row ->
                 if (row.section != null && row.section != section) { section = row.section; append("[${row.section}]\n") }
                 append("${i + 1}. ${row.name} — ")
-                append(if (row.amount != null && row.unit != null) "${FoodLibraryTools.num(row.amount)} ${row.unit}" else row.portion ?: "portion not shown")
+                append(if (row.amount != null && row.unit != null) "${num(row.amount)} ${row.unit}" else row.portion ?: "portion not shown")
                 append(": ")
-                append(row.nutrients.entries.joinToString(", ") { (k, v) -> "$k ${FoodLibraryTools.num(v)}" }.ifEmpty { "no nutrients" })
+                append(row.nutrients.entries.joinToString(", ") { (k, v) -> "$k ${num(v)}" }.ifEmpty { "no nutrients" })
                 row.unclear?.let { append(" (unclear: $it)") }
                 append('\n')
             }
@@ -130,3 +130,7 @@ object FoodImageReader {
     private fun JsonObject.s(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
     private fun JsonObject.n(key: String): Double? = (this[key] as? JsonPrimitive)?.let { it.doubleOrNull ?: it.contentOrNull?.toDoubleOrNull() }
 }
+
+private fun num(v: Double?): String = v?.let { d ->
+    if (d == Math.floor(d) && kotlin.math.abs(d) < 1e9) d.toLong().toString() else String.format(java.util.Locale.US, "%.2f", d).trimEnd('0').trimEnd('.')
+} ?: "?"

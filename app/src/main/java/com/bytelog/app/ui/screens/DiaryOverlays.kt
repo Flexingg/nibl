@@ -129,9 +129,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
-import com.bytelog.app.data.remote.deleteWaterLog
-import com.bytelog.app.data.remote.copyMealFromYesterday
-import com.bytelog.app.data.remote.copyMeal
 
 // The sheets and dialogs that open over the diary, kept apart from the screen's layout (DiaryScreen.kt).
 
@@ -191,7 +188,7 @@ internal fun DiaryOverlays(
     quickLogMeal: com.bytelog.app.data.local.model.MealType?,
     snackbarHostState: SnackbarHostState,
     scope: kotlinx.coroutines.CoroutineScope,
-    entryPhotos: com.bytelog.app.data.remote.SparkyEntryPhotos?,
+    entryPhotos: com.bytelog.app.data.remote.EntryPhotos?,
     onEditFood: ((foodId: String) -> Unit)?,
     onOpenRecipe: (templateId: String) -> Unit,
     onImportRecipe: () -> Unit
@@ -215,7 +212,6 @@ internal fun DiaryOverlays(
     val defaultContainerOz by viewModel.defaultContainerOz.collectAsState()
     val defaultContainerName by viewModel.defaultContainerName.collectAsState()
     val waterLogs by viewModel.waterLogsForDate.collectAsState()
-    val waterContainers by viewModel.waterContainers.collectAsState()
     val currentWeight by viewModel.currentWeight.collectAsState()
     val previousWeight by viewModel.previousWeight.collectAsState()
     val weightUnit by viewModel.weightUnit.collectAsState()
@@ -297,7 +293,7 @@ internal fun DiaryOverlays(
                         viewModel.moveEntries(target.entries, targetDate, targetTypeId, targetMealName)
                     }
                 } else {
-                    // A whole meal at its own amount is copied by Sparky; at another amount, food by food
+                    // A whole meal at its own amount is copied as it is; at another amount, food by food
                     if (target.isEntireMeal && scale == 1f) {
                         viewModel.copyMeal(selectedDate, target.sourceMealName, targetDate, targetMealName)
                     } else {
@@ -343,7 +339,6 @@ internal fun DiaryOverlays(
         ) {
             HydrationSheet(
                 todayLogs = waterLogs,
-                containers = waterContainers,
                 currentTotalOz = waterTotalOz,
                 targetOz = waterGoalOz,
                 defaultContainerOz = defaultContainerOz,

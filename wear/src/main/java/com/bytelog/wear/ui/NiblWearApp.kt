@@ -18,11 +18,11 @@ import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.bytelog.wear.MainActivity
 
-private enum class VoiceTarget { ASK_SPARKY, LOG_FOOD }
+private enum class VoiceTarget { ASK_ASSISTANT, LOG_FOOD }
 
 private object WearRoutes {
     const val HOME = "home"
-    const val ASK_SPARKY = "ask_sparky"
+    const val ASK_ASSISTANT = "ask_assistant"
     const val SEARCH_RESULTS = "search_results"
     const val PORTION_EDITOR = "portion_editor"
     const val UNIT_PICKER = "unit_picker"
@@ -40,7 +40,7 @@ fun NiblWearApp(
     val summary by viewModel.summary.collectAsStateWithLifecycle()
     val phoneConnected by viewModel.phoneConnected.collectAsStateWithLifecycle()
     val waterJustLogged by viewModel.waterJustLogged.collectAsStateWithLifecycle()
-    val sparkyState by viewModel.sparky.collectAsStateWithLifecycle()
+    val assistantState by viewModel.assistant.collectAsStateWithLifecycle()
     val pendingApproval by viewModel.pendingApproval.collectAsStateWithLifecycle()
     val searchState by viewModel.search.collectAsStateWithLifecycle()
     val portionState by viewModel.portion.collectAsStateWithLifecycle()
@@ -62,10 +62,10 @@ fun NiblWearApp(
         if (spoken.isEmpty()) return@rememberLauncherForActivityResult
 
         when (target) {
-            VoiceTarget.ASK_SPARKY -> {
-                viewModel.askSparky(spoken)
-                if (navController.currentDestination?.route != WearRoutes.ASK_SPARKY) {
-                    navController.navigate(WearRoutes.ASK_SPARKY)
+            VoiceTarget.ASK_ASSISTANT -> {
+                viewModel.askAssistant(spoken)
+                if (navController.currentDestination?.route != WearRoutes.ASK_ASSISTANT) {
+                    navController.navigate(WearRoutes.ASK_ASSISTANT)
                 }
             }
             VoiceTarget.LOG_FOOD -> {
@@ -80,7 +80,7 @@ fun NiblWearApp(
     fun startVoice(target: VoiceTarget) {
         pendingVoiceTarget = target
         val prompt = when (target) {
-            VoiceTarget.ASK_SPARKY -> askPrompt
+            VoiceTarget.ASK_ASSISTANT -> askPrompt
             VoiceTarget.LOG_FOOD -> "Say a food to log…"
         }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -93,9 +93,9 @@ fun NiblWearApp(
     // Handle direct deep-launch actions from the Wear OS Tile or watch face complication
     LaunchedEffect(launchAction) {
         when (launchAction) {
-            MainActivity.ACTION_ASK_SPARKY -> {
+            MainActivity.ACTION_ASK_ASSISTANT -> {
                 onLaunchActionConsumed()
-                startVoice(VoiceTarget.ASK_SPARKY)
+                startVoice(VoiceTarget.ASK_ASSISTANT)
             }
             MainActivity.ACTION_LOG_FOOD -> {
                 onLaunchActionConsumed()
@@ -119,19 +119,19 @@ fun NiblWearApp(
                         summary = summary,
                         phoneConnected = phoneConnected,
                         waterJustLogged = waterJustLogged,
-                        onAskSparkyVoice = { startVoice(VoiceTarget.ASK_SPARKY) },
+                        onAskAssistantVoice = { startVoice(VoiceTarget.ASK_ASSISTANT) },
                         onLogFoodVoice = { startVoice(VoiceTarget.LOG_FOOD) },
                         onAddWater = { viewModel.addWaterBottle() },
                         onRefresh = { viewModel.refreshToday() }
                     )
                 }
 
-                composable(WearRoutes.ASK_SPARKY) {
-                    AskSparkyScreen(
-                        state = sparkyState,
+                composable(WearRoutes.ASK_ASSISTANT) {
+                    AskAssistantScreen(
+                        state = assistantState,
                         pendingApproval = pendingApproval,
-                        onVoiceReply = { startVoice(VoiceTarget.ASK_SPARKY) },
-                        onSelectOption = { option -> viewModel.askSparky(option) },
+                        onVoiceReply = { startVoice(VoiceTarget.ASK_ASSISTANT) },
+                        onSelectOption = { option -> viewModel.askAssistant(option) },
                         onResolveApproval = { id, approved -> viewModel.resolveApproval(id, approved) },
                         onDone = { navController.popBackStack(WearRoutes.HOME, inclusive = false) }
                     )

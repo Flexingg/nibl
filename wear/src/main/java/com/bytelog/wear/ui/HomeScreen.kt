@@ -51,7 +51,7 @@ fun HomeScreen(
     summary: WearTodaySummary,
     phoneConnected: Boolean,
     waterJustLogged: Boolean,
-    onAskSparkyVoice: () -> Unit,
+    onAskAssistantVoice: () -> Unit,
     onLogFoodVoice: () -> Unit,
     onAddWater: () -> Unit,
     onRefresh: () -> Unit
@@ -88,7 +88,7 @@ fun HomeScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
-                            painter = painterResource(R.drawable.ic_nibl_logo),
+                            painter = painterResource(R.drawable.ic_salt_logo),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -111,19 +111,19 @@ fun HomeScreen(
                 )
             }
 
-            // Ask Sparky: the voice assistant, in its own expressive purple
+            // Ask the assistant: voice questions, in its own expressive purple
             item {
                 Button(
-                    onClick = onAskSparkyVoice,
+                    onClick = onAskAssistantVoice,
                     modifier = Modifier
                         .fillMaxWidth()
                         .transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NiblTones.Sparky.container,
-                        contentColor = NiblTones.Sparky.content,
-                        secondaryContentColor = NiblTones.Sparky.accent,
-                        iconColor = NiblTones.Sparky.accent
+                        containerColor = NiblTones.Assistant.container,
+                        contentColor = NiblTones.Assistant.content,
+                        secondaryContentColor = NiblTones.Assistant.accent,
+                        iconColor = NiblTones.Assistant.accent
                     ),
                     icon = {
                         Icon(

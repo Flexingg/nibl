@@ -275,10 +275,6 @@ private fun Done(modifier: Modifier, d: Phase.Done, onShoppingList: () -> Unit, 
         ) {
             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = cs.primary, modifier = Modifier.size(36.dp))
             Text("Saved ${d.saved} price${if (d.saved == 1) "" else "s"}", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(
-                if (d.onSparky == d.saved) "All saved on your foods in Sparky." else "${d.onSparky} saved in Sparky; the rest on this phone.",
-                color = cs.onSurfaceVariant, fontSize = 14.sp
-            )
             d.notes.take(6).forEach { Text("• $it", color = cs.onSurfaceVariant, fontSize = 12.sp) }
         }
         BigButton(Icons.Default.ArrowForward, "Open the shopping list", primary = true, onClick = onShoppingList)
@@ -427,7 +423,7 @@ private fun FoodPicker(line: ReceiptViewModel.Line, st: ReceiptViewModel.FoodSea
         )
         if (st.mine.isNotEmpty()) SectionLabel("Your foods")
         st.mine.forEach { c -> PickRow(c) { viewModel.pick(line.id, c) } }
-        if (st.online.isNotEmpty()) SectionLabel(com.bytelog.app.Brand.pick("Sparky & Open Food Facts", "Online databases"))
+        if (st.online.isNotEmpty()) SectionLabel("Online databases")
         st.online.forEach { c -> PickRow(c) { viewModel.pick(line.id, c) } }
         if (st.mine.isEmpty() && st.online.isEmpty() && !st.searchingOnline) {
             Text(if (st.query.isBlank()) "Type to search your foods and online." else "Nothing matches \"${st.query}\".", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(4.dp))
@@ -472,7 +468,7 @@ private fun PickRow(c: MatchCandidate, onPick: () -> Unit) {
     }
 }
 
-/** A new food for a receipt line: typed in, made by Sparky's AI from its name, or read from its label. */
+/** A new food for a receipt line: typed in, estimated by the AI from its name, or read from its label. */
 @Composable
 private fun CreateFood(
     f: ReceiptViewModel.NewFood,
@@ -511,10 +507,10 @@ private fun CreateFood(
         f.problem?.takeIf { f.calories.isNotBlank() || f.name.isBlank() }?.let { Text(it, color = cs.error, fontSize = 12.sp) }
         ActionRow {
             if (f.problem == null) Action("Save food", primary = true, onClick = onSave)
-            if (f.name.isNotBlank()) Action(com.bytelog.app.Brand.pick("Fill in with Sparky AI", "Fill in with AI"), primary = f.problem != null, onClick = onAi)
+            if (f.name.isNotBlank()) Action("Fill in with AI", primary = f.problem != null, onClick = onAi)
             Action("Scan its label", onClick = onLabel)
             Action("Cancel", onClick = onCancel)
         }
-        Text(com.bytelog.app.Brand.pick("Saved to your foods in Sparky. Sparky's AI estimates the nutrition from the name if you'd rather not type it.", "Saved to your foods. AI estimates the nutrition from the name if you'd rather not type it."), color = cs.onSurfaceVariant, fontSize = 11.sp)
+        Text("Saved to your foods. AI estimates the nutrition from the name if you'd rather not type it.", color = cs.onSurfaceVariant, fontSize = 11.sp)
     }
 }

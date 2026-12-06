@@ -61,7 +61,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import com.bytelog.app.data.remote.SparkyEntryPhotos
+import com.bytelog.app.data.remote.EntryPhotos
 import com.bytelog.app.ui.theme.ByteCream
 import com.bytelog.app.ui.theme.ByteCreamMuted
 import com.bytelog.app.ui.theme.ByteSurfaceDark
@@ -79,7 +79,7 @@ import java.io.File
 fun FoodEntryPhotosSection(
     entryId: String,
     initialImages: List<String>,
-    entryPhotos: SparkyEntryPhotos,
+    entryPhotos: EntryPhotos,
     onImagesChanged: (List<String>) -> Unit,
     isMealEntry: Boolean = false,
     modifier: Modifier = Modifier
@@ -427,7 +427,7 @@ fun FoodEntryPhotosSection(
 @Composable
 fun EntryPhotoThumbnail(
     relativePath: String,
-    entryPhotos: SparkyEntryPhotos,
+    entryPhotos: EntryPhotos,
     modifier: Modifier = Modifier,
     maxDim: Int = 256
 ) {
@@ -464,7 +464,7 @@ fun EntryPhotoThumbnail(
 @Composable
 private fun FullscreenPhotoDialog(
     relativePath: String,
-    entryPhotos: SparkyEntryPhotos,
+    entryPhotos: EntryPhotos,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {

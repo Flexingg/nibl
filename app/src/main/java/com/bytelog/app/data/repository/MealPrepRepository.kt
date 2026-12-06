@@ -4,7 +4,6 @@ import com.bytelog.app.data.local.db.PrepBatchDao
 import com.bytelog.app.data.local.model.BatchConsumption
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.PrepBatch
-import com.bytelog.app.data.remote.SparkyApiClient
 import com.bytelog.app.recipes.BatchMath
 import com.bytelog.app.recipes.Macros
 import kotlinx.coroutines.CoroutineScope
@@ -59,12 +58,8 @@ data class BatchStatus(
 class MealPrepRepository(
     private val prepBatchDao: PrepBatchDao,
     private val foodRepository: FoodRepository,
-    private val remote: com.bytelog.app.data.remote.DiaryRemote,
     private val appScope: CoroutineScope
 ) {
-    constructor(prepBatchDao: PrepBatchDao, foodRepository: FoodRepository, api: SparkyApiClient, appScope: CoroutineScope) :
-        this(prepBatchDao, foodRepository, com.bytelog.app.data.remote.SparkyDiaryRemote(api), appScope)
-
     val activeBatches: Flow<List<BatchStatus>> = combine(
         prepBatchDao.observeActive(),
         prepBatchDao.observeAllConsumptions()
@@ -107,38 +102,7 @@ class MealPrepRepository(
             ingredientsJson = ingredientsJson
         )
         prepBatchDao.upsert(batch)
-        createSnapshotFoodInBackground(batch)
         batch
-    }
-
-    /**
-     * Keeps a frozen copy of the batch in Sparky as a custom food (so it can be logged from the
-     * web too). It is not added to the local food cache, so it never clutters search.
-     */
-    private fun createSnapshotFoodInBackground(batch: PrepBatch) {
-        // No server: the batch itself is what gets logged (and backed up), so there is no copy to make
-        if (!remote.hasServer) return
-        appScope.launch(Dispatchers.IO) {
-            val weighed = batch.cookedWeightG != null && batch.cookedWeightG > 0f
-            val (size, unit, per) = when {
-                weighed -> Triple(batch.cookedWeightG!!, "g", Macros(batch.calories, batch.protein, batch.carbs, batch.fat))
-                batch.portions != null -> Triple(1f, PrepBatch.UNIT_PORTION, Macros(batch.calories, batch.protein, batch.carbs, batch.fat) / batch.portions.toFloat())
-                else -> Triple(1f, "serving", Macros(batch.calories, batch.protein, batch.carbs, batch.fat))
-            }
-            val res = remote.createCustomFood(
-                name = batch.name,
-                brand = batchLabel(batch),
-                servingSize = size,
-                servingUnit = unit,
-                calories = per.calories,
-                protein = per.protein,
-                carbs = per.carbs,
-                fat = per.fat
-            )
-            res.getOrNull()?.let { food ->
-                prepBatchDao.get(batch.id)?.let { prepBatchDao.upsert(it.copy(sparkyFoodId = food.id)) }
-            }
-        }
     }
 
     /**
@@ -161,7 +125,7 @@ class MealPrepRepository(
         val useGrams = grams != null && batch.cookedWeightG != null
         val entry = FoodEntry(
             id = UUID.randomUUID().toString(),
-            foodId = batch.sparkyFoodId,
+            foodId = batch.serverFoodId,
             foodName = batch.name,
             brandName = batchLabel(batch),
             mealTypeId = mealTypeId,

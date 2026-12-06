@@ -601,7 +601,7 @@ fun ExpressiveTopBar(
             Row(Modifier.layoutId("actions"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 IconButton(onClick = onSync, modifier = Modifier.pressBounce(0.88f).size(44.dp).glass(GlassLevel.Thin, CircleShape)) {
                     if (syncing) MorphingLoadingIndicator(indicatorSize = 30.dp)
-                    else Icon(Icons.Default.Sync, contentDescription = com.bytelog.app.Brand.pick("Sync with Sparky", "Sync"), tint = cs.onSurfaceVariant)
+                    else Icon(Icons.Default.Sync, contentDescription = "Sync", tint = cs.onSurfaceVariant)
                 }
                 if (onFamily != null) {
                     IconButton(onClick = onFamily, modifier = Modifier.pressBounce(0.88f).size(44.dp).glass(GlassLevel.Thin, CircleShape)) {
@@ -609,7 +609,7 @@ fun ExpressiveTopBar(
                     }
                 }
                 IconButton(onClick = onChat, modifier = Modifier.pressBounce(0.88f).size(44.dp).glass(GlassLevel.Thin, CircleShape)) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = com.bytelog.app.Brand.pick("Sparky AI Coach", "AI Coach"), tint = cs.primary)
+                    Icon(Icons.Default.AutoAwesome, contentDescription = "AI Coach", tint = cs.primary)
                 }
                 IconButton(onClick = onSettings, modifier = Modifier.pressBounce(0.88f).size(44.dp).glass(GlassLevel.Thin, CircleShape)) {
                     Icon(Icons.Default.Settings, contentDescription = "Settings", tint = cs.onSurfaceVariant)

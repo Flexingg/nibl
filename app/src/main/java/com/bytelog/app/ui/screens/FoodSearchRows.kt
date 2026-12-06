@@ -102,7 +102,6 @@ import com.bytelog.app.ui.viewmodel.FastSearchViewModel
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.DocumentScanner
-import com.bytelog.app.data.remote.createCustomFood
 
 // The rows of food search results (FastSearchScreen.kt): a food, a saved meal or recipe.
 

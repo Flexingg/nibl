@@ -27,7 +27,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.bytelog.app.data.local.db.ByteLogDatabase
 import com.bytelog.app.data.local.model.MealType
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.HomeTile
 import com.bytelog.app.data.repository.HomeTiles
@@ -76,15 +77,14 @@ class HomeLayoutUiTest {
     fun setUp() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
-        val api = SparkyApiClient(baseUrl = "http://127.0.0.1:9")
         settings = SettingsRepository(context)
-        val repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, settings, scope, db.prepBatchDao())
+        val repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, settings, scope, db.prepBatchDao())
         db.mealTypeDao().insertMealTypes(MealType.DEFAULT_MEAL_TYPES)
-        val templates = MealTemplateRepository(db.mealTemplateDao(), api, scope)
-        val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), repo, templates, api)
-        recipesVm = RecipesViewModel(recipes, MealPrepRepository(db.prepBatchDao(), repo, api, scope), templates, repo)
-        diaryVm = DiaryViewModel(repo, WaterRepository(db.waterLogDao(), api, settings, scope), settings,
-            WeightRepository(db.weightDao(), api, settings, scope), templates, null)
+        val templates = MealTemplateRepository(db.mealTemplateDao(), scope, db.foodEntryDao(), repo)
+        val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), repo, templates, NoAi, NoFoodSearch)
+        recipesVm = RecipesViewModel(recipes, MealPrepRepository(db.prepBatchDao(), repo, scope), templates, repo)
+        diaryVm = DiaryViewModel(repo, WaterRepository(db.waterLogDao(), settings, scope), settings,
+            WeightRepository(db.weightDao(), settings, scope), templates, null)
     }
 
     @After
@@ -263,7 +263,7 @@ class HomeLayoutUiTest {
 
     @Test
     fun theHomeScreenHasASmallDateAndTheMenuHoldsSettingsInTheSavedOrder() {
-        // Search moved to the top of the menu, Ask Sparky hidden
+        // Search moved to the top of the menu, the hidden action left out
         val menu = com.bytelog.app.data.repository.FabMenuLayout.DEFAULT
             .move(com.bytelog.app.data.repository.FabAction.entries.indexOf(com.bytelog.app.data.repository.FabAction.SEARCH), 0)
             .toggle(com.bytelog.app.data.repository.FabAction.ASK, visible = false)
@@ -277,7 +277,7 @@ class HomeLayoutUiTest {
         }
         waitFor { diaryVm.fabMenuLayout.value == menu }
         waitFor { compose.onAllNodesWithText("HYDRATION").fetchSemanticsNodes().isNotEmpty() }
-        // No top bar buttons: sync, Sparky and settings moved out
+        // No top bar buttons (old labels): sync, the assistant and settings moved out
         listOf("Sync with Sparky", "Sparky AI Coach", "Settings").forEach { d ->
             assertTrue("$d is gone from the top", compose.onAllNodesWithContentDescription(d).fetchSemanticsNodes().isEmpty())
         }
@@ -288,7 +288,7 @@ class HomeLayoutUiTest {
 
         compose.onNodeWithContentDescription("Add food").performClick()
         waitFor { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
-        assertTrue("hidden action left out", compose.onAllNodesWithText("Ask Sparky").fetchSemanticsNodes().isEmpty())
+        assertTrue("hidden action left out", compose.onAllNodesWithText(com.bytelog.app.data.repository.FabAction.ASK.label).fetchSemanticsNodes().isEmpty())
         assertTrue("search first, at the top", top("Search food") < top("Settings"))
         shot("home_fab_menu")
         compose.onNodeWithText("Settings").performClick()

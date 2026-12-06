@@ -69,7 +69,7 @@ fun EditFoodEntrySheet(
     onSave: (updatedEntry: FoodEntry) -> Unit,
     onDelete: (entry: FoodEntry) -> Unit,
     onCopy: ((entry: FoodEntry) -> Unit)? = null,
-    entryPhotos: com.bytelog.app.data.remote.SparkyEntryPhotos? = null,
+    entryPhotos: com.bytelog.app.data.remote.EntryPhotos? = null,
     /** Opens the food itself (name, nutrition, picture) in the food editor; hidden for entries without a food. */
     onEditFood: ((foodId: String) -> Unit)? = null,
     onDismiss: () -> Unit

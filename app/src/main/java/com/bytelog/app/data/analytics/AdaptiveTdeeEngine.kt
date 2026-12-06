@@ -61,7 +61,7 @@ object AdaptiveTdeeEngine {
     }
 
     /**
-     * MacroFactor & Sparky-aligned Adaptive TDEE calculation.
+     * MacroFactor-style Adaptive TDEE calculation.
      */
     fun calculate(
         allEntries: List<FoodEntry>,

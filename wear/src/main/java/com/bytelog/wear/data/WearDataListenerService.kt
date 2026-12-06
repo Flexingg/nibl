@@ -15,7 +15,7 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 
 /**
- * Listens for live nutrition updates and RPC replies from the Nibl phone app,
+ * Listens for live nutrition updates and RPC replies from the Salt phone app,
  * refreshing the Wear OS Tile and watch face complication automatically.
  */
 class WearDataListenerService : WearableListenerService() {
@@ -36,11 +36,11 @@ class WearDataListenerService : WearableListenerService() {
     override fun onMessageReceived(messageEvent: MessageEvent) {
         val payload = messageEvent.data.decodeToString()
         when (messageEvent.path) {
-            WearPaths.MSG_SPARKY_REPLY -> {
+            WearPaths.MSG_ASSISTANT_REPLY -> {
                 runCatching { WearJson.decodeFromString<WearAskReply>(payload) }
-                    .getOrNull()?.let { PhoneBridgeClient.onSparkyReply(applicationContext, it) }
+                    .getOrNull()?.let { PhoneBridgeClient.onAssistantReply(applicationContext, it) }
             }
-            WearPaths.MSG_SPARKY_PENDING_APPROVAL -> {
+            WearPaths.MSG_ASSISTANT_PENDING_APPROVAL -> {
                 runCatching { WearJson.decodeFromString<WearPendingApproval>(payload) }
                     .getOrNull()?.let { PhoneBridgeClient.onPendingApproval(it) }
             }

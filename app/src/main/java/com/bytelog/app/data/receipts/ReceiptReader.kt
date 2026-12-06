@@ -2,7 +2,7 @@ package com.bytelog.app.data.receipts
 
 import android.content.Context
 import android.net.Uri
-import com.bytelog.app.data.repository.SparkyPrice
+import com.bytelog.app.data.repository.StorePrice
 import com.bytelog.app.data.repository.ShoppingList
 import com.bytelog.app.recipes.UnitConverter
 import com.google.mlkit.vision.common.InputImage
@@ -66,22 +66,22 @@ object ReceiptPricing {
      * What the line says the food costs, in the food's own [units]: by weight for weighed items, by the pack size in
      * the name, or each. The price is null-free but the amount is left out when it can't be told.
      */
-    fun suggest(item: ReceiptItem, units: List<String>, store: String?): SparkyPrice {
+    fun suggest(item: ReceiptItem, units: List<String>, store: String?): StorePrice {
         item.weight?.let { w ->
             val per = item.pricePerWeightUnit
-            if (per != null) inFoodUnits(1f, w.unit, units)?.let { (q, u) -> return SparkyPrice(store, per, q, u) }
-            inFoodUnits(w.quantity, w.unit, units)?.let { (q, u) -> return SparkyPrice(store, item.price, q, u) }
+            if (per != null) inFoodUnits(1f, w.unit, units)?.let { (q, u) -> return StorePrice(store, per, q, u) }
+            inFoodUnits(w.quantity, w.unit, units)?.let { (q, u) -> return StorePrice(store, item.price, q, u) }
         }
         item.size?.let { s ->
             when (s.unit) {
                 "each", "dozen" -> countUnit(units)?.let { u ->
                     val n = if (s.unit == "dozen") s.quantity * 12f else s.quantity
-                    return SparkyPrice(store, item.unitPrice, n, u)
+                    return StorePrice(store, item.unitPrice, n, u)
                 }
-                else -> inFoodUnits(s.quantity, s.unit, units)?.let { (q, u) -> return SparkyPrice(store, item.unitPrice, q, u) }
+                else -> inFoodUnits(s.quantity, s.unit, units)?.let { (q, u) -> return StorePrice(store, item.unitPrice, q, u) }
             }
         }
-        if (item.count > 1) countUnit(units)?.let { u -> return SparkyPrice(store, item.unitPrice, 1f, u) }
-        return SparkyPrice(store, item.unitPrice)
+        if (item.count > 1) countUnit(units)?.let { u -> return StorePrice(store, item.unitPrice, 1f, u) }
+        return StorePrice(store, item.unitPrice)
     }
 }

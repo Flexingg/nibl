@@ -1,8 +1,9 @@
 package com.bytelog.app.data
 
 import com.bytelog.app.data.local.model.FoodItem
-import com.bytelog.app.data.remote.SparkyApiClient
-import com.bytelog.app.data.remote.SparkyFood
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
+import com.bytelog.app.data.remote.FoodJson
 import com.bytelog.app.recipes.HouseholdServing
 import com.bytelog.app.recipes.HouseholdServings
 import com.bytelog.app.ui.logging.Portion
@@ -69,23 +70,8 @@ class HouseholdServingsTest {
         assertEquals("2 oz", Portion(2f, "oz").label)
     }
 
-    @Test fun sparkysV2SearchGivesTheLabelAndHouseholdServing() {
-        val foods = SparkyApiClient.parseNormalizedFoods(
-            """{"foods":[{"name":"Oreo","brand":"Nabisco","barcode":"044000032029","provider_type":"openfoodfacts",
-                "default_variant":{"serving_size":34,"serving_unit":"g","calories":160,"protein":1,"carbs":25,"fat":7},
-                "variants":[{"serving_size":34,"serving_unit":"g","calories":160,"protein":1,"carbs":25,"fat":7,"is_default":true},
-                            {"serving_size":3,"serving_unit":"cookies","calories":160,"protein":1,"carbs":25,"fat":7,"is_default":false}]}],
-               "pagination":{"page":1,"pageSize":20,"totalCount":1,"hasMore":false}}"""
-        )
-        val oreo = foods.single()
-        assertEquals("off_044000032029", oreo.id)
-        assertEquals(34f, oreo.servingSize, 0f)
-        assertEquals("3 cookies (34 g)", Portions.describe(oreo, Portions.defaultFor(oreo)))
-        assertEquals(53.3f, Portions.macros(oreo, Portion(1f, "cookie")).calories, 0.1f)
-    }
-
     @Test fun theOriginalSearchNoLongerMixesUpPer100AndPerServing() {
-        val foods = SparkyApiClient.parseOffProducts(
+        val foods = FoodJson.parseOffProducts(
             """{"products":[
                 {"code":"1","product_name":"Granola","serving_quantity":"30","serving_size":"1/2 cup (30 g)","nutriments":{"energy-kcal_100g":450,"proteins_100g":10}},
                 {"code":"2","product_name":"Cookies","serving_quantity":28,"serving_size":"2 cookies (28 g)","nutriments":{"energy-kcal_100g":500}},
@@ -101,19 +87,5 @@ class HouseholdServingsTest {
         assertEquals(70f, Portions.macros(cookies, Portion(1f, "cookie")).calories, 0.01f)
         assertEquals(100f, foods[2].servingSize, 0f)
         assertEquals(200f, foods[2].calories, 0f)
-    }
-
-    @Test fun sparkyLibraryVariantsBecomeHouseholdServings() {
-        val json = Json { ignoreUnknownKeys = true }
-        val default = json.parseToJsonElement("""{"serving_size":100,"serving_unit":"g","calories":389,"is_default":true}""").jsonObject
-        val cup = json.parseToJsonElement("""{"serving_size":1,"serving_unit":"cup","calories":307,"is_default":false}""").jsonObject
-        val oz = json.parseToJsonElement("""{"serving_size":1,"serving_unit":"oz","calories":110}""").jsonObject
-        val h = SparkyFood.householdsFrom(default, listOf(default, cup, oz), "Mystery cereal")
-        // The cup is new information; an ounce is just a conversion of grams
-        assertEquals(1, h.size)
-        assertEquals("cup", h[0].unit)
-        assertEquals(307f / 389f, h[0].perUnit, 0.001f)
-        assertNull(SparkyFood.householdsFrom(default, emptyList(), "x").firstOrNull())
-        assertTrue(HouseholdServings.isPer100(FoodItem("x", "x", servingSize = 100f, servingUnit = "g")))
     }
 }

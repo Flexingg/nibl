@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Settings card: the links and shell commands that let a launcher or gesture app (OmniPrompt, XGesture, Tasker)
- * ask Sparky or find a food without opening Nibl.
+ * ask the assistant or find a food without opening Salt.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -61,14 +61,14 @@ fun QuickCommandsCard(settings: SettingsRepository, modifier: Modifier = Modifie
         val k = key
         // Commands that change your data carry the key; without one they ask you to confirm on a notification
         fun link(cmd: String, writes: Boolean, q: String = "%s") =
-            "nibl://$cmd?" + (if (writes && k != null) "key=$k&" else "") + "q=$q"
+            "salt://$cmd?" + (if (writes && k != null) "key=$k&" else "") + "q=$q"
 
         Section("Food")
         Command("Find a food", "Matches with a Log button on each", link("food", false)) { copy(it) }
         Command("Open Fast Search", "Opens ${com.bytelog.app.Brand.APP} with the search typed in", link("search", false)) { copy(it) }
 
         Section("Your day")
-        Command("Today", "Calories left, macros, water, your fast and weight", "nibl://today") { copy(it) }
+        Command("Today", "Calories left, macros, water, your fast and weight", "salt://today") { copy(it) }
         Command("Water", "\"16\", \"500 ml\", \"2 cups\"; nothing for your usual bottle; \"undo\" takes the last one back",
             link("water", true)) { copy(it) }
         Command("Weight", "\"182.4\", \"82.5 kg\", \"182 18%\" (with body fat)", link("weight", true)) { copy(it) }
@@ -85,14 +85,14 @@ fun QuickCommandsCard(settings: SettingsRepository, modifier: Modifier = Modifie
         if (k == null) {
             Text(
                 "Asking ${com.bytelog.app.Brand.ASSISTANT} in the background needs a key, since it can change your diary. Without one, " +
-                    "nibl://ask opens the chat with your question typed in. The key also lets the other commands run " +
+                    "salt://ask opens the chat with your question typed in. The key also lets the other commands run " +
                     "without asking.",
                 color = ByteCreamMuted, fontSize = 12.sp
             )
             Pill("Turn on the key", ByteTomato, filled = true) { scope.launch { settings.newQuickCommandKey() } }
         } else {
-            Command("Ask ${com.bytelog.app.Brand.ASSISTANT}", "The answer arrives as a notification you can reply to", "nibl://ask?key=$k&q=%s") { copy(it) }
-            Command("Ask with web research", "Uses your web research assistant", "nibl://ask?key=$k&web=1&q=%s") { copy(it) }
+            Command("Ask ${com.bytelog.app.Brand.ASSISTANT}", "The answer arrives as a notification you can reply to", "salt://ask?key=$k&q=%s") { copy(it) }
+            Command("Ask with web research", "Uses your web research assistant", "salt://ask?key=$k&web=1&q=%s") { copy(it) }
             Command(
                 "Shell / Shizuku",
                 "For apps that run commands rather than open links. Also WATER, WEIGHT, FAST, CAFFEINE, TODAY, FIND_FOOD",

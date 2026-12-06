@@ -28,10 +28,10 @@ class AppUpdaterTest {
 
     private fun release(tag: String = "v1.27.0", draft: Boolean = false) = """{"tag_name":"$tag","draft":$draft,"prerelease":false,
         "html_url":"https://github.com/Flexingg/nibl/releases/tag/$tag",
-        "body":"## Nibl $tag\n\nTen improvements.\n\n### Photo guesses\n- **Your own model** estimates [photos](https://x.y).\n![shot](https://img)\n\n### 📱 Install\nDownload it below.",
+        "body":"## Salt $tag\n\nTen improvements.\n\n### Photo guesses\n- **Your own model** estimates [photos](https://x.y).\n![shot](https://img)\n\n### 📱 Install\nDownload it below.",
         "assets":[
-          {"name":"Nibl-$tag-debug.apk","size":50,"browser_download_url":"https://dl/debug.apk"},
-          {"name":"Nibl-$tag.apk","size":40,"browser_download_url":"https://dl/release.apk"}]}"""
+          {"name":"Salt-$tag-debug.apk","size":50,"browser_download_url":"https://dl/debug.apk"},
+          {"name":"Salt-$tag.apk","size":40,"browser_download_url":"https://dl/release.apk"}]}"""
 
     private fun updater(current: String = "1.26.0", debug: Boolean = false) =
         AppUpdater(ApplicationProvider.getApplicationContext(), current, debug, apiBase = server.url("").toString().trimEnd('/'))
@@ -108,7 +108,7 @@ class AppUpdaterTest {
         val raw = javaClass.classLoader!!.getResource("update/latest-release.json")!!.readText()
         val info = AppUpdater.parseRelease(Json.parseToJsonElement(raw) as JsonObject, debugBuild = false)!!
         assertEquals("1.29.0", info.version)
-        assertTrue(info.apkUrl.endsWith("Nibl-v1.29.0.apk"))
+        assertTrue(info.apkUrl.endsWith("Nibl-v1.29.0.apk"))   // a real release, from before the name changed
         assertTrue(AppUpdater.isNewer(info.version, "1.28.0"))
     }
 

@@ -7,7 +7,6 @@ import com.bytelog.app.data.local.model.FoodItem
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.MealType
 import com.bytelog.app.data.local.model.WaterLogEntry
-import com.bytelog.app.data.remote.WaterContainer
 import com.bytelog.app.data.local.model.MealTemplate
 import com.bytelog.app.data.local.model.TemplateIngredient
 import com.bytelog.app.data.local.model.WeightEntry
@@ -28,8 +27,6 @@ import com.bytelog.app.data.repository.WeightRepository
 import com.bytelog.app.data.analytics.AdaptiveTdeeCalculation
 import com.bytelog.app.data.analytics.AdaptiveTdeeEngine
 import com.bytelog.app.data.analytics.DayChartPoint
-import com.bytelog.app.data.remote.AdaptiveTdeeResult
-import com.bytelog.app.data.remote.SparkyApiClient
 import com.bytelog.app.ui.components.RecentMealItem
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,11 +49,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
-import com.bytelog.app.data.remote.deleteWaterLog
-import com.bytelog.app.data.remote.copyMealFromYesterday
-import com.bytelog.app.data.remote.copyMeal
-import com.bytelog.app.data.remote.copyAllFromYesterday
-import com.bytelog.app.data.remote.fetchAdaptiveTdee
 
 private data class GoalSettingsData(
     val autoAdjust: Boolean,
@@ -73,7 +65,6 @@ class DiaryViewModel(
     private val settingsRepository: SettingsRepository,
     private val weightRepository: WeightRepository,
     private val mealTemplateRepository: MealTemplateRepository,
-    private val sparkyApiClient: SparkyApiClient? = null,
     private val plans: com.bytelog.app.data.repository.PlanRepository? = null,
     private val prices: com.bytelog.app.data.repository.PriceRepository? = null
 ) : ViewModel() {
@@ -88,8 +79,6 @@ class DiaryViewModel(
 
     private val _syncMessage = MutableSharedFlow<String>()
     val syncMessage: SharedFlow<String> = _syncMessage.asSharedFlow()
-
-    private val _serverAdaptiveTdee = MutableStateFlow<AdaptiveTdeeResult?>(null)
 
     /** Food, water and weight are sent and brought back through one engine, all three at once. */
     private val sync = com.bytelog.app.data.sync.SyncEngine(foodRepository, waterRepository, weightRepository)
@@ -154,47 +143,17 @@ class DiaryViewModel(
         allEntries,
         allWeights,
         _selectedDate,
-        goalSettingsFlow,
-        _serverAdaptiveTdee
-    ) { entries, weights, date, settings, serverRes ->
-        if (serverRes != null && !serverRes.isFallback && serverRes.tdee > 0f) {
-            val recommended = (serverRes.tdee + settings.goalOffset).coerceAtLeast(1200f)
-            val isLbs = settings.weightUnit.equals("lbs", ignoreCase = true)
-            val weeklyDelta = if (serverRes.weightChangeKg != null) {
-                val change = if (isLbs) serverRes.weightChangeKg * 2.20462f else serverRes.weightChangeKg
-                change * (7f / 28f)
-            } else null
-
-            val trend = if (isLbs && serverRes.weightTrend != null) {
-                (serverRes.weightTrend * 2.20462f * 10).roundToInt() / 10f
-            } else {
-                serverRes.weightTrend
-            }
-
-            AdaptiveTdeeCalculation(
-                tdee = serverRes.tdee,
-                confidence = serverRes.confidence,
-                weightTrend = trend,
-                weightChangeRatePerWeek = weeklyDelta,
-                avgDailyIntake = serverRes.avgIntake,
-                recommendedCalories = recommended,
-                goalMode = settings.goalMode,
-                goalOffset = settings.goalOffset,
-                daysOfData = serverRes.daysOfData,
-                isFallback = false,
-                explanation = "Synced with Sparky Adaptive Engine (${serverRes.confidence.lowercase().replaceFirstChar { it.uppercase() }} confidence)"
-            )
-        } else {
-            AdaptiveTdeeEngine.calculate(
-                allEntries = entries,
-                allWeights = weights,
-                targetDateStr = date,
-                goalOffset = settings.goalOffset,
-                goalMode = settings.goalMode,
-                weightUnit = settings.weightUnit,
-                fallbackTdee = settings.fallbackCalories
-            )
-        }
+        goalSettingsFlow
+    ) { entries, weights, date, settings ->
+        AdaptiveTdeeEngine.calculate(
+            allEntries = entries,
+            allWeights = weights,
+            targetDateStr = date,
+            goalOffset = settings.goalOffset,
+            goalMode = settings.goalMode,
+            weightUnit = settings.weightUnit,
+            fallbackTdee = settings.fallbackCalories
+        )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -309,14 +268,11 @@ class DiaryViewModel(
         .flatMapLatest { date -> waterRepository.getTotalWaterOzForDate(date) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0f)
 
-    /** The week of water up to the day shown, oldest first: date and ounces. Days not yet on this phone are fetched once. */
-    private val fetchedWaterDays = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    /** The week of water up to the day shown, oldest first: date and ounces. */
     val waterWeek: StateFlow<List<Pair<String, Float>>> = _selectedDate
         .flatMapLatest { date ->
             val end = runCatching { java.time.LocalDate.parse(date.substringBefore('T')) }.getOrElse { java.time.LocalDate.now() }
             val days = (6 downTo 0).map { end.minusDays(it.toLong()).toString() }
-            val missing = days.dropLast(1).filter { fetchedWaterDays.add(it) }
-            if (missing.isNotEmpty()) viewModelScope.launch { waterRepository.fetchDays(missing) }
             waterRepository.dailyTotalsOz(days.first(), days.last()).map { totals -> days.map { it to (totals[it] ?: 0f) } }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -325,7 +281,6 @@ class DiaryViewModel(
         .flatMapLatest { date -> waterRepository.getLogsForDate(date) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val waterContainers: StateFlow<List<WaterContainer>> = waterRepository.containers
 
     val targetWaterOz: StateFlow<Float> = waterRepository.targetWaterOz
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 64f)
@@ -354,7 +309,6 @@ class DiaryViewModel(
         syncSelectedDate()
         viewModelScope.launch {
             weightRepository.repairKgStoredAsLbs()
-            weightRepository.syncWeightHistory()
         }
     }
 
@@ -504,7 +458,7 @@ class DiaryViewModel(
     /** A new amount or unit for a logged entry, with nutrition worked out again from its food. */
     fun setEntryPortion(entry: FoodEntry, food: FoodItem, portion: com.bytelog.app.ui.logging.Portion) {
         viewModelScope.launch {
-            // The stored entry, since it may have been sent to Sparky (and re-keyed) since it was shown
+            // The stored entry, since it may have changed since it was shown
             val current = foodRepository.getEntry(entry.id)
                 ?: foodRepository.getEntriesForDate(entry.entryDate).first().firstOrNull { it.createdAt == entry.createdAt && it.foodName == entry.foodName }
                 ?: return@launch
@@ -718,7 +672,7 @@ class DiaryViewModel(
                 description = description
             )
             if (result.isSuccess) {
-                _syncMessage.emit(com.bytelog.app.Brand.pick("Saved $mealName as template to Sparky!", "Saved $mealName as a template!"))
+                _syncMessage.emit("Saved $mealName as a template!")
             } else {
                 _syncMessage.emit("Failed to save template: ${result.exceptionOrNull()?.message ?: "Error"}")
             }
@@ -743,7 +697,7 @@ class DiaryViewModel(
                 foods = foods
             )
             if (result.isSuccess) {
-                _syncMessage.emit(com.bytelog.app.Brand.pick("Recipe '$name' created on Sparky!", "Recipe '$name' created!"))
+                _syncMessage.emit("Recipe '$name' created!")
             } else {
                 _syncMessage.emit("Failed to create recipe: ${result.exceptionOrNull()?.message ?: "Error"}")
             }
@@ -805,32 +759,15 @@ class DiaryViewModel(
         }
     }
 
-    /** Brings Sparky's adaptive TDEE for [date] in, unless another day has been chosen since. */
-    private suspend fun refreshServerTdee(date: String) {
-        val client = sparkyApiClient ?: return
-        val res = try { client.fetchAdaptiveTdee(date) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return }
-        if (res.isSuccess && date == _selectedDate.value) _serverAdaptiveTdee.value = res.getOrNull()
-    }
-
     private inline fun syncing(block: () -> Unit) {
         syncsRunning++; _isSyncing.value = true
         try { block() } finally { syncsRunning--; if (syncsRunning == 0) _isSyncing.value = false }
     }
 
-    /**
-     * Brings the day being shown up to date. Food, water, weight and the TDEE estimate don't depend on each other,
-     * so they run side by side; the weight history and its unit repair run once, when the diary opens (see init).
-     */
+    /** Settles the day being shown: changes older versions left waiting for a server are kept on the phone. */
     fun syncSelectedDate() {
         val date = _selectedDate.value
-        viewModelScope.launch {
-            syncing {
-                kotlinx.coroutines.coroutineScope {
-                    launch { refreshServerTdee(date) }
-                    sync.syncDay(date)
-                }
-            }
-        }
+        viewModelScope.launch { syncing { sync.syncDay(date) } }
     }
 
     fun manualSync() {
@@ -838,33 +775,18 @@ class DiaryViewModel(
         viewModelScope.launch {
             syncing {
                 try {
-                    val (day, _) = kotlinx.coroutines.coroutineScope {
-                        val templates = async { runCatching { mealTemplateRepository.refreshTemplates() } }
-                        launch { refreshServerTdee(date) }
-                        sync.syncDay(date) to templates.await()
-                    }
-                    // Anything Sparky still hasn't accepted stays on the phone and is sent again next time
-                    val waiting = day.waiting
-                    val reason = day.pushError?.let { " Sparky said: ${it.take(120)}" } ?: ""
+                    val day = sync.syncDay(date)
                     day.food.fold(
                         onSuccess = { count ->
                             val waterInfo = day.waterOz.getOrNull()?.let { ", ${it.roundToInt()} oz water" } ?: ""
-                            _syncMessage.emit(
-                                if (waiting > 0) "Synced $count foods$waterInfo. $waiting change(s) are kept on this phone and will be sent next sync.$reason"
-                                else com.bytelog.app.Brand.pick("Synced with Sparky: $count foods$waterInfo, everything from this phone is uploaded", "Up to date: $count foods$waterInfo")
-                            )
+                            _syncMessage.emit("Up to date: $count foods$waterInfo")
                         },
-                        onFailure = { err ->
-                            _syncMessage.emit(
-                                "Couldn't ${com.bytelog.app.Brand.pick("reach Sparky", "sync")} (${err.message ?: "connection error"}). Nothing was removed; " +
-                                    (if (waiting > 0) "$waiting change(s) are waiting on this phone." else "your diary is unchanged.")
-                            )
-                        }
+                        onFailure = { err -> _syncMessage.emit("Couldn't refresh the diary (${err.message ?: "unknown error"}).") }
                     )
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _syncMessage.emit("Sync error: ${e.message ?: "Unknown error"}")
+                    _syncMessage.emit("Refresh error: ${e.message ?: "Unknown error"}")
                 }
             }
         }

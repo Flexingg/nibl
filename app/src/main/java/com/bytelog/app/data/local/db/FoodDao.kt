@@ -58,6 +58,10 @@ interface FoodDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFoods(foods: List<FoodItem>)
 
+    /** Foods with exactly this name (any case). */
+    @Query("SELECT * FROM foods WHERE LOWER(name) = LOWER(:name)")
+    suspend fun getFoodsNamed(name: String): List<FoodItem>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFood(food: FoodItem)
 

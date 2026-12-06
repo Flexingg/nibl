@@ -2,11 +2,6 @@ package com.bytelog.app.data.mealie
 
 import kotlinx.serialization.Serializable
 
-enum class MealieSource {
-    DIRECT,
-    SPARKY
-}
-
 @Serializable
 data class MealieConfig(
     val baseUrl: String = "",
@@ -64,8 +59,6 @@ data class MealieRecipeSummary(
     val tags: List<String> = emptyList(),
     val categories: List<String> = emptyList(),
     val calories: Float? = null,
-    val source: MealieSource = MealieSource.DIRECT,
-    val sparkyProviderId: String? = null
 )
 
 @Serializable
@@ -84,8 +77,7 @@ data class MealieRecipeDetail(
     val instructions: List<MealieInstruction> = emptyList(),
     val nutrition: MealieNutrition? = null,
     val notes: List<String> = emptyList(),
-    val tags: List<String> = emptyList(),
-    val source: MealieSource = MealieSource.DIRECT
+    val tags: List<String> = emptyList()
 )
 
 @Serializable

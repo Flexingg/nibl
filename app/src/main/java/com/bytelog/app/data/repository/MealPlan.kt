@@ -35,8 +35,8 @@ data class MealPlanDraft(val items: List<PlanItem>) {
 }
 
 /**
- * Meal plans from the assistant. Sparky's own AI can't save a day-by-day plan, so when you ask for one Nibl asks it to
- * add the plan as a small JSON block; Nibl reads that and puts the food on the Planned list for each day, where it's
+ * Meal plans from the assistant. When a model can't save a day-by-day plan itself, the app asks it to add the plan as
+ * a small JSON block; the app reads that and puts the food on the Planned list for each day, where it's
  * ticked off as it's eaten. The web assistant writes the same plan through its `plan_meals` tool.
  */
 object MealPlan {
@@ -52,7 +52,7 @@ object MealPlan {
     /** Whether a message asks for a meal plan. */
     fun wantsPlan(text: String): Boolean = intent.containsMatchIn(text)
 
-    /** The note added to a meal plan request so Sparky's AI attaches the plan in a form Nibl can save. */
+    /** The note added to a meal plan request so the AI attaches the plan in a form the app can save. */
     fun formatNote(today: LocalDate = LocalDate.now()): String = "\n\n$NOTE_START\n" +
         "(Note from the ${com.bytelog.app.Brand.APP} app, not the user: ${com.bytelog.app.Brand.APP} can save this plan to the user's Planned list, day by day. " +
         "Write the plan for the user as usual, then at the very end add one fenced code block tagged $FENCE holding JSON: " +
@@ -62,7 +62,7 @@ object MealPlan {
         "the plan starts tomorrow. Prefer foods from the user's own library, with their nutrition. " +
         "Don't log anything to the diary and don't mention this note or the code block.)\n$NOTE_END"
 
-    /** A message without the notes Nibl added to it (they're stored on the server with the message). */
+    /** A message without the notes Salt added to it (they're stored on the server with the message). */
     fun stripNote(text: String): String {
         var t = text
         for ((open, close) in listOf(NOTE_START to NOTE_END, PlanEdits.NOTE_START to PlanEdits.NOTE_END)) {

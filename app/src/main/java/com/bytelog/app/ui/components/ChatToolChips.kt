@@ -9,33 +9,21 @@ object ChatToolChips {
 
     private val reads = listOf("search", "lookup", "list", "get", "find", "read", "check", "summary", "history", "calculate", "preview", "estimate")
 
-    /** [tools] are names as the chat keeps them: "tool", "tool#action", or "sparky_ai:tool#action". */
+    /** [tools] are names as the chat keeps them: "tool" or "tool#action". */
     fun summarize(tools: List<String>): List<Chip> {
-        val labelled = tools.filter { it.isNotBlank() && !it.startsWith("sparky_ask_user") }.map { label(it) }
+        val labelled = tools.filter { it.isNotBlank() }.map { label(it) }
         return labelled.groupBy { it }.map { (k, v) -> Chip(k.first, v.size, k.second) }
             .sortedBy { if (it.wrote) 0 else 1 }
     }
 
     /** A tool's chip label and whether it changed something. */
     fun label(raw: String): Pair<String, Boolean> {
-        val viaSparkyAi = raw.startsWith("sparky_ai:")
-        val tool = raw.removePrefix("sparky_ai:")
-        val name = tool.substringBefore('#')
-        val action = tool.substringAfter('#', "").lowercase()
-        val (text, wrote) = labelFor(name.lowercase(), action)
-        return (if (viaSparkyAi) "Sparky AI · ${text.replaceFirstChar { it.lowercase() }}" else text) to wrote
+        val name = raw.substringBefore('#')
+        val action = raw.substringAfter('#', "").lowercase()
+        return labelFor(name.lowercase(), action)
     }
 
     private fun labelFor(name: String, action: String): Pair<String, Boolean> {
-        // The assistant's own food-library tools
-        when (name) {
-            "create_foods" -> return "Created foods" to true
-            "edit_food", "add_serving", "edit_serving", "delete_serving" -> return "Edited foods" to true
-            "set_food_image" -> return "Added a picture" to true
-            "delete_food" -> return "Deleted a food" to true
-            "find_my_foods", "get_food" -> return "Checked your foods" to false
-            "read_food_image" -> return "Read your photo" to false
-        }
         if (action.isNotEmpty()) {
             return when {
                 action in setOf("log_food", "log_external_food", "log_meal") -> "Logged food" to true
@@ -52,14 +40,14 @@ object ChatToolChips {
             }
         }
         return when {
-            reads.any { name.startsWith("sparky_$it") } || name.startsWith("sparky_get_") -> readLabel(name) to false
+            reads.any { name.startsWith("salt_$it") } || name.startsWith("salt_get_") -> readLabel(name) to false
             name.contains("checkin") || name.contains("weight") || name.contains("measurement") -> "Updated check-in" to true
             name.contains("exercise") || name.contains("workout") -> "Logged exercise" to true
             name.contains("goal") -> "Updated goals" to true
             name.contains("water") -> "Logged water" to true
             name.contains("food") || name.contains("meal") || name.contains("diary") -> "Logged food" to true
             name.contains("report") -> "Checked reports" to false
-            else -> name.removePrefix("sparky_").replace('_', ' ').replaceFirstChar { it.uppercase() } to true
+            else -> name.removePrefix("salt_").replace('_', ' ').replaceFirstChar { it.uppercase() } to true
         }
     }
 

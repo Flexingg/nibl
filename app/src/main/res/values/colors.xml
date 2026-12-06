@@ -4,6 +4,8 @@
     <color name="brand_primary">#F2542D</color>
     <color name="brand_primary_dark">#D8421C</color>
     <color name="brand_primary_light">#FF7E5B</color>
+    <!-- The launcher icon's dark background behind the salt shaker. -->
+    <color name="salt_icon_background">#120E1A</color>
     <color name="brand_cream">#FFF4E6</color>
     <color name="brand_cream_translucent">#B3FFF4E6</color>
     <color name="brand_background_dark">#1A1512</color>

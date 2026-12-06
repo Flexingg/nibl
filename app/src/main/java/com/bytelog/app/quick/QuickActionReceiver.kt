@@ -9,7 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/** The buttons on the launcher commands' notifications: Log, Undo, and Approve / Deny for Sparky's changes. */
+/** The buttons on the launcher commands' notifications: Log, Undo, and Approve / Deny for the assistant's changes. */
 class QuickActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_LOG_FOOD = "com.bytelog.app.quick.LOG_FOOD"

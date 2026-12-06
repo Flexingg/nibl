@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /**
- * Periodic WorkManager job (every 2 hours, network required) that syncs both Nibl's diary-to-Health-Connect
+ * Periodic WorkManager job (every 2 hours, network required) that syncs both Salt's diary-to-Health-Connect
  * writer ([HealthConnectSync]) and the extended Health Connect reader/uploader ([HealthConnectExtendedSync])
  * over the last 3 days when background sync is enabled.
  */
@@ -31,7 +31,7 @@ class HealthConnectWorker(
         /**
          * Optional provider hook so Application wiring can supply its singleton [HealthConnectExtendedSync]
          * instance (sharing the in-memory snapshot StateFlow). Falls back to constructing one from
-         * [ByteLogApplication.sparkyApiClient] and [ByteLogApplication.weightRepository].
+         * [ByteLogApplication.weightRepository].
          */
         @Volatile
         var extendedSyncProvider: ((Context) -> HealthConnectExtendedSync)? = null
@@ -64,7 +64,7 @@ class HealthConnectWorker(
         if (!HealthConnectStore.isAvailable(applicationContext)) return Result.success()
 
         val extendedSync = extendedSyncProvider?.invoke(applicationContext)
-            ?: HealthConnectExtendedSync(applicationContext, app.sparkyOrNull, app.weightRepository)
+            ?: HealthConnectExtendedSync(applicationContext, app.weightRepository)
 
         val config = extendedSync.loadConfig()
         if (!config.backgroundSyncEnabled) {
@@ -90,9 +90,9 @@ class HealthConnectWorker(
             }
         }
 
-        // 2. Extended Health Connect -> local snapshot cache + WeightRepository + SparkyFitness (last 3 days)
+        // 2. Extended Health Connect -> local snapshot cache + WeightRepository (last 3 days)
         val extResult = runCatching {
-            extendedSync.syncRecent(days = RECENT_SYNC_DAYS, uploadToSparky = true)
+            extendedSync.syncRecent(days = RECENT_SYNC_DAYS)
         }.getOrNull()
 
         if (extResult == null || extResult.error != null) {

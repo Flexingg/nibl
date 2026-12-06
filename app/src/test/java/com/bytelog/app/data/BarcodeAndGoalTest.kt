@@ -5,7 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.bytelog.app.data.local.db.ByteLogDatabase
 import com.bytelog.app.data.local.model.FoodItem
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Scanning a barcode gives the real product (or nothing), and Sparky's goal is what the diary shows by default. */
+/** Scanning a barcode gives the real product (or nothing), and the saved goal is what the diary shows by default. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class BarcodeAndGoalTest {
@@ -41,18 +41,18 @@ class BarcodeAndGoalTest {
     fun setUp() {
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest) = when (request.path) {
-                "/api/foods/barcode/04963406" -> MockResponse().setBody(
-                    """{"source":"openfoodfacts","food":{"name":"Nutella","brand":"Ferrero","serving_size":15,"serving_unit":"g",
-                        "calories":80,"protein":0.9,"carbs":8.6,"fat":4.6,"dietary_fiber":0.4}}"""
-                )
-                "/api/foods/barcode/11111111" -> MockResponse().setBody(
-                    """{"source":"local","food":{"id":"00000000-0000-4000-8000-000000000042","name":"My Granola","serving_size":50,"serving_unit":"g",
-                        "default_variant":{"id":"v1","serving_size":50,"serving_unit":"g","calories":220,"protein":6,"carbs":30,"fat":8}}}"""
-                )
-                "/api/foods/barcode/99999999" -> MockResponse().setBody("""{"source":"not_found","food":null}""")
-                "/api/foods/barcode/55555555" -> MockResponse().setBody("""{"source":"openfoodfacts","food":{"calories":10}}""")
-                else -> MockResponse().setResponseCode(404)
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val p = request.path.orEmpty()
+                return when {
+                    p.startsWith("/off/api/v2/product/04963406.json") -> MockResponse().setBody(
+                        """{"status":1,"product":{"code":"04963406","product_name":"Nutella","brands":"Ferrero","serving_quantity":15,"serving_size":"15 g",
+                            "nutriments":{"energy-kcal_100g":539,"proteins_100g":6.3,"carbohydrates_100g":57.5,"fat_100g":30.9,"fiber_100g":3.4}}}"""
+                    )
+                    p.startsWith("/off/api/v2/product/55555555.json") -> MockResponse().setBody("""{"status":1,"product":{"nutriments":{"energy-kcal_100g":10}}}""")
+                    p.startsWith("/off/") -> MockResponse().setBody("""{"status":0}""")
+                    p.startsWith("/usda/foods/search") -> MockResponse().setBody("""{"foods":[]}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
             }
         }
         server.start()
@@ -61,7 +61,10 @@ class BarcodeAndGoalTest {
         settings = SettingsRepository(context)
         repo = FoodRepository(
             db.foodDao(), db.foodEntryDao(), db.mealTypeDao(),
-            SparkyApiClient(baseUrl = server.url("").toString().trimEnd('/')), settings, CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            NoAi, com.bytelog.app.data.remote.DirectFoodSearch(
+                usdaKey = null, offBase = server.url("/off").toString().trimEnd('/'), usdaBase = server.url("/usda").toString().trimEnd('/')
+            ),
+            settings, CoroutineScope(SupervisorJob() + Dispatchers.IO)
         )
     }
 
@@ -71,17 +74,10 @@ class BarcodeAndGoalTest {
         val f = repo.lookupBarcode("04963406")!!
         assertEquals("Nutella", f.name)
         assertEquals("Ferrero", f.brand)
-        assertEquals(80f, f.calories, 0f)
+        assertEquals(80.85f, f.calories, 0.01f)                   // 539 kcal per 100 g, 15 g serving
         assertEquals(15f, f.servingSize, 0f)
         assertEquals("off_04963406", f.id)
         assertEquals("04963406", f.barcode)
-    }
-
-    @Test fun aFoodFromTheUsersSparkyLibraryKeepsItsId() = runBlocking {
-        val f = repo.lookupBarcode("11111111")!!
-        assertEquals("My Granola", f.name)
-        assertEquals("00000000-0000-4000-8000-000000000042", f.id)
-        assertEquals(220f, f.calories, 0f)
     }
 
     @Test fun anUnknownBarcodeGivesNothingInsteadOfABlankItem() = runBlocking {
@@ -96,7 +92,7 @@ class BarcodeAndGoalTest {
         assertNull(db.foodDao().getFoodById("old-blank"))
     }
 
-    @Test fun sparkysCalorieGoalIsShownUnlessAutoAdjustIsTurnedOn() = runBlocking {
+    @Test fun theSavedCalorieGoalIsShownUnlessAutoAdjustIsTurnedOn() = runBlocking {
         assertFalse(settings.autoAdjustCalories.first())
         settings.saveMacroTargets(2610f, 190f, 250f, 80f)
         assertEquals(2610f, settings.targetCalories.first(), 0f)

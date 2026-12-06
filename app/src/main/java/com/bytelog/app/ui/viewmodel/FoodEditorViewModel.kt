@@ -3,8 +3,8 @@ package com.bytelog.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bytelog.app.data.local.model.FoodItem
-import com.bytelog.app.data.remote.SparkyFood
-import com.bytelog.app.data.remote.SparkyNutrients
+import com.bytelog.app.data.remote.LibraryFood
+import com.bytelog.app.data.remote.FoodNutrients
 import com.bytelog.app.data.repository.FoodRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
-import com.bytelog.app.data.remote.deleteFood
 
 /** The editor's fields as typed. Numbers stay text until saved so a half-typed "1." isn't fought. */
 data class FoodForm(
@@ -58,7 +57,7 @@ data class FoodForm(
             return m > 0f && abs(c - m) > 25f && abs(c - m) > 0.2f * maxOf(c, m)
         }
 
-    fun nutrients() = SparkyNutrients(
+    fun nutrients() = FoodNutrients(
         servingSize = f(servingSize) ?: 100f,
         servingUnit = servingUnit.trim(),
         calories = f(calories) ?: 0f,
@@ -76,7 +75,7 @@ data class FoodForm(
             return if (r == r.toLong().toFloat()) r.toLong().toString() else String.format(Locale.US, "%.2f", r).trimEnd('0').trimEnd('.')
         }
 
-        fun from(food: SparkyFood) = FoodForm(
+        fun from(food: LibraryFood) = FoodForm(
             name = food.name, brand = food.brand.orEmpty(), barcode = food.barcode.orEmpty(),
             servingSize = num(food.nutrients.servingSize), servingUnit = food.nutrients.servingUnit,
             calories = num(food.nutrients.calories), protein = num(food.nutrients.protein),
@@ -114,7 +113,7 @@ data class FoodEditorState(
     val canSave get() = !loading && !saving && food != null && form.problem == null && (dirty || !owned)
 }
 
-/** Loads a food from Sparky, edits it and saves it back (or as the user's own copy). */
+/** Loads a food, edits it and saves it back (or, for a product kept from search, as the user's own copy). */
 class FoodEditorViewModel(
     private val foodRepository: FoodRepository,
     private val foodId: String,
@@ -141,22 +140,21 @@ class FoodEditorViewModel(
     /** The units a price can use: the food's own, as saved. */
     val priceUnits: List<String> get() {
         val f = _state.value.food ?: return emptyList()
-        val item = f.sparky?.toFoodItem(f.local) ?: f.local ?: return emptyList()
+        val item = f.food?.toFoodItem(f.local) ?: f.local ?: return emptyList()
         return com.bytelog.app.data.repository.ShoppingList.priceUnits(item)
     }
 
     private fun priceTarget(): Triple<String?, String, String?>? {
         val f = _state.value.food ?: return null
-        val sp = f.sparky
-        return if (sp != null) Triple(sp.id, sp.name, sp.brand) else f.local?.let { Triple(it.id, it.name, it.brand) }
+        return f.local?.let { Triple(it.id, it.name, it.brand) }
     }
 
     private fun loadPrice() {
         val repo = prices ?: return
         val (id, name, brand) = priceTarget() ?: return
         viewModelScope.launch {
-            val p = runCatching { repo.load(id, name, brand) }.getOrNull()
-            val d = com.bytelog.app.ui.components.PriceDraft.from(p?.toSparky())
+            val p = runCatching { repo.get(id, name, brand) }.getOrNull()
+            val d = com.bytelog.app.ui.components.PriceDraft.from(p?.toStorePrice())
             _price.update { it.copy(draft = d, saved = d) }
         }
     }
@@ -168,8 +166,8 @@ class FoodEditorViewModel(
         if (d.problem(priceUnits) != null) return
         _price.update { it.copy(saving = true, status = null) }
         viewModelScope.launch {
-            val r = repo.save(id?.takeIf { com.bytelog.app.data.repository.PriceRepository.isSparkyId(it) }, name, brand, d.toPrice())
-            _price.update { it.copy(saving = false, saved = d, status = r.problem ?: if (r.price == null) "Price cleared" else com.bytelog.app.Brand.pick("Saved to Sparky", "Saved")) }
+            val r = runCatching { repo.save(id, name, brand, d.toPrice()) }
+            _price.update { it.copy(saving = false, saved = d, status = r.exceptionOrNull()?.let { e -> e.message ?: "Couldn't save the price" } ?: if (r.getOrNull() == null) "Price cleared" else "Saved") }
         }
     }
 
@@ -180,12 +178,12 @@ class FoodEditorViewModel(
         viewModelScope.launch {
             foodRepository.loadFoodForEditing(foodId)
                 .onSuccess { f ->
-                    val form = f.sparky?.let { FoodForm.from(it) } ?: f.local?.let { FoodForm.from(it) } ?: FoodForm()
+                    val form = f.food?.let { FoodForm.from(it) } ?: f.local?.let { FoodForm.from(it) } ?: FoodForm()
                     _state.update { it.copy(loading = false, food = f, form = form, original = form) }
                     loadPrice()
                 }
                 .onFailure { e ->
-                    _state.update { it.copy(loading = false, loadError = e.message ?: com.bytelog.app.Brand.pick("Couldn't reach Sparky", "Couldn't load the food")) }
+                    _state.update { it.copy(loading = false, loadError = e.message ?: "Couldn't load the food") }
                 }
         }
     }
@@ -211,29 +209,13 @@ class FoodEditorViewModel(
             ).onSuccess { saved ->
                 _state.update { it.copy(saving = false, finished = true, savedFood = saved) }
             }.onFailure { e ->
-                _state.update { it.copy(saving = false, saveError = e.message ?: com.bytelog.app.Brand.pick("Couldn't save to Sparky", "Couldn't save")) }
+                _state.update { it.copy(saving = false, saveError = e.message ?: "Couldn't save") }
             }
         }
     }
 
-    /** Picture upload status for the editor: null idle, otherwise what's happening or what went wrong. */
-    private val _pictureStatus = MutableStateFlow<String?>(null)
-    val pictureStatus: StateFlow<String?> = _pictureStatus.asStateFlow()
-
-    /** Replaces the food's picture on Sparky (only the user's own foods can be changed). */
-    fun setPicture(jpeg: ByteArray?) {
-        val id = _state.value.food?.sparky?.id?.takeIf { _state.value.owned } ?: return
-        if (jpeg == null) { _pictureStatus.value = "Couldn't read that photo"; return }
-        _pictureStatus.value = "Uploading picture…"
-        viewModelScope.launch {
-            foodRepository.setFoodPicture(id, jpeg)
-                .onSuccess { _pictureStatus.value = "Picture saved" }
-                .onFailure { e -> _pictureStatus.value = e.message ?: "Couldn't save the picture" }
-        }
-    }
-
     fun delete(hideOnly: Boolean) {
-        val id = _state.value.food?.sparky?.id ?: return
+        val id = _state.value.food?.local?.id ?: return
         _state.update { it.copy(saving = true, saveError = null) }
         viewModelScope.launch {
             foodRepository.deleteFood(id, hideOnly)
@@ -243,9 +225,9 @@ class FoodEditorViewModel(
     }
 }
 
-/** The user's own foods on Sparky, searchable. */
+/** The user's own foods, searchable. */
 class MyFoodsViewModel(private val foodRepository: FoodRepository) : ViewModel() {
-    data class State(val loading: Boolean = true, val error: String? = null, val foods: List<SparkyFood> = emptyList(), val query: String = "")
+    data class State(val loading: Boolean = true, val error: String? = null, val foods: List<LibraryFood> = emptyList(), val query: String = "")
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -265,7 +247,7 @@ class MyFoodsViewModel(private val foodRepository: FoodRepository) : ViewModel()
             _state.update { it.copy(loading = true, error = null) }
             foodRepository.myFoods(_state.value.query)
                 .onSuccess { list -> _state.update { it.copy(loading = false, foods = list) } }
-                .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: com.bytelog.app.Brand.pick("Couldn't reach Sparky", "Couldn't load the food")) } }
+                .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: "Couldn't load the food") } }
         }
     }
 }

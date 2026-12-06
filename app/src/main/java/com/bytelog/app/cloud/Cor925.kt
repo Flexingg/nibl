@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
  * Cor925: the one account shared by every Cor925 app (Word, Salt, ...). It is a Firebase Auth user in the shared
  * project `cor-1-9-25`; each app keeps its data under `users/{uid}/apps/{app}` in Firestore (see docs/cor925.md).
  *
- * Flavor-neutral: the `play` flavor provides a Firebase + Credential Manager [AccountManager], the `sparky` flavor
- * (self-hosted Sparky Fitness) [NoopAccountManager]. Both come from `CloudFlavor.accountManager` in their source set.
+ * Flavor-neutral: the `play` flavor provides a Firebase + Credential Manager [AccountManager], the `foss` flavor
+ * (no account) [NoopAccountManager]. Both come from `CloudFlavor.accountManager` in their source set.
  */
 object Cor925 {
     /** The `apps.{key}` flag on `users/{uid}` and the `users/{uid}/apps/{key}` namespace. */
@@ -17,7 +17,7 @@ object Cor925 {
 
     const val SITE_URL = "https://cor925.com"
     const val APP_URL = "https://salt.cor925.com"
-    const val PRIVACY_URL = "https://cor925.com/privacy"
+    const val PRIVACY_URL = "https://cor925.com/salt/privacy"
     const val DELETE_ACCOUNT_URL = "https://cor925.com/delete-account"
     const val SUPPORT_EMAIL = "support@cor925.com"
 }
@@ -38,7 +38,7 @@ sealed interface SignInResult {
 
 /** Sign-in state and actions for the Cor925 account. */
 interface AccountManager {
-    /** False when this build has no Cor925 account (the self-hosted Sparky build), or it isn't configured yet. */
+    /** False when this build has no Cor925 account (the open source build), or it isn't configured yet. */
     val isAvailable: Boolean
 
     /** The signed-in account, or null. */

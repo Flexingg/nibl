@@ -41,7 +41,7 @@ class BatchMathTest {
         assertEquals(5, BatchMath.defaultPortions(10f, 0.5f))
     }
 
-    @Test fun templateTotalsFromSparkyRows() {
+    @Test fun templateTotalsFromRows() {
         val foods = """[
           {"food_id":"a","food_name":"Chicken Breast","quantity":680,"unit":"g","serving_size":100,"serving_unit":"g","calories":165,"protein":31,"carbs":0,"fat":3.6},
           {"food_id":"b","food_name":"Rice","quantity":2,"unit":"serving","serving_size":45,"serving_unit":"g","calories":160,"protein":3,"carbs":35,"fat":0.5},

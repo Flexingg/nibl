@@ -3,53 +3,52 @@ package com.bytelog.app.data.repository
 import com.bytelog.app.data.local.db.MealTemplateDao
 import com.bytelog.app.data.local.model.MealTemplate
 import com.bytelog.app.data.local.model.TemplateIngredient
-import com.bytelog.app.data.remote.SparkyApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Meal templates and recipes' foods, kept in Room. */
 class MealTemplateRepository(
     private val mealTemplateDao: MealTemplateDao,
-    private val remote: com.bytelog.app.data.remote.MealsRemote,
     private val appScope: CoroutineScope,
-    /** Without a server, the diary a template is made from or logged to (the Google Play build). */
-    private val localDiary: LocalMealDiary? = null
+    /** The diary a template is made from or logged to. */
+    private val localDiary: LocalMealDiary
 ) {
-    constructor(mealTemplateDao: MealTemplateDao, api: SparkyApiClient, appScope: CoroutineScope) :
-        this(mealTemplateDao, com.bytelog.app.data.remote.SparkyMealsRemote(api), appScope)
+    /** On the phone's diary: [foodEntryDao] for a meal's entries, [foodRepository] for logging. */
+    constructor(
+        mealTemplateDao: MealTemplateDao,
+        appScope: CoroutineScope,
+        foodEntryDao: com.bytelog.app.data.local.db.FoodEntryDao,
+        foodRepository: FoodRepository
+    ) : this(mealTemplateDao, appScope, object : LocalMealDiary {
+        override suspend fun mealEntries(date: String, mealName: String) =
+            foodEntryDao.getEntriesForDateOnce(date).filter {
+                it.syncStatus != com.bytelog.app.data.local.model.FoodEntry.SYNC_STATUS_PENDING_DELETE &&
+                    it.mealName.trim().equals(mealName.trim(), ignoreCase = true)
+            }
 
-    /**
-     * What a template needs from the diary when there is no server to do it: the entries of one meal (to make a
-     * template from) and logging a template's foods as entries.
-     */
+        override suspend fun logFoods(
+            foods: List<com.bytelog.app.data.local.model.TemplateIngredient>, scale: Float, date: String, mealTypeId: String?, mealName: String
+        ) = foodRepository.commitMultiAdd(foods.map { f ->
+            com.bytelog.app.data.local.model.FoodEntry(
+                id = java.util.UUID.randomUUID().toString(), foodId = f.foodId, foodName = f.foodName,
+                mealTypeId = mealTypeId ?: mealName.lowercase(), mealName = mealName,
+                quantity = f.quantity * scale, unit = f.unit,
+                calories = f.calories * scale, protein = f.protein * scale, carbs = f.carbs * scale, fat = f.fat * scale,
+                entryDate = date.substringBefore("T")
+            )
+        })
+    })
+
+    /** What a template needs from the diary: the entries of one meal (to make a template from), and logging foods. */
     interface LocalMealDiary {
         suspend fun mealEntries(date: String, mealName: String): List<com.bytelog.app.data.local.model.FoodEntry>
         suspend fun logFoods(foods: List<TemplateIngredient>, scale: Float, date: String, mealTypeId: String?, mealName: String)
     }
 
-    private val local get() = !remote.hasServer
-
     val templates: Flow<List<MealTemplate>> = mealTemplateDao.getAllTemplates()
-
-    init {
-        refreshTemplates()
-    }
-
-    fun refreshTemplates() {
-        if (local) return
-        appScope.launch(Dispatchers.IO) {
-            val remoteResult = remote.fetchMealTemplates()
-            if (remoteResult.isSuccess) {
-                val list = remoteResult.getOrDefault(emptyList())
-                if (list.isNotEmpty()) {
-                    mealTemplateDao.insertTemplates(list)
-                }
-            }
-        }
-    }
 
     suspend fun createTemplateFromDiary(
         date: String,
@@ -58,12 +57,7 @@ class MealTemplateRepository(
         description: String? = null,
         isPublic: Boolean = false
     ): Result<String> = withContext(Dispatchers.IO) {
-        if (local) return@withContext createLocalFromDiary(date, mealName, description, isPublic)
-        val result = remote.createMealFromDiary(date, mealType, mealName, description, isPublic)
-        if (result.isSuccess) {
-            refreshTemplates()
-        }
-        result
+        createLocalFromDiary(date, mealName, description, isPublic)
     }
 
     suspend fun createRecipeTemplate(
@@ -75,22 +69,7 @@ class MealTemplateRepository(
         foods: List<TemplateIngredient>,
         notes: String? = null
     ): Result<String> = withContext(Dispatchers.IO) {
-        if (local) return@withContext Result.success(
-            saveLocal(name, description, servingSize, servingUnit, totalServings, foods, isPublic = false)
-        )
-        val result = remote.createMealTemplate(
-            name = name,
-            description = description,
-            servingSize = servingSize,
-            servingUnit = servingUnit,
-            totalServings = totalServings,
-            foods = foods,
-            notes = notes
-        )
-        if (result.isSuccess) {
-            refreshTemplates()
-        }
-        result
+        Result.success(saveLocal(name, description, servingSize, servingUnit, totalServings, foods, isPublic = false))
     }
 
     suspend fun logTemplateToDiary(
@@ -100,22 +79,13 @@ class MealTemplateRepository(
         date: String,
         quantity: Float = 1f
     ): Result<Boolean> = withContext(Dispatchers.IO) {
-        if (local) return@withContext logLocal(templateId, mealType, mealTypeId, date, quantity)
-        remote.logMealTemplate(
-            templateId = templateId,
-            mealType = mealType,
-            mealTypeId = mealTypeId,
-            date = date,
-            quantity = quantity
-        )
+        logLocal(templateId, mealType, mealTypeId, date, quantity)
     }
 
     suspend fun deleteTemplate(templateId: String): Result<Boolean> = withContext(Dispatchers.IO) {
         mealTemplateDao.deleteTemplate(templateId)
-        if (local) Result.success(true) else remote.deleteMealTemplate(templateId)
+        Result.success(true)
     }
-
-    // ----- no server: templates live in Room only -------------------------------------------------------------
 
     private suspend fun saveLocal(
         name: String, description: String?, servingSize: Float, servingUnit: String, totalServings: Float,
@@ -126,7 +96,7 @@ class MealTemplateRepository(
             MealTemplate(
                 id = id, name = name, description = description, servingSize = servingSize, servingUnit = servingUnit,
                 totalServings = totalServings.takeIf { it > 0f } ?: 1f,
-                // The whole recipe, as Sparky reports templates (screens divide by the servings)
+                // The whole recipe (screens divide by the servings)
                 calories = foods.sumOf { it.calories.toDouble() }.toFloat(),
                 protein = foods.sumOf { it.protein.toDouble() }.toFloat(),
                 carbs = foods.sumOf { it.carbs.toDouble() }.toFloat(),
@@ -140,7 +110,7 @@ class MealTemplateRepository(
     }
 
     private suspend fun createLocalFromDiary(date: String, mealName: String, description: String?, isPublic: Boolean): Result<String> {
-        val diary = localDiary ?: return Result.failure(IllegalStateException("No diary to make the meal from"))
+        val diary = localDiary
         val entries = diary.mealEntries(date, mealName)
         if (entries.isEmpty()) return Result.failure(IllegalStateException("$mealName is empty on $date"))
         val foods = entries.map {
@@ -150,7 +120,7 @@ class MealTemplateRepository(
     }
 
     private suspend fun logLocal(templateId: String, mealType: String, mealTypeId: String?, date: String, quantity: Float): Result<Boolean> {
-        val diary = localDiary ?: return Result.failure(IllegalStateException("No diary to log to"))
+        val diary = localDiary
         val template = mealTemplateDao.getTemplateById(templateId).first() ?: return Result.failure(IllegalStateException("Meal not found"))
         val foods = com.bytelog.app.recipes.TemplateNutrition.parseRows(template.foodsJson).mapNotNull { row ->
             val per = row.per ?: return@mapNotNull null
@@ -166,7 +136,7 @@ class MealTemplateRepository(
     }
 
     companion object {
-        /** A template's ingredients in the shape Sparky keeps them (`foods` of a meal), so every screen reads both alike. */
+        /** A template's ingredients as JSON (`foods` of a meal, the shape every screen reads). */
         fun foodsJson(foods: List<TemplateIngredient>): String = kotlinx.serialization.json.buildJsonArray {
             foods.forEach { ing ->
                 add(kotlinx.serialization.json.buildJsonObject {

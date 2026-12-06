@@ -7,12 +7,13 @@ import com.bytelog.app.data.local.db.ByteLogDatabase
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.FoodItem
 import com.bytelog.app.data.local.model.MealType
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.PlanRepository
 import com.bytelog.app.data.repository.PriceRepository
 import com.bytelog.app.data.repository.SettingsRepository
-import com.bytelog.app.data.repository.SparkyPrice
+import com.bytelog.app.data.repository.StorePrice
 import com.bytelog.app.ui.viewmodel.FastSearchViewModel
 import com.bytelog.app.ui.viewmodel.ShoppingListViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -25,10 +26,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,62 +41,46 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentLinkedQueue
 
-/** Planning several days at once, copying a plan, and store and price saved on Sparky foods (same sandbox as the other Robolectric tests). */
+/** Planning several days at once, copying a plan, and store and price saved with foods (same sandbox as the other Robolectric tests). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi")
 class PlanningAndPricesTest {
     private val yogurtId = "11111111-2222-3333-4444-555555555555"
-    private val sharedId = "99999999-2222-3333-4444-555555555555"
-    private lateinit var server: MockWebServer
+    /** The AI reads one label: a protein granola. Everything else fails. */
+    private val ai = object : com.bytelog.app.data.remote.DiaryAi by NoAi {
+        override suspend fun scanNutritionLabel(imageBase64: String, mimeType: String) = Result.success(
+            com.bytelog.app.data.remote.LabelScan("Protein Granola", "Bear", 45f, "g", 200f, 12f, 24f, 7f, 4f)
+        )
+    }
+
+    /** Food search beyond the phone knows chickpeas. */
+    private val search = object : com.bytelog.app.data.remote.FoodSearchRemote {
+        override suspend fun searchServerFoods(query: String): Result<List<FoodItem>> = Result.success(
+            if (query.contains("chickpeas", ignoreCase = true)) listOf(FoodItem("usda_555", "Chickpeas", brand = "Goya", servingSize = 130f, calories = 110f, protein = 6f, carbs = 20f, fat = 2f))
+            else emptyList()
+        )
+        override suspend fun searchOpenFoodFacts(query: String, page: Int): Result<List<FoodItem>> = Result.success(emptyList())
+        override suspend fun getFoodByBarcode(barcode: String): Result<FoodItem?> = Result.success(null)
+    }
     private lateinit var db: ByteLogDatabase
     private lateinit var foods: FoodRepository
     private lateinit var plans: PlanRepository
     private lateinit var prices: PriceRepository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val puts = ConcurrentLinkedQueue<String>()
     private val today = LocalDate.now()
-    @Volatile private var variantCustom = """{"Omega 3":"1.2"}"""
 
     @Before fun setUp() = runBlocking {
-        server = MockWebServer()
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                val path = request.path.orEmpty()
-                return when {
-                    path.startsWith("/api/foods/food-variants?food_id=$yogurtId") -> MockResponse().setBody(
-                        """[{"id":"v-other","food_id":"$yogurtId","is_default":false,"custom_nutrients":{}},
-                            {"id":"v-yog","food_id":"$yogurtId","is_default":true,"custom_nutrients":$variantCustom}]"""
-                    )
-                    path.startsWith("/api/foods/food-variants?food_id=$sharedId") -> MockResponse().setBody("""[{"id":"v-shared","is_default":true,"custom_nutrients":null}]""")
-                    path == "/api/foods/food-variants/v-yog" && request.method == "PUT" -> {
-                        val body = request.body.readUtf8(); puts += body
-                        variantCustom = (Json.parseToJsonElement(body).jsonObject["custom_nutrients"] as JsonObject).toString()
-                        MockResponse().setBody("{}")
-                    }
-                    path.startsWith("/api/foods/foods-paginated") && path.contains("searchTerm=chickpeas") -> MockResponse().setBody(
-                        """{"foods":[{"id":"55555555-2222-3333-4444-555555555555","name":"Chickpeas","brand":"Goya","default_variant":{"calories":110,"protein":6,"carbs":20,"fat":2,"serving_size":130,"serving_unit":"g"}}]}"""
-                    )
-                    path.startsWith("/api/foods/foods-paginated") -> MockResponse().setBody("""{"foods":[]}""")
-                    path == "/api/foods/scan-label" -> MockResponse().setBody("""{"name":"Protein Granola","brand":"Bear","serving_size":45,"serving_unit":"g","calories":200,"protein":12,"carbs":24,"fat":7,"fiber":4}""")
-                    request.method == "POST" && path == "/api/foods" -> MockResponse().setResponseCode(201).setBody("""{"id":"77777777-2222-3333-4444-555555555555"}""")
-                    path == "/api/foods/food-variants/v-shared" -> MockResponse().setResponseCode(403).setBody("""{"error":"Forbidden: You do not have permission to update this food variant."}""")
-                    else -> MockResponse().setResponseCode(404)
-                }
-            }
-        }
-        server.start()
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
-        val api = SparkyApiClient(baseUrl = server.url("").toString().trimEnd('/'))
-        foods = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, SettingsRepository(context), scope, db.prepBatchDao())
+        foods = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), ai, search, SettingsRepository(context), scope, db.prepBatchDao())
         plans = PlanRepository(db.plannedEntryDao(), foods)
-        prices = PriceRepository(db.foodPriceDao(), api) { LocalDate.of(2026, 11, 14) }
+        prices = PriceRepository(db.foodPriceDao())
         db.mealTypeDao().insertMealTypes(MealType.DEFAULT_MEAL_TYPES)
         db.foodDao().insertFood(FoodItem(yogurtId, "Greek Yogurt", brand = "Fage", servingSize = 170f, servingUnit = "g", calories = 150f, protein = 15f, carbs = 6f, fat = 5f))
     }
 
-    @After fun tearDown() { server.shutdown(); db.close(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    @After fun tearDown() { db.close(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
 
     private fun day(n: Int) = today.plusDays(n.toLong()).toString()
 
@@ -147,43 +128,22 @@ class PlanningAndPricesTest {
         assertEquals(6, db.plannedEntryDao().between(day(0), day(6)).first().size)
     }
 
-    @Test fun storeAndPriceAreSavedOnTheFoodInSparkyKeepingItsOtherCustomNutrients() = runBlocking {
-        val saved = prices.save(yogurtId, "Greek Yogurt", "Fage", SparkyPrice("Costco", 4.99f, 32f, "oz"))
-        assertTrue(saved.problem, saved.onSparky)
-        val sent = Json.parseToJsonElement(puts.single()).jsonObject
-        assertEquals(yogurtId, sent["food_id"]!!.jsonPrimitive.content)
-        val custom = sent["custom_nutrients"] as JsonObject
-        assertEquals("1.2", custom["Omega 3"]!!.jsonPrimitive.content)
-        assertEquals("Costco", custom["nibl_store"]!!.jsonPrimitive.content)
-        assertEquals(4.99, custom["nibl_price"]!!.jsonPrimitive.content.toDouble(), 0.001)
-        assertEquals("oz", custom["nibl_price_unit"]!!.jsonPrimitive.content)
-        assertTrue(db.foodPriceDao().get(yogurtId)!!.savedToSparky)
+    @Test fun storeAndPriceAreSavedOnThePhone() = runBlocking {
+        prices.save(yogurtId, "Greek Yogurt", "Fage", StorePrice("Costco", 4.99f, 32f, "oz"))
+        val saved = prices.get(yogurtId, "Greek Yogurt", "Fage")!!
+        assertEquals("Costco", saved.store); assertEquals(32f, saved.quantity)
 
-        // Another phone, with nothing saved locally, reads it back from Sparky
-        db.foodPriceDao().delete(yogurtId)
-        val loaded = prices.load(yogurtId, "Greek Yogurt", "Fage")!!
-        assertEquals("Costco", loaded.store); assertEquals(32f, loaded.quantity)
+        // A food that isn't in the library is found by its name and brand
+        prices.save(null, "Tortillas", "Mission", StorePrice(price = 3.49f, quantity = 10f, unit = "each"))
+        assertEquals(3.49f, prices.get(null, "tortillas", "MISSION")!!.price)
 
-        // Clearing takes it off Sparky too
-        prices.save(yogurtId, "Greek Yogurt", "Fage", SparkyPrice())
-        assertFalse(puts.last().contains("nibl_"))
-        assertTrue(puts.last().contains("Omega 3"))
+        // Clearing removes it
+        prices.save(yogurtId, "Greek Yogurt", "Fage", StorePrice())
         assertNull(db.foodPriceDao().get(yogurtId))
     }
 
-    @Test fun foodsThatArentYoursKeepTheirPriceOnThePhone() = runBlocking {
-        val shared = prices.save(sharedId, "Bananas", null, SparkyPrice("Aldi", 0.25f, 1f, "each"))
-        assertFalse(shared.onSparky)
-        assertTrue(shared.problem!!, shared.problem!!.contains("isn't one of your own foods"))
-        assertNotNull(db.foodPriceDao().get(sharedId))
-
-        val local = prices.save(null, "Tortillas", "Mission", SparkyPrice(price = 3.49f, quantity = 10f, unit = "each"))
-        assertFalse(local.onSparky)
-        assertEquals(3.49f, prices.get(null, "tortillas", "MISSION")!!.price)
-    }
-
     @Test fun theShoppingListAddsUpThePlanWithPrices() = runBlocking {
-        prices.save(yogurtId, "Greek Yogurt", "Fage", SparkyPrice("Costco", 4.99f, 32f, "oz"))
+        prices.save(yogurtId, "Greek Yogurt", "Fage", StorePrice("Costco", 4.99f, 32f, "oz"))
         plans.plan((1..3).map { d ->
             FoodEntry("y$d", yogurtId, "Greek Yogurt", "Fage", "breakfast", "Breakfast", 1f, "serving", 150f, 15f, 6f, 5f, day(d), FoodEntry.SYNC_STATUS_PENDING_INSERT)
         } + FoodEntry("far", null, "Pasta", null, "dinner", "Dinner", 100f, "g", 350f, 12f, 70f, 2f, day(10), FoodEntry.SYNC_STATUS_PENDING_INSERT))
@@ -282,11 +242,11 @@ class PlanningAndPricesTest {
         assertEquals("0.75", banana.price); assertEquals("3", banana.quantity); assertEquals("medium", banana.unit)
         assertEquals(3, s.ready.size)
 
-        // Saving puts store and price on each food: on Sparky for the yogurt (a Sparky food), on the phone for the rest
+        // Saving puts store and price on each food
         vm.save()
         val done = waitFor({ vm.state.value.phase }) { it is com.bytelog.app.ui.viewmodel.ReceiptViewModel.Phase.Done } as com.bytelog.app.ui.viewmodel.ReceiptViewModel.Phase.Done
-        assertEquals(3, done.saved); assertEquals(1, done.onSparky)
-        assertTrue(puts.single().contains("\"nibl_store\":\"Costco\""))
+        assertEquals(3, done.saved)
+        assertEquals("Costco", prices.get(yogurtId, "Greek Yogurt", "Fage")!!.store)
         assertEquals(0.75f, prices.get("f-banana", "Banana", null)!!.price)
         assertEquals("Costco", prices.get("f-chicken", "Chicken Breast", null)!!.store)
 
@@ -298,7 +258,7 @@ class PlanningAndPricesTest {
 
     @Test fun valueAndCostsComeFromPrices() = runBlocking {
         val yogurt = db.foodDao().getFoodById(yogurtId)!!
-        prices.save(yogurtId, "Greek Yogurt", "Fage", SparkyPrice("Costco", 4.99f, 32f, "oz"))
+        prices.save(yogurtId, "Greek Yogurt", "Fage", StorePrice("Costco", 4.99f, 32f, "oz"))
         val price = prices.get(yogurtId, "Greek Yogurt", "Fage")
         // 32 oz is 907 g: 5.34 servings of 170 g, so 93 cents a serving and 16 g of protein a dollar
         val v = com.bytelog.app.data.repository.FoodValue.of(yogurt, price)!!
@@ -356,11 +316,11 @@ class PlanningAndPricesTest {
         s = waitFor({ vm.state.value }) { st -> st.lines[3].note != null }
         assertTrue(s.lines[3].note!!.contains("No product found"))
 
-        // The granola's label becomes a new food (read by Sparky's AI, saved to your foods)
+        // The granola's label becomes a new food (read by the AI, saved to your foods)
         vm.scanLabel(granola.id, android.graphics.Bitmap.createBitmap(20, 20, android.graphics.Bitmap.Config.ARGB_8888))
         s = waitFor({ vm.state.value }) { st -> st.lines[3].match != null && st.lines[3].busy == null }
         assertEquals("Protein Granola", s.lines[3].match!!.name)
-        assertNotNull(db.foodDao().getFoodById("77777777-2222-3333-4444-555555555555"))
+        assertNotNull(db.foodDao().getFoodById(s.lines[3].match!!.foodId!!))
         assertEquals("4.79", s.lines[3].draft.price)
         // Neither the oats nor the granola said how much their price buys: "Next to check" goes to each in turn
         assertEquals(oats.id, vm.nextToCheck())
@@ -425,12 +385,12 @@ class PlanningAndPricesTest {
         vm.createFood(lines[2].id, draft.copy(servingSize = "2", servingUnit = "tbsp", calories = "10", carbs = "2"))
         line = waitFor({ vm.state.value.lines[2] }) { it.match != null }
         assertEquals("House Blend Salsa", line.match!!.name)
-        assertNotNull(db.foodDao().getFoodById("77777777-2222-3333-4444-555555555555"))
+        assertNotNull(db.foodDao().getFoodById(line.match!!.foodId!!))
         assertTrue(line.include)
 
-        // Sparky's AI failing to make one says so on the line
+        // The AI failing to make one says so on the line
         vm.createWithAi(lines[0].id, "Greek Yogurt")
         val failed = waitFor({ vm.state.value.lines[0] }) { it.note != null }
-        assertTrue(failed.note!!, failed.note!!.startsWith(com.bytelog.app.Brand.pick("Sparky's AI", "AI") + " couldn't make it"))
+        assertTrue(failed.note!!, failed.note!!.startsWith("AI" + " couldn't make it"))
     }
 }

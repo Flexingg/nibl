@@ -20,8 +20,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Food search without a server (Google Play build): Open Food Facts and USDA FoodData Central, asked directly.
- * Foods are "off_<barcode>" and "usda_<fdcId>", per reference serving, like the Sparky build's search results.
+ * Food search without a server: Open Food Facts and USDA FoodData Central, asked directly.
+ * Foods are "off_<barcode>" and "usda_<fdcId>", per reference serving.
  *
  * [usdaKey]: a FoodData Central key (from the build, never committed); blank uses USDA's shared DEMO_KEY, which is
  * rate limited. Requests carry the app's name only, nothing about the user.
@@ -73,7 +73,7 @@ class DirectFoodSearch(
                 .addQueryParameter("page_size", "20")
                 .addQueryParameter("fields", OFF_FIELDS)
                 .build().toString()
-            SparkyApiClient.parseOffProducts(get(url) ?: return@runCatching emptyList())
+            FoodJson.parseOffProducts(get(url) ?: return@runCatching emptyList())
         }
     }
 
@@ -84,7 +84,7 @@ class DirectFoodSearch(
                 val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
                 val product = root?.get("product") as? JsonObject
                 if (product == null || (root["status"] as? JsonPrimitive)?.contentOrNull == "0") null
-                else SparkyApiClient.parseOffProducts(buildJsonObject { put("products", buildJsonArray { add(product) }) }.toString())
+                else FoodJson.parseOffProducts(buildJsonObject { put("products", buildJsonArray { add(product) }) }.toString())
                     .firstOrNull()?.copy(id = "off_$code", barcode = code)
             }
             off ?: runCatching { searchServerFoods(code).getOrThrow() }.getOrNull()
@@ -128,7 +128,7 @@ class DirectFoodSearch(
         val size = o.f("servingSize")?.takeIf { it > 0f && unit != null }
         val ref = size ?: 100f
         val scale = ref / 100f
-        val household = size?.let { SparkyApiClient.parseLabelHousehold(o.s("householdServingFullText")?.let { h -> "$h (${it.toInt()} $unit)" }, it, ref) }
+        val household = size?.let { FoodJson.parseLabelHousehold(o.s("householdServingFullText")?.let { h -> "$h (${it.toInt()} $unit)" }, it, ref) }
         val brand = o.s("brandName") ?: o.s("brandOwner")
         return FoodItem(
             id = "usda_$id", name = name, brand = brand?.let(::tidyName), barcode = o.s("gtinUpc"),

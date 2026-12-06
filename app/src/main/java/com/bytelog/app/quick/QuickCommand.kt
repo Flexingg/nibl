@@ -3,20 +3,22 @@ package com.bytelog.app.quick
 import java.net.URLDecoder
 
 /**
- * Commands launchers and gesture apps (OmniPrompt, XGesture, Tasker, `am start` over Shizuku) send to Nibl, so you can
- * use Nibl from a search bar without opening it:
+ * Commands launchers and gesture apps (OmniPrompt, XGesture, Tasker, `am start` over Shizuku) send to Salt, so you can
+ * use Salt from a search bar without opening it:
  *
- *  - `nibl://ask?q=…&key=…`  Ask Sparky; the answer comes back as a notification you can reply to. `&web=1` uses the
- *    web research assistant instead of Sparky's own AI.
- *  - `nibl://food?q=…`       Find a food; a notification lists the best matches with a Log button on each.
- *  - `nibl://search?q=…`     Open Fast Search with the query typed in.
- *  - `nibl://chat?q=…`       Open the chat with the question typed in, not sent.
+ *  - `salt://ask?q=…&key=…`  Ask the assistant; the answer comes back as a notification you can reply to. `&web=1`
+ *    lets it search the web too.
+ *  - `salt://food?q=…`       Find a food; a notification lists the best matches with a Log button on each.
+ *  - `salt://search?q=…`     Open Fast Search with the query typed in.
+ *  - `salt://chat?q=…`       Open the chat with the question typed in, not sent.
+ *
+ * Links made for earlier versions (`nibl://…`) work the same.
  *
  * The same commands come as intents (action `com.bytelog.app.action.ASK`, `.FIND_FOOD`, `.SEARCH`, `.CHAT` with the
  * text in `q`, `query` or `android.intent.extra.TEXT`).
  *
- * Asking runs Sparky's tools, which can change your diary, so it needs the key shown in Settings. Any app can open a
- * nibl:// link; without the key, a question opens the chat with it typed in for you to send.
+ * Asking runs the assistant's tools, which can change your diary, so it needs the key shown in Settings. Any app can
+ * open a salt:// link; without the key, a question opens the chat with it typed in for you to send.
  */
 @kotlinx.serialization.Serializable
 sealed class QuickCommand {
@@ -77,7 +79,9 @@ sealed class QuickCommand {
 data class QuickRequest(val command: QuickCommand, val key: String?)
 
 object QuickCommands {
-    const val SCHEME = "nibl"
+    const val SCHEME = "salt"
+    /** The scheme earlier versions used; still understood. */
+    const val LEGACY_SCHEME = "nibl"
     const val ACTION_ASK = "com.bytelog.app.action.ASK"
     const val ACTION_FIND_FOOD = "com.bytelog.app.action.FIND_FOOD"
     const val ACTION_SEARCH = "com.bytelog.app.action.SEARCH"
@@ -94,16 +98,17 @@ object QuickCommands {
     /** Longest question or search passed on; a launcher may hand over a whole clipboard. */
     const val MAX_TEXT = 2_000
 
-    /** Reads a `nibl://` link. Null when it isn't one of Nibl's commands or has nothing to do. */
+    /** Reads a `salt://` (or older `nibl://`) link. Null when it isn't one of the app's commands or has nothing to do. */
     fun parseUrl(url: String): QuickRequest? {
         val trimmed = url.trim()
         val schemeEnd = trimmed.indexOf("://")
-        if (schemeEnd <= 0 || !trimmed.substring(0, schemeEnd).equals(SCHEME, ignoreCase = true)) return null
+        val scheme = if (schemeEnd > 0) trimmed.substring(0, schemeEnd) else return null
+        if (!scheme.equals(SCHEME, ignoreCase = true) && !scheme.equals(LEGACY_SCHEME, ignoreCase = true)) return null
         val rest = trimmed.substring(schemeEnd + 3)
         val queryStart = rest.indexOf('?').let { if (it < 0) rest.length else it }
         val hostAndPath = rest.substring(0, queryStart).trimEnd('/')
         val host = hostAndPath.substringBefore('/').lowercase()
-        // "nibl://ask/what's for dinner" works as well as "nibl://ask?q=…"; "nibl://fast/start?q=18:6" reads "start 18:6"
+        // "salt://ask/what's for dinner" works as well as "salt://ask?q=…"; "salt://fast/start?q=18:6" reads "start 18:6"
         val pathText = hostAndPath.substringAfter('/', "").let { decode(it) }.replace('/', ' ')
         val params = parseQuery(rest.substring(queryStart).removePrefix("?"))
         val given = params["q"] ?: params["query"] ?: params["text"] ?: params["oz"] ?: params["amount"] ?: params["mg"]
@@ -131,7 +136,7 @@ object QuickCommands {
     private fun build(kind: String, rawText: String, key: String?, web: Boolean): QuickRequest? {
         val text = clean(rawText)
         val command = when (kind) {
-            "ask", "sparky" -> if (text.isEmpty()) QuickCommand.OpenChat("") else QuickCommand.Ask(text, web)
+            "ask" -> if (text.isEmpty()) QuickCommand.OpenChat("") else QuickCommand.Ask(text, web)
             "food", "find", "log" -> if (text.isEmpty()) QuickCommand.OpenSearch("") else QuickCommand.FindFood(text)
             "search" -> QuickCommand.OpenSearch(text)
             "chat" -> QuickCommand.OpenChat(text)
@@ -147,7 +152,7 @@ object QuickCommands {
     }
 
     /**
-     * What actually runs: a question goes to Sparky only with the right key; otherwise it opens the chat with the
+     * What actually runs: a question goes to the assistant only with the right key; otherwise it opens the chat with the
      * question typed in. The other commands need no key (they only show results; logging is a button you press).
      */
     /**

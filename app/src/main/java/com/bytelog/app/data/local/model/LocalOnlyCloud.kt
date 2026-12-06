@@ -5,8 +5,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * A fast (Google Play build, where Room holds fasting instead of a Sparky server). Times are ISO-8601 instants, as
- * the Sparky API used them, so [com.bytelog.app.data.fasting.FastingLog] maps one to one.
+ * A fast, kept in Room. Times are ISO-8601 instants, so [com.bytelog.app.data.fasting.FastingLog] maps one to one.
  */
 @Entity(tableName = "fasts", indices = [Index(value = ["startTime"])])
 data class FastEntity(

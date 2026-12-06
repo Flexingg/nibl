@@ -13,7 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * Claude through the Messages API (raw HTTPS, the user's own key).
  *
- * Web search is Anthropic's server-side tool (`web_search_20260209`), so Claude searches by itself. Sparky's tools
+ * Web search is Anthropic's server-side tool (`web_search_20260209`), so Claude searches by itself. The app's data tools
  * and `fetch_url` are ordinary client tools. Assistant content (including thinking and server-tool blocks) is stored
  * and echoed back unchanged, which the API requires. A `pause_turn` (the server's own tool loop hit its limit) is
  * resumed by re-sending the turn with no extra message.
@@ -44,7 +44,7 @@ class AnthropicProvider(
                     put("name", JsonPrimitive(t.name))
                     put("description", JsonPrimitive(t.description))
                     put("input_schema", SchemaUtil.asObjectSchema(t.schema))
-                    // Sparky's tool list is large and identical on every step of a question: cache it.
+                    // The tool list is large and identical on every step of a question: cache it.
                     if (i == tools.lastIndex) put("cache_control", buildJsonObject { put("type", JsonPrimitive("ephemeral")) })
                 })
             }

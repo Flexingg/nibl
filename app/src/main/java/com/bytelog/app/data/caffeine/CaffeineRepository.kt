@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.bytelog.app.data.remote.SparkyApiClient
 import com.bytelog.app.data.repository.dataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,14 +24,12 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Manages caffeine tracking state (`StateFlow<CaffeineStatus?>`), local offline persistence
- * (DataStore for settings + JSON cache for per-day doses), and synchronization with [CaffeineApi].
+ * (DataStore for settings + JSON cache for per-day doses), kept on the phone through [caffeineApi].
  */
 class CaffeineRepository(
     private val context: Context,
     private val caffeineApi: com.bytelog.app.data.remote.CaffeineRemote
 ) {
-    constructor(context: Context, api: SparkyApiClient) : this(context, CaffeineApi(api))
-
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -61,7 +58,7 @@ class CaffeineRepository(
     private var lastLoadedDate: String = LocalDate.now().toString()
 
     /**
-     * Loads local cached caffeine data immediately, then refreshes from Sparky.
+     * Loads local cached caffeine data immediately, then works out the current levels from the diary.
      * Falls back seamlessly to local exponential decay math when offline.
      */
     suspend fun refresh(
@@ -131,7 +128,7 @@ class CaffeineRepository(
 
     /**
      * Logs a caffeine dose at [timeHHmm] on [date].
-     * Always persists locally immediately for offline resilience, then posts to Sparky.
+     * Always persists locally immediately for offline resilience, then adds it to the diary.
      */
     suspend fun logCaffeine(
         name: String,
@@ -176,7 +173,7 @@ class CaffeineRepository(
             targetBedtime = currentSettings.targetBedtime
         )
 
-        // Sync to Sparky
+        // Add it to the diary
         val remoteResult = caffeineApi.logCaffeineQuickEntry(
             date = cleanDate,
             timeHHmm = cleanTime,
@@ -191,7 +188,7 @@ class CaffeineRepository(
     }
 
     /**
-     * Updates half-life (2–8 hours) and target bedtime (`HH:mm`), persisting locally and to Sparky.
+     * Updates half-life (2–8 hours) and target bedtime (`HH:mm`), persisting them.
      */
     suspend fun updateSettings(
         halfLifeHours: Float,

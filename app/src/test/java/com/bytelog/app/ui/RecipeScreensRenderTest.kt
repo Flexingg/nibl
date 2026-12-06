@@ -21,7 +21,8 @@ import com.bytelog.app.data.local.model.FoodItem
 import com.bytelog.app.data.local.model.MealTemplate
 import com.bytelog.app.data.local.model.MealType
 import com.bytelog.app.data.local.model.RecipeDetails
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.MealPrepRepository
 import com.bytelog.app.data.repository.MealTemplateRepository
@@ -58,7 +59,7 @@ import java.time.LocalDate
 
 /**
  * Renders the recipe and meal-prep screens with real repositories over an in-memory
- * database (Sparky unreachable), checks the key behaviour and saves screenshots.
+ * database (no network), checks the key behaviour and saves screenshots.
  * Set -Dbytelog.screenshots=<dir> to keep the PNGs.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -78,19 +79,18 @@ class RecipeScreensRenderTest {
     @Before
     fun setUp() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
-        val api = SparkyApiClient(baseUrl = "http://127.0.0.1:9") // nothing listens: every call fails fast
+        db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build() // nothing listens: every call fails fast
         val settings = SettingsRepository(context)
-        val foodRepo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, settings, scope, db.prepBatchDao())
-        val templates = MealTemplateRepository(db.mealTemplateDao(), api, scope)
-        val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), foodRepo, templates, api)
-        mealPrep = MealPrepRepository(db.prepBatchDao(), foodRepo, api, scope)
+        val foodRepo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, settings, scope, db.prepBatchDao())
+        val templates = MealTemplateRepository(db.mealTemplateDao(), scope, db.foodEntryDao(), foodRepo)
+        val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), foodRepo, templates, NoAi, NoFoodSearch)
+        mealPrep = MealPrepRepository(db.prepBatchDao(), foodRepo, scope)
         recipesVm = RecipesViewModel(recipes, mealPrep, templates, foodRepo)
         diaryVm = DiaryViewModel(
             foodRepo,
-            WaterRepository(db.waterLogDao(), api, settings, scope),
+            WaterRepository(db.waterLogDao(), settings, scope),
             settings,
-            WeightRepository(db.weightDao(), api, settings, scope),
+            WeightRepository(db.weightDao(), settings, scope),
             templates,
             null
         )

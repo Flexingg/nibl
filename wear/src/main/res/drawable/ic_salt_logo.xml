@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#F2542D"
+        android:pathData="M24,4A20,20 0 1,0 44,24A20,20 0 0,0 24,4Z" />
+    <!-- An "S" for Salt -->
+    <path
+        android:strokeColor="#FFF4E6"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M30,17.6C28.9,15.6 26.7,14.5 24,14.5C20.5,14.5 18,16.4 18,19.1C18,21.9 20.6,22.9 24,23.7C27.6,24.5 30.4,25.7 30.4,28.9C30.4,31.7 27.8,33.5 24,33.5C20.9,33.5 18.6,32.3 17.6,30.2" />
+</vector>

@@ -24,8 +24,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import com.bytelog.app.data.remote.createCustomFood
-import com.bytelog.app.data.remote.scanNutritionLabel
 
 /**
  * Prices from a receipt: read the photo, match each line to a food on the shopping list or in your foods, let you
@@ -73,7 +71,7 @@ class ReceiptViewModel(
         data object Reading : Phase
         data object Review : Phase
         data object Saving : Phase
-        data class Done(val saved: Int, val onSparky: Int, val notes: List<String>) : Phase
+        data class Done(val saved: Int, val notes: List<String>) : Phase
     }
 
     data class State(
@@ -166,7 +164,7 @@ class ReceiptViewModel(
         return need.firstOrNull { after == null || it > after } ?: need.first()
     }
 
-    /** The line is this product: looked up by its barcode (your foods first, then Sparky and Open Food Facts). */
+    /** The line is this product: looked up by its barcode (your foods first, then USDA and Open Food Facts). */
     fun scanBarcode(id: Int, code: String) {
         updateLine(id) { it.copy(busy = "Looking up the barcode…", note = null) }
         viewModelScope.launch {
@@ -178,7 +176,7 @@ class ReceiptViewModel(
     }
 
     /**
-     * The line is a new food read from its nutrition label (Sparky's AI reads it), saved to your foods, named from
+     * The line is a new food read from its nutrition label (the AI reads it), saved to your foods, named from
      * the label or else the receipt.
      */
     fun scanLabel(id: Int, photo: android.graphics.Bitmap) {
@@ -213,7 +211,7 @@ class ReceiptViewModel(
 
     // ----- Finding or making the food for a line -----
 
-    /** A search for one line's food: your foods as you type, then Sparky's and Open Food Facts'. */
+    /** A search for one line's food: your foods as you type, then USDA's and Open Food Facts'. */
     data class FoodSearchState(
         val lineId: Int,
         val query: String,
@@ -260,7 +258,7 @@ class ReceiptViewModel(
         return _state.value.candidates.firstOrNull { it.key == key } ?: MatchCandidate(key, food.id, food.name, food.brand, onList = false, food = food)
     }
 
-    /** Uses a food found by the search; one from Sparky or Open Food Facts is kept on the phone. */
+    /** Uses a food found by the search; one from USDA or Open Food Facts is kept on the phone. */
     fun pick(id: Int, c: MatchCandidate) {
         closeSearch()
         c.food?.let { f -> viewModelScope.launch { runCatching { foods.rememberFood(f) } } }
@@ -292,7 +290,7 @@ class ReceiptViewModel(
         return NewFood(name = titleCase(q ?: line?.item?.name.orEmpty()))
     }
 
-    /** Saves a new food to your foods (in Sparky) and uses it for the line. */
+    /** Saves a new food to your foods and uses it for the line. */
     fun createFood(id: Int, f: NewFood) {
         if (f.problem != null) return
         closeSearch()
@@ -308,15 +306,15 @@ class ReceiptViewModel(
         }
     }
 
-    /** Makes the food with Sparky's AI estimating its nutrition from the name, and uses it for the line. */
+    /** Makes the food with the AI estimating its nutrition from the name, and uses it for the line. */
     fun createWithAi(id: Int, name: String) {
         val line = _state.value.lines.firstOrNull { it.id == id } ?: return
         closeSearch()
-        updateLine(id) { it.copy(busy = com.bytelog.app.Brand.pick("Sparky's AI is working out ${name.trim()}…", "AI is working out ${name.trim()}…"), note = null) }
+        updateLine(id) { it.copy(busy = "AI is working out ${name.trim()}…", note = null) }
         viewModelScope.launch {
             foods.generateFoodWithAi(name.trim(), description = "Bought at ${_state.value.store.ifBlank { "a grocery store" }}; the receipt line read \"${line.item.raw}\"").fold(
                 onSuccess = { created -> runCatching { foods.rememberFood(created) }; choose(id, candidateFor(created)) },
-                onFailure = { e -> updateLine(id) { it.copy(busy = null, note = "${com.bytelog.app.Brand.pick("Sparky's AI", "AI")} couldn't make it: ${e.message ?: "try again"}") } }
+                onFailure = { e -> updateLine(id) { it.copy(busy = null, note = "AI couldn't make it: ${e.message ?: "try again"}") } }
             )
         }
     }
@@ -339,17 +337,14 @@ class ReceiptViewModel(
         if (ready.isEmpty()) return
         _state.update { it.copy(phase = Phase.Saving) }
         viewModelScope.launch {
-            var onSparky = 0
             val notes = mutableListOf<String>()
             for (l in ready) {
                 val m = l.match ?: continue
-                val saved = prices.save(
-                    m.foodId?.takeIf { PriceRepository.isSparkyId(it) }, m.name, m.brand,
-                    l.draft.copy(store = s.store.ifBlank { l.draft.store }).toPrice()
-                )
-                if (saved.onSparky) onSparky++ else saved.problem?.let { notes += "${m.name}: $it" }
+                runCatching {
+                    prices.save(m.foodId, m.name, m.brand, l.draft.copy(store = s.store.ifBlank { l.draft.store }).toPrice())
+                }.onFailure { notes += "${m.name}: ${it.message ?: "couldn't save"}" }
             }
-            _state.update { it.copy(phase = Phase.Done(ready.size, onSparky, notes)) }
+            _state.update { it.copy(phase = Phase.Done(ready.size, notes)) }
         }
     }
 

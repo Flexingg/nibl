@@ -24,13 +24,10 @@ import java.util.UUID
 /**
  * Offline-capable repository for Progress Photos.
  * - Caches photos & metadata index JSON under `context.filesDir/progress_photos/`
- * - Syncs with Sparky Fitness via [ProgressPhotoApi]
  * - Maintains an in-memory [LruCache] for smooth gallery, split-compare, and time-lapse rendering.
  */
 class ProgressPhotoRepository(
-    context: Context,
-    /** Null in the Google Play build: photos are kept on this phone only (never uploaded). */
-    private val api: ProgressPhotoApi?
+    context: Context
 ) {
     private val appContext = context.applicationContext
     private val photosDir = File(appContext.filesDir, "progress_photos").apply { mkdirs() }
@@ -56,61 +53,19 @@ class ProgressPhotoRepository(
     private val _photos = MutableStateFlow<List<ProgressPhotoItem>>(loadIndexSync())
     val photos: StateFlow<List<ProgressPhotoItem>> = _photos.asStateFlow()
 
-    /**
-     * Fetches the gallery from Sparky and merges it with any local cached/unsynced photos.
-     */
-    suspend fun refresh(): Result<List<ProgressPhotoItem>> = withContext(Dispatchers.IO) {
-        if (api == null) return@withContext Result.success(_photos.value)
-        val remoteResult = api.listGallery()
-        remoteResult.map { remoteItems ->
-            stateMutex.withLock {
-                val existing = _photos.value
-                val existingById = existing.associateBy { it.id }
-
-                val mergedRemote = remoteItems.map { item ->
-                    val existingLocalPath = existingById[item.id]?.localPath
-                        ?.takeIf { File(it).exists() }
-                        ?: cacheFileFor(item.id).takeIf { it.exists() }?.absolutePath
-                    item.copy(localPath = existingLocalPath, isSynced = true)
-                }
-
-                val remoteDatePoseKeys = mergedRemote.map { "${it.date}|${it.pose.apiValue}" }.toSet()
-                val localOnly = existing.filter { local ->
-                    !local.isSynced &&
-                        local.localPath != null &&
-                        File(local.localPath).exists() &&
-                        "${local.date}|${local.pose.apiValue}" !in remoteDatePoseKeys
-                }
-
-                val combined = sortPhotos(mergedRemote + localOnly)
-                _photos.value = combined
-                saveIndexSync(combined)
-                combined
-            }
-        }
-    }
+    /** The photos on this phone. */
+    suspend fun refresh(): Result<List<ProgressPhotoItem>> = Result.success(_photos.value)
 
     /**
      * Loads a downsampled, EXIF-upright [Bitmap] for [item].
-     * Checks memory cache -> disk cache -> authenticated download from Sparky (and caches to disk).
+     * Checks the memory cache, then the photo on disk.
      */
     suspend fun loadBitmap(item: ProgressPhotoItem, maxDim: Int = 1280): Bitmap? = withContext(Dispatchers.IO) {
         val cacheKey = "${item.id}_$maxDim"
         memoryCache.get(cacheKey)?.takeIf { !it.isRecycled }?.let { return@withContext it }
 
-        var diskFile = item.localPath?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
+        val diskFile = item.localPath?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
             ?: cacheFileFor(item.id).takeIf { it.exists() && it.length() > 0L }
-
-        if (diskFile == null && item.isSynced && api != null) {
-            val bytes = api.downloadPhotoBytes(item.id).getOrNull() ?: return@withContext null
-            val target = cacheFileFor(item.id)
-            runCatching {
-                target.parentFile?.mkdirs()
-                target.writeBytes(bytes)
-                diskFile = target
-                attachLocalPath(item.id, target.absolutePath)
-            }.onFailure { return@withContext null }
-        }
 
         val file = diskFile ?: return@withContext null
         val decoded = decodeSampledBitmap(file, maxDim) ?: return@withContext null
@@ -155,7 +110,7 @@ class ProgressPhotoRepository(
 
     /**
      * Compresses [sourceFile] to JPEG (max 1600px on longest side, EXIF-upright), saves locally,
-     * and uploads to Sparky. If the network upload fails, the photo remains cached locally as unsynced.
+     * and adds it to the photo index.
      */
     suspend fun saveAndUploadPhoto(
         date: String,
@@ -170,71 +125,20 @@ class ProgressPhotoRepository(
             return@withContext Result.failure(IllegalStateException("Could not decode or compress captured photo"))
         }
 
-        if (api == null) {
-            // Kept on the phone: the photo is final as soon as it is saved
-            val item = ProgressPhotoItem(id = tempLocalId, date = date, pose = pose, weightKg = null, localPath = localFile.absolutePath, isSynced = false)
-            stateMutex.withLock {
-                val updated = sortPhotos(_photos.value.filterNot { it.date == date && it.pose == pose } + item)
-                _photos.value = updated
-                saveIndexSync(updated)
-            }
-            return@withContext Result.success(item)
+        // Kept on the phone: the photo is final as soon as it is saved
+        val item = ProgressPhotoItem(id = tempLocalId, date = date, pose = pose, weightKg = null, localPath = localFile.absolutePath, isSynced = false)
+        stateMutex.withLock {
+            val updated = sortPhotos(_photos.value.filterNot { it.date == date && it.pose == pose } + item)
+            _photos.value = updated
+            saveIndexSync(updated)
         }
-        val uploadResult = api.uploadPhoto(date, pose, localFile)
-        if (uploadResult.isSuccess) {
-            val uploaded = uploadResult.getOrThrow()
-            val finalFile = cacheFileFor(uploaded.id)
-            if (finalFile.absolutePath != localFile.absolutePath) {
-                runCatching {
-                    localFile.copyTo(finalFile, overwrite = true)
-                    localFile.delete()
-                }
-            }
-            val syncedItem = uploaded.copy(
-                localPath = if (finalFile.exists()) finalFile.absolutePath else localFile.absolutePath,
-                isSynced = true
-            )
-            stateMutex.withLock {
-                val filtered = _photos.value.filterNot {
-                    it.id == syncedItem.id || (it.date == date && it.pose == pose)
-                }
-                val updated = sortPhotos(filtered + syncedItem)
-                _photos.value = updated
-                saveIndexSync(updated)
-            }
-            evictCacheForId(syncedItem.id)
-            Result.success(syncedItem)
-        } else {
-            // Preserve offline local copy so the user never loses a captured check-in photo
-            val offlineItem = ProgressPhotoItem(
-                id = tempLocalId,
-                date = date,
-                pose = pose,
-                weightKg = null,
-                localPath = localFile.absolutePath,
-                isSynced = false
-            )
-            stateMutex.withLock {
-                val filtered = _photos.value.filterNot { it.date == date && it.pose == pose && !it.isSynced }
-                val updated = sortPhotos(filtered + offlineItem)
-                _photos.value = updated
-                saveIndexSync(updated)
-            }
-            Result.failure(uploadResult.exceptionOrNull() ?: Exception("Upload failed; saved locally"))
-        }
+        Result.success(item)
     }
 
     /**
-     * Deletes a photo from Sparky (if synced) and removes its local cache + index entry.
+     * Deletes a photo: its file and its index entry.
      */
     suspend fun deletePhoto(item: ProgressPhotoItem): Result<Unit> = withContext(Dispatchers.IO) {
-        if (item.isSynced && api != null) {
-            val remoteDelete = api.deletePhoto(item.id)
-            if (remoteDelete.isFailure) {
-                return@withContext remoteDelete
-            }
-        }
-
         item.localPath?.let { path -> runCatching { File(path).delete() } }
         runCatching { cacheFileFor(item.id).delete() }
         evictCacheForId(item.id)
