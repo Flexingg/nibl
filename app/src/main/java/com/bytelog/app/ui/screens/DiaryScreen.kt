@@ -165,15 +165,12 @@ fun DiaryScreen(
     onOpenCaffeine: () -> Unit = {},
     onOpenReports: () -> Unit = {},
     onOpenProgressPhotos: () -> Unit = {},
-    onOpenMealie: () -> Unit = {},
     onOpenHealthConnect: () -> Unit = {},
     /** Opens a food in the food editor (from an entry's edit sheet). */
     onEditFood: ((foodId: String) -> Unit)? = null,
     /** Progress photos for the photos tile, newest first, and a way to load a small picture of one. */
     progressPhotos: kotlinx.coroutines.flow.StateFlow<List<com.bytelog.app.data.photos.ProgressPhotoItem>>? = null,
     loadPhoto: (suspend (com.bytelog.app.data.photos.ProgressPhotoItem) -> android.graphics.Bitmap?)? = null,
-    /** The Mealie server, for the Mealie tile. */
-    mealieHost: kotlinx.coroutines.flow.Flow<String?>? = null,
     /** Health Connect writing, for its tile. */
     healthSummary: kotlinx.coroutines.flow.Flow<com.bytelog.app.ui.dashboard.HealthSummary>? = null
 ) {
@@ -476,12 +473,11 @@ fun DiaryScreen(
     val caffeineNow by (caffeineRepository?.status ?: remember { kotlinx.coroutines.flow.MutableStateFlow<com.bytelog.app.data.caffeine.CaffeineStatus?>(null) }).collectAsState()
     val tilesOnScreen = shownTiles.map { it.tile }.toSet()
     val progressPhotoList by (progressPhotos ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.bytelog.app.data.photos.ProgressPhotoItem>()) }).collectAsState()
-    val mealieHostNow by (mealieHost ?: remember { kotlinx.coroutines.flow.flowOf<String?>(null) }).collectAsState(initial = null)
     val healthNow by (healthSummary ?: remember { kotlinx.coroutines.flow.flowOf<com.bytelog.app.ui.dashboard.HealthSummary?>(null) }).collectAsState(initial = null)
     val fastingShown = com.bytelog.app.data.repository.HomeTile.FASTING in tilesOnScreen
     val caffeineShown = com.bytelog.app.data.repository.HomeTile.CAFFEINE in tilesOnScreen
     LaunchedEffect(fastingRepository, fastingShown) { if (fastingShown) fastingRepository?.refresh() }
-    LaunchedEffect(caffeineRepository, selectedDate, caffeineShown) { if (caffeineShown) caffeineRepository?.refresh(selectedDate) }
+    LaunchedEffect(caffeineRepository, selectedDate, caffeineShown) { if (caffeineShown) runCatching { caffeineRepository?.refresh(selectedDate) } }
     val logFoodNow: () -> Unit = {
         val m = quickLogMeal ?: mealTypes.firstOrNull() ?: com.bytelog.app.data.local.model.MealType.DEFAULT_MEAL_TYPES.first()
         onNavigateToSearch(m.id, m.name.trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }, selectedDate)
@@ -517,8 +513,6 @@ fun DiaryScreen(
             mealShortcuts = mealShortcuts.values.flatMap { sc -> listOfNotNull(sc.yesterday.takeIf { it.isNotEmpty() }) }
                 .map { foods -> foods.first().mealName.trim().replaceFirstChar { it.titlecase() } to foods.joinToString(", ") { it.foodName } },
             photos = progressPhotoList.map { item -> item.date to suspend { loadPhoto?.invoke(item)?.asImageBitmap() } },
-            recipes = recipeViews.map { it.template.name },
-            mealieHost = mealieHostNow,
             health = healthNow
         ),
         com.bytelog.app.ui.dashboard.DashboardActions(
@@ -531,7 +525,6 @@ fun DiaryScreen(
             caffeine = onOpenCaffeine,
             reports = onOpenReports,
             photos = onOpenProgressPhotos,
-            mealie = onOpenMealie,
             health = onOpenHealthConnect,
             leftovers = { openBatch = activeBatches.firstOrNull() },
             family = onOpenFamily,
@@ -610,8 +603,10 @@ fun DiaryScreen(
                                                 val nowHHmm = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
                                                 val mealId = mealTypes.firstOrNull()?.id.orEmpty()
                                                 scope.launch {
-                                                    caffeineRepository.logCaffeine(itemName, itemMg, nowHHmm, selectedDate, mealId)
-                                                    snackbarHostState.showSnackbar("Logged $itemName (${itemMg.roundToInt()} mg caffeine)")
+                                                    val logged = runCatching { caffeineRepository.logCaffeine(itemName, itemMg, nowHHmm, selectedDate, mealId).getOrThrow() }
+                                                    snackbarHostState.showSnackbar(
+                                                        if (logged.isSuccess) "Logged $itemName (${itemMg.roundToInt()} mg caffeine)" else "Couldn't log $itemName"
+                                                    )
                                                 }
                                             },
                                             onOpenDetail = onOpenCaffeine
@@ -811,7 +806,7 @@ fun DiaryScreen(
                             )
                         }
             com.bytelog.app.data.repository.HomeTile.REPORTS, com.bytelog.app.data.repository.HomeTile.PROGRESS_PHOTOS,
-            com.bytelog.app.data.repository.HomeTile.MEALIE, com.bytelog.app.data.repository.HomeTile.HEALTH_CONNECT ->
+            com.bytelog.app.data.repository.HomeTile.HEALTH_CONNECT ->
                 com.bytelog.app.ui.dashboard.SummaryTile(faceOf(tile), com.bytelog.app.data.repository.TileSize.FULL, onLongClick = startEditing)
             com.bytelog.app.data.repository.HomeTile.MEALS -> {}
         }

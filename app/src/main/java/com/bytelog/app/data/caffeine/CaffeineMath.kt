@@ -170,6 +170,10 @@ object CaffeineMath {
         nowEpochMs: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): CaffeineStatus {
+        // Only real numbers reach the screen (it rounds them, and rounding NaN throws)
+        val doses = doses.filter { it.mg.isFinite() && it.mg > 0f }
+        val halfLifeHours = halfLifeHours.takeIf { it.isFinite() } ?: 5f
+        val nextDoseMg = nextDoseMg.takeIf { it.isFinite() && it > 0f } ?: 200f
         val localDate = runCatching { LocalDate.parse(date.take(10)) }.getOrDefault(LocalDate.now())
         val bedtimeMs = computeBedtimeEpochMs(localDate, targetBedtime, zoneId)
         val bedtimeIso = Instant.ofEpochMilli(bedtimeMs).atZone(zoneId).toOffsetDateTime().toString()

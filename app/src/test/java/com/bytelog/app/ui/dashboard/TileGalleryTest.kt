@@ -86,14 +86,12 @@ class TileGalleryTest {
         meals = listOf("Breakfast" to 420f, "Lunch" to 680f, "Snack" to 240f),
         mealNow = "Dinner",
         mealShortcuts = listOf("Dinner" to "Chicken chili, Rice"),
-        recipes = listOf("Chicken chili", "Overnight oats", "Salmon bowl"),
-        mealieHost = "mealie.home",
         health = HealthSummary(true, System.currentTimeMillis() - 7 * 60_000L, 18, null,
             steps = 7840, activeKcal = 412.0, sleepMinutes = 452, restingHr = 58, distanceMeters = 5900.0),
         photos = listOf(today.minusDays(3).toString() to suspend { null }, today.minusDays(33).toString() to suspend { null })
     )
 
-    private val actions = DashboardActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private val actions = DashboardActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     private var shown by androidx.compose.runtime.mutableStateOf(emptyList<HomeTile>())
     private var started = false
@@ -130,7 +128,7 @@ class TileGalleryTest {
         page("tiles_1", listOf(HomeTile.CALORIES, HomeTile.WATER, HomeTile.WEIGHT))
         assertTrue(compose.onAllNodesWithText("Lunch", substring = true).fetchSemanticsNodes().isNotEmpty())
         page("tiles_2", listOf(HomeTile.WEEKLY_REVIEW, HomeTile.FASTING, HomeTile.CAFFEINE))
-        page("tiles_3", listOf(HomeTile.REPORTS, HomeTile.PROGRESS_PHOTOS, HomeTile.MEALIE))
+        page("tiles_3", listOf(HomeTile.REPORTS, HomeTile.PROGRESS_PHOTOS, HomeTile.HEALTH_CONNECT))
         page("tiles_4", listOf(HomeTile.HEALTH_CONNECT, HomeTile.LEFTOVERS, HomeTile.FAMILY))
         page("tiles_5", listOf(HomeTile.PLANNED, HomeTile.MEAL_PLAN, HomeTile.SHOPPING))
         page("tiles_6", listOf(HomeTile.WHAT_FITS, HomeTile.QUICK_LOG, HomeTile.TRENDS))

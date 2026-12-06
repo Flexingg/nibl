@@ -65,6 +65,19 @@ class CaffeineRepository(
         date: String = LocalDate.now().toString(),
         doseMg: Float = 200f
     ) {
+        // Never lets a problem with the stored caffeine data escape to the screen that asked
+        try {
+            refreshNow(date, doseMg)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            _isLoading.value = false
+            _lastError.value = t.message ?: t.javaClass.simpleName
+            android.util.Log.w("CaffeineRepository", "refresh failed", t)
+        }
+    }
+
+    private suspend fun refreshNow(date: String, doseMg: Float) {
         val cleanDate = date.substringBefore('T').trim().ifBlank { LocalDate.now().toString() }
         lastLoadedDate = cleanDate
         _isLoading.value = true
@@ -136,7 +149,16 @@ class CaffeineRepository(
         timeHHmm: String,
         date: String = LocalDate.now().toString(),
         mealTypeId: String = ""
-    ): Result<Unit> {
+    ): Result<Unit> = try {
+        logCaffeineNow(name, mg, timeHHmm, date, mealTypeId)
+    } catch (c: kotlinx.coroutines.CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        android.util.Log.w("CaffeineRepository", "logging caffeine failed", t)
+        Result.failure(t)
+    }
+
+    private suspend fun logCaffeineNow(name: String, mg: Float, timeHHmm: String, date: String, mealTypeId: String): Result<Unit> {
         val cleanDate = date.substringBefore('T').trim().ifBlank { LocalDate.now().toString() }
         val cleanTime = timeHHmm.trim().take(5).ifBlank {
             LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -220,8 +242,8 @@ class CaffeineRepository(
 
     private suspend fun readSettingsFromStore(): CaffeineSettings {
         val prefs = context.dataStore.data.first()
-        val halfLife = (prefs[KEY_CAFFEINE_HALF_LIFE] ?: 5f).coerceIn(2f, 8f)
-        val bedtime = prefs[KEY_CAFFEINE_BEDTIME]?.take(5)?.ifBlank { "22:30" } ?: "22:30"
+        val halfLife = (prefs.safe(KEY_CAFFEINE_HALF_LIFE)?.takeIf { it.isFinite() } ?: 5f).coerceIn(2f, 8f)
+        val bedtime = prefs.safe(KEY_CAFFEINE_BEDTIME)?.take(5)?.ifBlank { "22:30" } ?: "22:30"
         return CaffeineSettings(halfLifeHours = halfLife, targetBedtime = bedtime)
     }
 
@@ -282,9 +304,9 @@ class CaffeineRepository(
 
     private suspend fun readLastItemFromStore(): LastCaffeineItem? {
         val prefs = context.dataStore.data.first()
-        val name = prefs[KEY_LAST_CAFFEINE_NAME]?.trim().orEmpty()
-        val mg = prefs[KEY_LAST_CAFFEINE_MG] ?: 0f
-        return if (name.isNotBlank() && mg > 0f) LastCaffeineItem(name, mg) else null
+        val name = prefs.safe(KEY_LAST_CAFFEINE_NAME)?.trim().orEmpty()
+        val mg = prefs.safe(KEY_LAST_CAFFEINE_MG) ?: 0f
+        return if (name.isNotBlank() && mg.isFinite() && mg > 0f) LastCaffeineItem(name, mg) else null
     }
 
     private suspend fun saveLastItemToStore(item: LastCaffeineItem) {
@@ -293,6 +315,10 @@ class CaffeineRepository(
             prefs[KEY_LAST_CAFFEINE_MG] = item.mg
         }
     }
+
+    /** The stored value, or null when it is unset or was stored as another type. */
+    private inline fun <reified T : Any> androidx.datastore.preferences.core.Preferences.safe(key: androidx.datastore.preferences.core.Preferences.Key<T>): T? =
+        asMap()[key] as? T
 
     companion object {
         private val KEY_CAFFEINE_HALF_LIFE = floatPreferencesKey("caffeine_half_life_hours")

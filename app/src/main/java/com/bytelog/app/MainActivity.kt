@@ -181,6 +181,18 @@ class MainActivity : ComponentActivity() {
 
                     // The app starts underneath the splash, so the diary loads and syncs while it plays rather
                     // than after it; the splash's last frames grow into the app's background and reveal it ready.
+                    // After a crash: the report first, before anything that might crash again
+                    var crashReport by androidx.compose.runtime.remember { mutableStateOf(com.bytelog.app.util.CrashLog.pending(this@MainActivity)) }
+                    val report = crashReport
+                    if (report != null) {
+                        com.bytelog.app.ui.screens.CrashReportScreen(report, onContinue = {
+                            com.bytelog.app.util.CrashLog.clear(this@MainActivity)
+                            crashReport = null
+                            app.startCloud()
+                        })
+                        return@Surface
+                    }
+
                     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                         androidx.compose.foundation.layout.Box(
                             if (showAnimatedSplash) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()
@@ -323,15 +335,11 @@ fun ByteLogNavHost(
                 onOpenCaffeine = { navController.navigate("caffeine") { launchSingleTop = true } },
                 onOpenReports = { navController.navigate("reports") { launchSingleTop = true } },
                 onOpenProgressPhotos = { navController.navigate("progress_photos") { launchSingleTop = true } },
-                onOpenMealie = { navController.navigate("mealie") { launchSingleTop = true } },
                 onOpenHealthConnect = { navController.navigate("health_connect_detail") { launchSingleTop = true } },
                 onEditFood = { id -> navController.navigate("food/${android.net.Uri.encode(id)}") { launchSingleTop = true } },
                 updateBanner = if (BuildConfig.SELF_UPDATE) { modifier -> com.bytelog.app.ui.components.UpdateBanner(app.appUpdater, settingsRepo, modifier) } else null,
                 progressPhotos = app.progressPhotoRepository.photos,
                 loadPhoto = { item -> app.progressPhotoRepository.loadBitmap(item, maxDim = 320) },
-                mealieHost = remember {
-                    app.mealieRepository.config.map { c: com.bytelog.app.data.mealie.MealieConfig -> c.baseUrl.takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it).host ?: it } }
-                },
                 healthSummary = remember {
                     kotlinx.coroutines.flow.combine(
                         settingsRepo.healthConnectWrite, app.healthConnectSync.status, app.healthConnectExtendedSync.snapshots
@@ -508,7 +516,6 @@ fun ByteLogNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onOpenMyFoods = { navController.navigate("my_foods") { launchSingleTop = true } },
                 onOpenFamily = if (hasFamily) ({ navController.navigate("family") { launchSingleTop = true } }) else null,
-                onOpenMealie = { navController.navigate("mealie") { launchSingleTop = true } },
                 onOpenHealthConnectDetail = { navController.navigate("health_connect_detail") { launchSingleTop = true } },
                 onOpenReports = { navController.navigate("reports") { launchSingleTop = true } },
                 onOpenProgressPhotos = { navController.navigate("progress_photos") { launchSingleTop = true } },
@@ -621,18 +628,6 @@ fun ByteLogNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onOpenShoppingList = { navController.navigate("shopping") { launchSingleTop = true } },
                 onOpenPlanner = { navController.navigate("planner") { launchSingleTop = true } }
-            )
-        }
-
-        // 9. Full Mealie Integration
-        page("mealie") {
-            val vm: com.bytelog.app.ui.mealie.MealieViewModel = viewModel {
-                com.bytelog.app.ui.mealie.MealieViewModel(app.mealieRepository)
-            }
-            com.bytelog.app.ui.mealie.MealieScreen(
-                viewModel = vm,
-                onBack = { navController.popBackStack() },
-                onOpenRecipe = { id -> navController.navigate("recipe/$id") { launchSingleTop = true } }
             )
         }
 
