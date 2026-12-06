@@ -125,7 +125,8 @@ class QuickCommandService : Service() {
             QuickNotifications.simple(ctx, QuickNotifications.ID_ASSISTANT, "${com.bytelog.app.Brand.ASSISTANT} is still answering", "Try again in a moment.", timeoutMs = 10_000)
             return
         }
-        if (web) {
+        val onPhone = runCatching { app.quickLogRouter.plan(text, java.time.LocalDate.now(), java.time.LocalTime.now())?.complete == true }.getOrDefault(false)
+        if (web && !onPhone) {
             val config = app.settingsRepository.researchConfig.first()
             if (com.bytelog.app.research.ResearchFactory.provider(config, com.bytelog.app.research.ProviderHttp()) == null) {
                 QuickNotifications.simple(ctx, QuickNotifications.ID_ASSISTANT, "Web research needs an API key",
@@ -160,6 +161,12 @@ class QuickCommandService : Service() {
 
     private suspend fun findFood(app: ByteLogApplication, query: String) {
         val ctx = applicationContext
+        // A whole meal ("2 eggs and toast") whose foods are all on the phone: one button logs it
+        val plan = runCatching { app.quickLogRouter.plan(query, java.time.LocalDate.now(), java.time.LocalTime.now()) }.getOrNull()
+        if (plan != null && plan.complete) {
+            QuickTasks.typedMeal(ctx, query, plan)
+            return
+        }
         val (meal, results) = QuickFoodActions.find(app.foodRepository, query)
         QuickNotifications.foodMatches(ctx, query, meal.id, meal.name, results)
     }

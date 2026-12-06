@@ -64,7 +64,7 @@ fun QuickCommandsCard(settings: SettingsRepository, modifier: Modifier = Modifie
             "salt://$cmd?" + (if (writes && k != null) "key=$k&" else "") + "q=$q"
 
         Section("Food")
-        Command("Find a food", "Matches with a Log button on each", link("food", false)) { copy(it) }
+        Command("Find a food", "Matches with a Log button on each; a whole meal (\"2 eggs and toast\") gets one Log all button", link("food", false)) { copy(it) }
         Command("Open Fast Search", "Opens ${com.bytelog.app.Brand.APP} with the search typed in", link("search", false)) { copy(it) }
 
         Section("Your day")

@@ -197,6 +197,30 @@ class FastSearchViewModel(
         _searchQuery.value = query
     }
 
+    // ----- A whole meal typed in ("2 eggs and 2 slices of toast"): the saved foods it names, added in one tap -----
+
+    private val typedReader = com.bytelog.app.assistant.QuickLogRouter(candidates = foodRepository::savedFoodsMatching)
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val typedMeal: StateFlow<com.bytelog.app.assistant.QuickLogPlan?> = _searchQuery
+        .debounce(200)
+        .mapLatest { q ->
+            // One word is a plain search; it takes an amount ("2 eggs") or a list to be a meal
+            if (q.trim().split(' ').size < 2) null
+            else runCatching { typedReader.plan(q, java.time.LocalDate.now(), java.time.LocalTime.now()) }.getOrNull()
+                ?.takeIf { it.complete }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Adds every food of [plan] to the tray at the amounts typed, and clears the search. */
+    fun stageTyped(plan: com.bytelog.app.assistant.QuickLogPlan) {
+        plan.matches.forEach { m ->
+            val (q, unit) = m.portion()
+            stageFood(m.food, Portion(Portions.tidy(q, unit), unit))
+        }
+        _searchQuery.value = ""
+    }
+
     // ----- Staging: one tap adds a food at a sensible amount; the amount and unit stay easy to change -----
 
     /** The food behind each staged entry, so a new amount or unit is recalculated from the food itself. */

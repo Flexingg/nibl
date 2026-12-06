@@ -10,6 +10,20 @@ import kotlin.math.ln
 data class FoodMatch(val item: ParsedItem, val food: FoodItem, val servings: Double) {
     val calories: Double get() = food.calories * servings
     val amount: Double get() = food.servingSize * servings
+
+    /**
+     * The amount in the user's own unit when the food understands it ("2 slices", "6 oz", "2 large"), otherwise in
+     * the food's serving unit.
+     */
+    fun portion(): Pair<Float, String> {
+        val q = (item.quantity ?: 1.0).toFloat()
+        val named = item.unit ?: HouseholdServings.find(food, item.food.trim().split(' ').last())?.unit
+        if (named != null && named.lowercase() !in setOf("serving", "servings", "portion", "portions")) {
+            val ratio = food.servingRatio(q, named).toDouble()
+            if (kotlin.math.abs(ratio - servings) <= 0.01 * servings.coerceAtLeast(0.01)) return q to named
+        }
+        return (servings * food.servingSize).toFloat() to food.servingUnit
+    }
 }
 
 /**
