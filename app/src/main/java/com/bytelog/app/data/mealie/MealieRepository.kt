@@ -96,6 +96,7 @@ class MealieRepository(
      * Checks whether the connected Sparky Fitness server has an active Mealie external provider configured.
      */
     suspend fun getSparkyMealieProvider(): ExternalProviderInfo? = withContext(Dispatchers.IO) {
+        if (!com.bytelog.app.cloud.CloudFlavor.HAS_SERVER) return@withContext null // no Sparky server in this build
         runCatching {
             externalProviders.listActiveFoodProviders()
                 .firstOrNull { it.type.equals("mealie", ignoreCase = true) && it.isActive }
@@ -118,7 +119,7 @@ class MealieRepository(
             // Fallback to Sparky-configured Mealie provider
             val sparkyMealie = getSparkyMealieProvider()
                 ?: return@withContext Result.failure(
-                    IOException("Mealie is not connected. Add your Mealie URL & API token in Connect, or enable Mealie on Sparky.")
+                    IOException(com.bytelog.app.Brand.pick("Mealie is not connected. Add your Mealie URL & API token in Connect, or enable Mealie on Sparky.", "Mealie is not connected. Add your Mealie URL & API token in Connect."))
                 )
             runCatching {
                 val effectiveQuery = query.trim().ifBlank { "a" }

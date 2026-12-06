@@ -267,7 +267,7 @@ private fun ImportReview(s: ImportState.Review, viewModel: RecipesViewModel, onS
                         ) {
                             Icon(Icons.Default.AutoAwesome, null, tint = ByteTomato, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Ask Sparky AI (beta)", color = ByteTomato, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(com.bytelog.app.Brand.pick("Ask Sparky AI (beta)", "Ask AI (beta)"), color = ByteTomato, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -297,7 +297,7 @@ private fun ImportReview(s: ImportState.Review, viewModel: RecipesViewModel, onS
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
                 if (s.saving) com.bytelog.app.ui.diary.LoadingSpinner(Modifier.size(18.dp), color = ByteOnTomato, strokeWidth = 2.dp)
-                else Text("Save recipe to Sparky", color = ByteOnTomato, fontWeight = FontWeight.Bold)
+                else Text(com.bytelog.app.Brand.pick("Save recipe to Sparky", "Save recipe"), color = ByteOnTomato, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -354,7 +354,7 @@ private fun IngredientRow(
             if (m.food != null) {
                 val src = when (m.source) {
                     MatchSource.ALIAS -> "remembered"
-                    MatchSource.AI -> "Sparky AI"
+                    MatchSource.AI -> com.bytelog.app.Brand.pick("Sparky AI", "AI")
                     MatchSource.MANUAL -> "your pick"
                     MatchSource.LIBRARY -> "your foods"
                     MatchSource.SEARCH -> "search"

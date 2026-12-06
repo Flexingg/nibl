@@ -81,17 +81,17 @@ fun QuickCommandsCard(settings: SettingsRepository, modifier: Modifier = Modifie
             )
         }
 
-        Section("Sparky")
+        Section(com.bytelog.app.Brand.ASSISTANT)
         if (k == null) {
             Text(
-                "Asking Sparky in the background needs a key, since Sparky can change your diary. Without one, " +
+                "Asking ${com.bytelog.app.Brand.ASSISTANT} in the background needs a key, since it can change your diary. Without one, " +
                     "nibl://ask opens the chat with your question typed in. The key also lets the other commands run " +
                     "without asking.",
                 color = ByteCreamMuted, fontSize = 12.sp
             )
             Pill("Turn on the key", ByteTomato, filled = true) { scope.launch { settings.newQuickCommandKey() } }
         } else {
-            Command("Ask Sparky", "The answer arrives as a notification you can reply to", "nibl://ask?key=$k&q=%s") { copy(it) }
+            Command("Ask ${com.bytelog.app.Brand.ASSISTANT}", "The answer arrives as a notification you can reply to", "nibl://ask?key=$k&q=%s") { copy(it) }
             Command("Ask with web research", "Uses your web research assistant", "nibl://ask?key=$k&web=1&q=%s") { copy(it) }
             Command(
                 "Shell / Shizuku",

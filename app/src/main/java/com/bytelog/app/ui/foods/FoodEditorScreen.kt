@@ -142,7 +142,7 @@ fun FoodEditorScreen(
                         { if (s.canSave) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); viewModel.save() } },
                         Modifier.fillMaxWidth().height(56.dp),
                         if (s.canSave) cs.primary else cs.surfaceContainerHighest,
-                        description = if (s.owned) "Save to Sparky" else "Save as my food"
+                        description = if (s.owned) com.bytelog.app.Brand.pick("Save to Sparky", "Save") else "Save as my food"
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                             if (s.saving) LoadingSpinner(Modifier.size(20.dp), color = cs.onPrimary, strokeWidth = 2.dp)
@@ -150,10 +150,10 @@ fun FoodEditorScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 when {
-                                    s.saving -> "Saving to Sparky…"
+                                    s.saving -> com.bytelog.app.Brand.pick("Saving to Sparky…", "Saving…")
                                     !s.owned -> "Save as my food"
                                     !s.dirty -> "No changes"
-                                    else -> "Save to Sparky"
+                                    else -> com.bytelog.app.Brand.pick("Save to Sparky", "Save")
                                 },
                                 color = if (s.canSave) cs.onPrimary else cs.onSurfaceVariant, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
                             )
@@ -184,7 +184,7 @@ fun FoodEditorScreen(
                 val f = s.form
                 if (!s.owned) {
                     Banner(
-                        if (s.food?.sparky == null) "This food came from OpenFoodFacts and isn't in your Sparky library yet. Saving adds your edited version to it."
+                        if (s.food?.sparky == null) com.bytelog.app.Brand.pick("This food came from OpenFoodFacts and isn't in your Sparky library yet. Saving adds your edited version to it.", "This food came from an online database and isn't in your library yet. Saving adds your edited version to it.")
                         else "This food belongs to the shared library, so Sparky won't let it be changed. Saving makes an edited copy of your own."
                     )
                 }
@@ -209,7 +209,7 @@ fun FoodEditorScreen(
                     Section("Picture") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                pictureStatus ?: "Shown with this food in Sparky. A new one replaces the old.",
+                                pictureStatus ?: com.bytelog.app.Brand.pick("Shown with this food in Sparky. A new one replaces the old.", "Shown with this food. A new one replaces the old."),
                                 color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.weight(1f)
                             )
                             TextButton(
@@ -288,7 +288,7 @@ fun FoodEditorScreen(
                     Section("Where you buy it") {
                         com.bytelog.app.ui.components.PriceForm(
                             pr.draft, viewModel::editPrice, viewModel.priceUnits,
-                            hint = "Optional. Used for the shopping list's costs" + if (s.owned) ", and saved on this food in Sparky." else "."
+                            hint = "Optional. Used for the shopping list's costs" + if (s.owned) com.bytelog.app.Brand.pick(", and saved on this food in Sparky.", ", and saved on this food.") else "."
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(pr.status.orEmpty(), color = cs.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -330,7 +330,7 @@ fun FoodEditorScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Remove ${s.form.name.ifBlank { "this food" }}?") },
-            text = { Text("Hiding keeps it in Sparky but out of search. Deleting removes it from your library and meals. Your diary entries stay either way.") },
+            text = { Text(com.bytelog.app.Brand.pick("Hiding keeps it in Sparky but out of search. Deleting removes it from your library and meals. Your diary entries stay either way.", "Hiding keeps it but out of search. Deleting removes it from your library and meals. Your diary entries stay either way.")) },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; viewModel.delete(hideOnly = false) }) { Text("Delete", color = cs.error) }
             },

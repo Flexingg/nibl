@@ -972,7 +972,7 @@ fun DiaryScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Choose a meal below to start logging. Entries from Sparky Fitness sync automatically.",
+                                        text = com.bytelog.app.Brand.pick("Choose a meal below to start logging. Entries from Sparky Fitness sync automatically.", "Choose a meal below to start logging."),
                                         color = ByteCreamMuted,
                                         fontSize = 13.sp,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center

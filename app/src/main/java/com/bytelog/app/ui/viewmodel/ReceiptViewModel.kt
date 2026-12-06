@@ -312,11 +312,11 @@ class ReceiptViewModel(
     fun createWithAi(id: Int, name: String) {
         val line = _state.value.lines.firstOrNull { it.id == id } ?: return
         closeSearch()
-        updateLine(id) { it.copy(busy = "Sparky's AI is working out ${name.trim()}…", note = null) }
+        updateLine(id) { it.copy(busy = com.bytelog.app.Brand.pick("Sparky's AI is working out ${name.trim()}…", "AI is working out ${name.trim()}…"), note = null) }
         viewModelScope.launch {
             foods.generateFoodWithAi(name.trim(), description = "Bought at ${_state.value.store.ifBlank { "a grocery store" }}; the receipt line read \"${line.item.raw}\"").fold(
                 onSuccess = { created -> runCatching { foods.rememberFood(created) }; choose(id, candidateFor(created)) },
-                onFailure = { e -> updateLine(id) { it.copy(busy = null, note = "Sparky's AI couldn't make it: ${e.message ?: "try again"}") } }
+                onFailure = { e -> updateLine(id) { it.copy(busy = null, note = "${com.bytelog.app.Brand.pick("Sparky's AI", "AI")} couldn't make it: ${e.message ?: "try again"}") } }
             )
         }
     }

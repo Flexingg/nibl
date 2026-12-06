@@ -194,7 +194,7 @@ class RecipesViewModel(
             val res = recipeRepository.aiParseIngredients(targets.map { it.parsed.raw })
             val parsed = res.getOrElse {
                 updateReview { r -> r.copy(aiRunning = false) }
-                _messages.tryEmit("Sparky AI couldn't parse these: ${it.message}")
+                _messages.tryEmit(com.bytelog.app.Brand.pick("Sparky AI couldn't parse these: ${it.message}", "AI couldn't parse these: ${it.message}"))
                 return@launch
             }
             val rematched = targets.mapIndexedNotNull { i, m ->
@@ -205,7 +205,7 @@ class RecipesViewModel(
                 m.key to (if (match.source != MatchSource.NONE) match.copy(source = MatchSource.AI) else match)
             }.toMap()
             updateReview { r -> r.copy(aiRunning = false, matches = r.matches.map { rematched[it.key] ?: it }) }
-            _messages.tryEmit("Sparky AI re-parsed ${rematched.size} of ${targets.size} lines.")
+            _messages.tryEmit(com.bytelog.app.Brand.pick("Sparky AI re-parsed ${rematched.size} of ${targets.size} lines.", "AI re-parsed ${rematched.size} of ${targets.size} lines."))
         }
     }
 
@@ -233,7 +233,7 @@ class RecipesViewModel(
             result.fold(
                 onSuccess = { id ->
                     _importState.value = ImportState.Idle
-                    _messages.tryEmit("Saved \"${r.name}\" to Sparky.")
+                    _messages.tryEmit(com.bytelog.app.Brand.pick("Saved \"${r.name}\" to Sparky.", "Saved \"${r.name}\"."))
                     onSaved(id)
                 },
                 onFailure = {
@@ -272,7 +272,7 @@ class RecipesViewModel(
                 )
             )
             _messages.tryEmit(
-                res.fold({ "Recipe \"${built.name}\" saved to Sparky." }, { "Couldn't save recipe: ${it.message}" })
+                res.fold({ com.bytelog.app.Brand.pick("Recipe \"${built.name}\" saved to Sparky.", "Recipe \"${built.name}\" saved.") }, { "Couldn't save recipe: ${it.message}" })
             )
         }
     }

@@ -297,7 +297,7 @@ private fun RecipesTab(
     if (!state.isConnected) {
         EmptyConnectionCard(
             title = "Connect Mealie",
-            body = "Add your Mealie URL and API token in the Connect tab, or enable a Mealie provider in Sparky Fitness to browse and import recipes.",
+            body = com.bytelog.app.Brand.pick("Add your Mealie URL and API token in the Connect tab, or enable a Mealie provider in Sparky Fitness to browse and import recipes.", "Add your Mealie URL and API token in the Connect tab to browse and import recipes."),
             onOpenConnect = onOpenConnect
         )
         return
@@ -935,7 +935,7 @@ private fun ConnectTab(
             }
         }
 
-        item(key = "sparky_status") {
+        if (com.bytelog.app.cloud.CloudFlavor.HAS_SERVER) item(key = "sparky_status") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

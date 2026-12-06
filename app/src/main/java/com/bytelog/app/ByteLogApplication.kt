@@ -199,7 +199,8 @@ class ByteLogApplication : Application() {
                 weightRepository, database.weightDao(), settingsRepository
             ),
             localOnly = !remotes.hasServer,
-            appName = getString(R.string.app_name)
+            appName = getString(R.string.app_name),
+            historyFile = java.io.File(filesDir, "assistant_chat.json")
         )
     }
 

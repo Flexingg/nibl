@@ -443,7 +443,7 @@ fun ByteLogNavHost(
             val date = backStackEntry.arguments?.getString("date") ?: ""
 
             val fastSearchViewModel: FastSearchViewModel = viewModel {
-                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository, app.sparkyExternalProviders).apply {
+                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository, app.sparkyExternalProviders.takeIf { app.remotes.hasServer }).apply {
                     initContext(mealTypeId, mealName, date)
                     if (planOnly && date.isNotBlank()) setPlanDays(setOf(date))
                     if (!initialQuery.isNullOrBlank()) setSearchQuery(initialQuery)
@@ -485,7 +485,7 @@ fun ByteLogNavHost(
             // The scanner adds to the same tray as the search it was opened from, so scanning and searching mix freely
             // (opened on its own, e.g. from a widget, it has a tray of its own)
             val fastSearchViewModel: FastSearchViewModel = viewModel(viewModelStoreOwner = com.bytelog.app.ui.navigation.rememberTrayOwner(navController, backStackEntry)) {
-                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository, app.sparkyExternalProviders).apply {
+                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository, app.sparkyExternalProviders.takeIf { app.remotes.hasServer }).apply {
                     initContext(mealTypeId, mealName, date)
                 }
             }

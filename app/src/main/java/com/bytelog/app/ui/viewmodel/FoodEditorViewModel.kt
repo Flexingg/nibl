@@ -169,7 +169,7 @@ class FoodEditorViewModel(
         _price.update { it.copy(saving = true, status = null) }
         viewModelScope.launch {
             val r = repo.save(id?.takeIf { com.bytelog.app.data.repository.PriceRepository.isSparkyId(it) }, name, brand, d.toPrice())
-            _price.update { it.copy(saving = false, saved = d, status = r.problem ?: if (r.price == null) "Price cleared" else "Saved to Sparky") }
+            _price.update { it.copy(saving = false, saved = d, status = r.problem ?: if (r.price == null) "Price cleared" else com.bytelog.app.Brand.pick("Saved to Sparky", "Saved")) }
         }
     }
 
@@ -185,7 +185,7 @@ class FoodEditorViewModel(
                     loadPrice()
                 }
                 .onFailure { e ->
-                    _state.update { it.copy(loading = false, loadError = e.message ?: "Couldn't reach Sparky") }
+                    _state.update { it.copy(loading = false, loadError = e.message ?: com.bytelog.app.Brand.pick("Couldn't reach Sparky", "Couldn't load the food")) }
                 }
         }
     }
@@ -211,7 +211,7 @@ class FoodEditorViewModel(
             ).onSuccess { saved ->
                 _state.update { it.copy(saving = false, finished = true, savedFood = saved) }
             }.onFailure { e ->
-                _state.update { it.copy(saving = false, saveError = e.message ?: "Couldn't save to Sparky") }
+                _state.update { it.copy(saving = false, saveError = e.message ?: com.bytelog.app.Brand.pick("Couldn't save to Sparky", "Couldn't save")) }
             }
         }
     }
@@ -265,7 +265,7 @@ class MyFoodsViewModel(private val foodRepository: FoodRepository) : ViewModel()
             _state.update { it.copy(loading = true, error = null) }
             foodRepository.myFoods(_state.value.query)
                 .onSuccess { list -> _state.update { it.copy(loading = false, foods = list) } }
-                .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: "Couldn't reach Sparky") } }
+                .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: com.bytelog.app.Brand.pick("Couldn't reach Sparky", "Couldn't load the food")) } }
         }
     }
 }

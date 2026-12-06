@@ -66,7 +66,7 @@ class QuickCommandService : Service() {
         val label = when (intent?.action) {
             ACTION_FIND_FOOD -> "Finding foods…"
             ACTION_RUN -> "Working…"
-            else -> "Asking Sparky…"
+            else -> "Asking ${com.bytelog.app.Brand.ASSISTANT}…"
         }
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE else 0
         try {
@@ -122,7 +122,7 @@ class QuickCommandService : Service() {
         val repo = app.chatRepository
         val ctx = applicationContext
         if (repo.isLoading.value) {
-            QuickNotifications.simple(ctx, QuickNotifications.ID_SPARKY, "Sparky is still answering", "Try again in a moment.", timeoutMs = 10_000)
+            QuickNotifications.simple(ctx, QuickNotifications.ID_SPARKY, "${com.bytelog.app.Brand.ASSISTANT} is still answering", "Try again in a moment.", timeoutMs = 10_000)
             return
         }
         if (web) {
@@ -154,7 +154,7 @@ class QuickCommandService : Service() {
         val answer = repo.messages.value.lastOrNull { it.role == "assistant" && it.id !in before }
         val body = answer?.content?.let { QuickNotifications.plain(it) }?.ifBlank { null }
             ?: answer?.askUserPrompt?.let { p -> listOfNotNull(p.question, p.options.takeIf { it.isNotEmpty() }?.joinToString(" / ")).joinToString("\n") }?.ifBlank { null }
-            ?: "Sparky didn't answer. Open the chat to try again."
+            ?: "${com.bytelog.app.Brand.ASSISTANT} didn't answer. Open the chat to try again."
         QuickNotifications.sparky(ctx, question = null, answer = body, web = web)
     }
 

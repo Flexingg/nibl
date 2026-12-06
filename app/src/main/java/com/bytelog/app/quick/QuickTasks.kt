@@ -159,7 +159,7 @@ internal object QuickTasks {
                 val r = app.caffeineRepository.logCaffeine(cmd.name, cmd.mg, timeHHmm = "")
                 val status = app.caffeineRepository.status.value
                 val body = when {
-                    r.isFailure -> "Saved on the phone; it goes to Sparky next time it's reachable."
+                    r.isFailure -> com.bytelog.app.Brand.pick("Saved on the phone; it goes to Sparky next time it's reachable.", "Saved on the phone; it syncs next time it can.")
                     status != null -> "${status.totalTodayMg.roundToInt()} mg today · about ${status.activeMgNow.roundToInt()} mg in your system now, " +
                         "${status.atBedtimeMg.roundToInt()} mg at bedtime"
                     else -> "Logged"

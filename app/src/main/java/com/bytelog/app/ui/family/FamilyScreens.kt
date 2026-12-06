@@ -138,7 +138,7 @@ fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (
             s.error != null && s.members.isEmpty() -> Column(
                 Modifier.fillMaxSize().padding(padding).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
             ) {
-                Text("Couldn't reach Sparky", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(com.bytelog.app.Brand.pick("Couldn't reach Sparky", "Couldn't load family"), color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(s.error.orEmpty(), color = cs.onSurfaceVariant, fontSize = 13.sp, textAlign = TextAlign.Center)
                 TextButton(onClick = viewModel::refresh) { Text("Try again") }
             }

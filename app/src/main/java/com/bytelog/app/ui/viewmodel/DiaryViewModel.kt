@@ -718,7 +718,7 @@ class DiaryViewModel(
                 description = description
             )
             if (result.isSuccess) {
-                _syncMessage.emit("Saved $mealName as template to Sparky!")
+                _syncMessage.emit(com.bytelog.app.Brand.pick("Saved $mealName as template to Sparky!", "Saved $mealName as a template!"))
             } else {
                 _syncMessage.emit("Failed to save template: ${result.exceptionOrNull()?.message ?: "Error"}")
             }
@@ -743,7 +743,7 @@ class DiaryViewModel(
                 foods = foods
             )
             if (result.isSuccess) {
-                _syncMessage.emit("Recipe '$name' created on Sparky!")
+                _syncMessage.emit(com.bytelog.app.Brand.pick("Recipe '$name' created on Sparky!", "Recipe '$name' created!"))
             } else {
                 _syncMessage.emit("Failed to create recipe: ${result.exceptionOrNull()?.message ?: "Error"}")
             }
@@ -851,12 +851,12 @@ class DiaryViewModel(
                             val waterInfo = day.waterOz.getOrNull()?.let { ", ${it.roundToInt()} oz water" } ?: ""
                             _syncMessage.emit(
                                 if (waiting > 0) "Synced $count foods$waterInfo. $waiting change(s) are kept on this phone and will be sent next sync.$reason"
-                                else "Synced with Sparky: $count foods$waterInfo, everything from this phone is uploaded"
+                                else com.bytelog.app.Brand.pick("Synced with Sparky: $count foods$waterInfo, everything from this phone is uploaded", "Up to date: $count foods$waterInfo")
                             )
                         },
                         onFailure = { err ->
                             _syncMessage.emit(
-                                "Couldn't reach Sparky (${err.message ?: "connection error"}). Nothing was removed; " +
+                                "Couldn't ${com.bytelog.app.Brand.pick("reach Sparky", "sync")} (${err.message ?: "connection error"}). Nothing was removed; " +
                                     (if (waiting > 0) "$waiting change(s) are waiting on this phone." else "your diary is unchanged.")
                             )
                         }

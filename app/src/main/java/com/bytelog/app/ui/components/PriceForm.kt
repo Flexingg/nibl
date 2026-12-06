@@ -159,7 +159,7 @@ fun PriceDialog(
     units: List<String>,
     onSave: (SparkyPrice) -> Unit,
     onDismiss: () -> Unit,
-    hint: String? = "Saved on the food in Sparky when it's one of yours. Leave anything blank you don't know."
+    hint: String? = com.bytelog.app.Brand.pick("Saved on the food in Sparky when it's one of yours. Leave anything blank you don't know.", "Saved on the food when it's one of yours. Leave anything blank you don't know.")
 ) {
     var draft by remember { mutableStateOf(PriceDraft.from(initial)) }
     AlertDialog(
