@@ -28,7 +28,6 @@ enum class HomeTile(
     CAFFEINE("caffeine", "Caffeine", "Active caffeine and quick log"),
     REPORTS("reports", "Reports", "Nutrition, exercise and body reports", TileSize.SMALL),
     PROGRESS_PHOTOS("progress_photos", "Photos", "Progress photos", TileSize.SMALL),
-    MEALIE("mealie", "Mealie", "Recipes from your Mealie server", TileSize.SMALL),
     HEALTH_CONNECT("health_connect", "Health", "Health Connect sync", TileSize.SMALL),
     LEFTOVERS("fridge", "Leftovers", "Batches in the fridge; one tap logs a portion"),
     FAMILY("family", "Family", "What everyone has eaten today"),
@@ -136,7 +135,7 @@ data class HomeTiles(val order: List<PlacedTile>, val hidden: Set<HomeTile> = em
             val hidden = mutableSetOf<HomeTile>()
             layout.order.forEach { section ->
                 val tiles = when (section) {
-                    HomeSection.WELLNESS_HUB -> listOf(HomeTile.REPORTS, HomeTile.PROGRESS_PHOTOS, HomeTile.MEALIE, HomeTile.HEALTH_CONNECT)
+                    HomeSection.WELLNESS_HUB -> listOf(HomeTile.REPORTS, HomeTile.PROGRESS_PHOTOS, HomeTile.HEALTH_CONNECT)
                     else -> listOfNotNull(HomeTile.fromKey(section.key))
                 }
                 tiles.forEach { t ->

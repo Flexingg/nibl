@@ -123,7 +123,6 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onOpenMyFoods: (() -> Unit)? = null,
     onOpenFamily: (() -> Unit)? = null,
-    onOpenMealie: (() -> Unit)? = null,
     onOpenHealthConnectDetail: (() -> Unit)? = null,
     onOpenReports: (() -> Unit)? = null,
     onOpenProgressPhotos: (() -> Unit)? = null,
@@ -257,9 +256,9 @@ fun SettingsScreen(
             // Health Connect: food and water out to the phone's health data
             com.bytelog.app.ui.components.HealthConnectCard(settingsRepository)
 
-            // Other screens: the food library, family, Health Connect details, Mealie, reports…
+            // Other screens: the food library, family, Health Connect details, reports…
             com.bytelog.app.ui.components.CollapsibleCard("More in ${com.bytelog.app.Brand.APP}", androidx.compose.material.icons.Icons.Default.Apps,
-                summary = "My foods, family, Health Connect, Mealie, reports and more", spacing = 8.dp) {
+                summary = "My foods, family, Health Connect, reports and more", spacing = 8.dp) {
                 // Your food library
                 if (onOpenMyFoods != null) {
                     val cs = MaterialTheme.colorScheme
@@ -328,30 +327,6 @@ fun SettingsScreen(
                         Column(Modifier.weight(1f)) {
                             Text("Health Connect & History", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             Text("Nutrition, water, weight and body fat", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
-                    }
-                }
-
-                if (onOpenMealie != null) {
-                    val cs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(cs.surfaceContainerHigh)
-                            .clickable(onClick = onOpenMealie)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.secondaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.MenuBook, contentDescription = null, tint = cs.onSecondaryContainer) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Mealie Instance", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("Recipes, meal plans, shopping lists & nutrition sync", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
                     }

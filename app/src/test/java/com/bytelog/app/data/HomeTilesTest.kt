@@ -66,7 +66,7 @@ class HomeTilesTest {
             .toggle(HomeSection.WELLNESS_HUB, visible = false).toggle(HomeSection.FAMILY, visible = false)
         val tiles = HomeTiles.fromLayout(old)
         assertEquals(listOf(HomeTile.CALORIES, HomeTile.WATER, HomeTile.WEIGHT, HomeTile.TRENDS), tiles.visible.take(4).map { it.tile })
-        listOf(HomeTile.REPORTS, HomeTile.PROGRESS_PHOTOS, HomeTile.MEALIE, HomeTile.HEALTH_CONNECT, HomeTile.FAMILY).forEach {
+        listOf(HomeTile.REPORTS, HomeTile.PROGRESS_PHOTOS, HomeTile.HEALTH_CONNECT, HomeTile.FAMILY).forEach {
             assertFalse(tiles.visible.any { v -> v.tile == it })
         }
     }
@@ -74,7 +74,7 @@ class HomeTilesTest {
     @Test fun tilesPackIntoRowsInOrder() {
         val rows = TileGrid.rows(listOf(
             t(HomeTile.CALORIES, TileSize.FULL), t(HomeTile.WATER, TileSize.HALF), t(HomeTile.REPORTS, TileSize.SMALL),
-            t(HomeTile.MEALIE, TileSize.SMALL), t(HomeTile.WEIGHT, TileSize.HALF), t(HomeTile.FASTING, TileSize.FULL), t(HomeTile.CAFFEINE, TileSize.SMALL)
+            t(HomeTile.HEALTH_CONNECT, TileSize.SMALL), t(HomeTile.WEIGHT, TileSize.HALF), t(HomeTile.FASTING, TileSize.FULL), t(HomeTile.CAFFEINE, TileSize.SMALL)
         ))
         assertEquals(listOf(1, 3, 1, 1, 1), rows.map { it.size })
         assertEquals(HomeTile.WEIGHT, rows[2].single().tile)        // a half that doesn't fit starts a new row

@@ -173,21 +173,6 @@ class ByteLogApplication : Application() {
         )
     }
 
-    val mealieApiClient by lazy {
-        com.bytelog.app.data.mealie.MealieApiClient()
-    }
-
-    val mealieRepository by lazy {
-        com.bytelog.app.data.mealie.MealieRepository(
-            context = this,
-            mealieApi = mealieApiClient,
-            recipeRepository = recipeRepository,
-            mealTemplateRepository = mealTemplateRepository,
-            planRepository = planRepository,
-            foodRepository = foodRepository
-        )
-    }
-
     val entryPhotos by lazy {
         com.bytelog.app.data.remote.EntryPhotos(java.io.File(filesDir, "entry_photos_local"))
     }

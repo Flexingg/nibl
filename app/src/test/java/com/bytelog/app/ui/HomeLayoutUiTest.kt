@@ -197,8 +197,8 @@ class HomeLayoutUiTest {
         assertTrue("half tiles above the calorie card", top("WATER") < top("PROTEIN"))
         assertTrue("water and weight side by side", kotlin.math.abs(top("WATER") - top("WEIGHT")) < 4f)
         shot("home_tiles_4_diary_custom")
-        // The four shortcuts are small tiles in one row
-        assertTrue(kotlin.math.abs(top("Reports") - top("Mealie")) < 4f)
+        // The shortcuts are small tiles in one row
+        assertTrue(kotlin.math.abs(top("Reports") - top("Photos")) < 4f)
 
         compose.onNodeWithText("PROTEIN").performTouchInput { swipeUp(startY = centerY, endY = centerY - 700f, durationMillis = 500) }
         compose.waitForIdle()
@@ -210,16 +210,16 @@ class HomeLayoutUiTest {
     @Test
     fun smallTilesOnTopFoldIntoSmallStripsAndCardsCanBeHalfWidth() {
         var tiles = HomeTiles.DEFAULT
-        listOf(HomeTile.MEALIE, HomeTile.PROGRESS_PHOTOS, HomeTile.REPORTS).forEach { tiles = tiles.moveTo(it, tiles.visible.first().tile) }
+        listOf(HomeTile.HEALTH_CONNECT, HomeTile.PROGRESS_PHOTOS, HomeTile.REPORTS).forEach { tiles = tiles.moveTo(it, tiles.visible.first().tile) }
         tiles = tiles.resize(HomeTile.MEAL_PLAN, TileSize.HALF).resize(HomeTile.SHOPPING, TileSize.HALF)
             .resize(HomeTile.WATER, TileSize.SMALL).resize(HomeTile.WEIGHT, TileSize.SMALL)
             .moveTo(HomeTile.MEAL_PLAN, HomeTile.WATER).moveTo(HomeTile.SHOPPING, HomeTile.WATER)
-        assertEquals(listOf(HomeTile.REPORTS, HomeTile.PROGRESS_PHOTOS, HomeTile.MEALIE), tiles.visible.take(3).map { it.tile })
+        assertEquals(listOf(HomeTile.REPORTS, HomeTile.PROGRESS_PHOTOS, HomeTile.HEALTH_CONNECT), tiles.visible.take(3).map { it.tile })
         saveTiles(tiles)
         diary()
         waitFor { diaryVm.homeTiles.value == tiles }
         waitFor { compose.onAllNodesWithText("PROTEIN").fetchSemanticsNodes().isNotEmpty() }
-        assertTrue("small tiles in one row", kotlin.math.abs(top("Reports") - top("Mealie")) < 4f)
+        assertTrue("small tiles in one row", kotlin.math.abs(top("Reports") - top("Photos")) < 4f)
         assertTrue("meal plan and shopping side by side", kotlin.math.abs(top("MEAL PLAN") - top("SHOPPING")) < 4f)
         shot("home_tiles_8_small_top")
         compose.onNodeWithText("PROTEIN").performTouchInput { swipeUp(startY = centerY, endY = centerY - 700f, durationMillis = 500) }
@@ -236,8 +236,8 @@ class HomeLayoutUiTest {
         waitFor { compose.onAllNodesWithText("Show less").fetchSemanticsNodes().isNotEmpty() }
         assertTrue("the full version shows more", compose.onAllNodesWithText("Days logged this week", substring = true).fetchSemanticsNodes().isNotEmpty())
         // The small tiles keep their row; the panel opens below it
-        assertTrue("row unchanged", kotlin.math.abs(top("Reports") - top("Mealie")) < 4f)
-        assertTrue("panel under the row", top("Days logged this week") > top("Mealie"))
+        assertTrue("row unchanged", kotlin.math.abs(top("Reports") - top("Photos")) < 4f)
+        assertTrue("panel under the row", top("Days logged this week") > top("Photos"))
         shot("home_tiles_10_small_opened")
         // Tapping the small tile again closes it
         compose.onNodeWithText("Reports").performClick()

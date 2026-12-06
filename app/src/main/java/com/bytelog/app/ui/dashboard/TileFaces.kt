@@ -83,9 +83,6 @@ class DashboardData(
     val mealShortcuts: List<Pair<String, String>>,
     /** Progress photos, newest first, with a loader for each picture. */
     val photos: List<Pair<String, suspend () -> ImageBitmap?>> = emptyList(),
-    val recipes: List<String> = emptyList(),
-    /** The Mealie server, when one is set up. */
-    val mealieHost: String? = null,
     /** Health Connect: on, when it last wrote, how many records, the last error. */
     val health: HealthSummary? = null
 )
@@ -110,7 +107,6 @@ class DashboardActions(
     val caffeine: () -> Unit,
     val reports: () -> Unit,
     val photos: () -> Unit,
-    val mealie: () -> Unit,
     val health: () -> Unit,
     val leftovers: () -> Unit,
     val family: () -> Unit,
@@ -311,13 +307,6 @@ internal fun tileFace(tile: HomeTile, d: DashboardData, a: DashboardActions, c: 
                 lines = if (d.photos.isEmpty()) listOf("Front, side and back" to "", "Compare over time" to "") else emptyList()
             )
         }
-        HomeTile.MEALIE -> face(
-            c.green, Icons.Default.MenuBook,
-            if (d.recipes.isEmpty()) null else "${d.recipes.size}",
-            if (d.recipes.isEmpty()) (if (d.mealieHost != null) "Browse recipes" else "Recipes") else "recipes",
-            a.mealie,
-            lines = d.recipes.map { it to "" }.ifEmpty { listOfNotNull(d.mealieHost?.let { "Connected" to it }, "Import from Mealie" to "") }
-        )
         HomeTile.HEALTH_CONNECT -> {
             val h = d.health
             val stepGoal = 10_000L
