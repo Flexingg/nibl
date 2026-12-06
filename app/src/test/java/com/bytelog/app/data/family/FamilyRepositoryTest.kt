@@ -32,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Family access against a fake Sparky: who is listed, reading their day, splitting and copying a meal. */
+/** Family access against a fake backend: who is listed, reading their day, splitting and copying a meal. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FamilyRepositoryTest {

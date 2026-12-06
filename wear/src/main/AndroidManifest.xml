@@ -12,7 +12,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.NiblWear">
 
-        <!-- Companion app: pairs with Salt on the phone for Sparky AI, food search, and diary sync -->
+        <!-- Companion app: pairs with Salt on the phone for Salt AI, food search, and diary sync -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
             android:value="false" />
@@ -42,7 +42,7 @@
             </intent-filter>
         </service>
 
-        <!-- Wear OS Tile: swipe from watch face to view nutrition & launch Ask Sparky / Log Food -->
+        <!-- Wear OS Tile: swipe from watch face to view nutrition & launch Ask Salt AI / Log Food -->
         <service
             android:name=".tile.NiblTileService"
             android:description="@string/tile_description"

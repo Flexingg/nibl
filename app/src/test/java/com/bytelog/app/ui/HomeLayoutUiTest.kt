@@ -263,7 +263,7 @@ class HomeLayoutUiTest {
 
     @Test
     fun theHomeScreenHasASmallDateAndTheMenuHoldsSettingsInTheSavedOrder() {
-        // Search moved to the top of the menu, Ask Sparky hidden
+        // Search moved to the top of the menu, the hidden action left out
         val menu = com.bytelog.app.data.repository.FabMenuLayout.DEFAULT
             .move(com.bytelog.app.data.repository.FabAction.entries.indexOf(com.bytelog.app.data.repository.FabAction.SEARCH), 0)
             .toggle(com.bytelog.app.data.repository.FabAction.ASK, visible = false)
@@ -277,7 +277,7 @@ class HomeLayoutUiTest {
         }
         waitFor { diaryVm.fabMenuLayout.value == menu }
         waitFor { compose.onAllNodesWithText("HYDRATION").fetchSemanticsNodes().isNotEmpty() }
-        // No top bar buttons: sync, Sparky and settings moved out
+        // No top bar buttons (old labels): sync, the assistant and settings moved out
         listOf("Sync with Sparky", "Sparky AI Coach", "Settings").forEach { d ->
             assertTrue("$d is gone from the top", compose.onAllNodesWithContentDescription(d).fetchSemanticsNodes().isEmpty())
         }
@@ -288,7 +288,7 @@ class HomeLayoutUiTest {
 
         compose.onNodeWithContentDescription("Add food").performClick()
         waitFor { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
-        assertTrue("hidden action left out", compose.onAllNodesWithText("Ask Sparky").fetchSemanticsNodes().isEmpty())
+        assertTrue("hidden action left out", compose.onAllNodesWithText(com.bytelog.app.data.repository.FabAction.ASK.label).fetchSemanticsNodes().isEmpty())
         assertTrue("search first, at the top", top("Search food") < top("Settings"))
         shot("home_fab_menu")
         compose.onNodeWithText("Settings").performClick()

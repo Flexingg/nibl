@@ -59,7 +59,7 @@ import java.time.LocalDate
 
 /**
  * Renders the recipe and meal-prep screens with real repositories over an in-memory
- * database (Sparky unreachable), checks the key behaviour and saves screenshots.
+ * database (no network), checks the key behaviour and saves screenshots.
  * Set -Dbytelog.screenshots=<dir> to keep the PNGs.
  */
 @RunWith(RobolectricTestRunner::class)
