@@ -20,7 +20,17 @@ enum class ReportSectionId(val title: String, val description: String) {
     WORKOUTS("Lifting & Workouts", "Sessions, lifting volume, reps, muscle sets, top PRs, and daily workout chart"),
     EXERCISE_PROGRESS("Exercise Progress", "One exercise over time: estimated 1RM, heaviest weight, volume, reps vs weight and PRs"),
     ACTIVITY_SLEEP("Activity & Sleep", "Health Connect steps, active calories, sleep duration, and resting HR"),
-    COMPARE("Metric Compare", "Overlay any two metrics and compute their correlation")
+    COMPARE("Metric Compare", "Overlay any two metrics and compute their correlation");
+
+    companion object {
+        /**
+         * Sections with data in this build. The Google Play build has no Sparky server (no micronutrients, workouts
+         * or exercise logs) and reads only nutrition, hydration, weight and body fat from Health Connect.
+         */
+        val AVAILABLE: List<ReportSectionId>
+            get() = if (com.bytelog.app.Brand.SERVER) entries
+            else entries - setOf(MICRONUTRIENTS, WORKOUTS, EXERCISE_PROGRESS, ACTIVITY_SLEEP)
+    }
 }
 
 enum class ReportRange(val days: Int, val label: String) {
@@ -58,7 +68,7 @@ object MicronutrientCatalog {
 
 @Serializable
 data class ReportCustomization(
-    val order: List<ReportSectionId> = ReportSectionId.entries,
+    val order: List<ReportSectionId> = ReportSectionId.AVAILABLE,
     val hidden: Set<ReportSectionId> = emptySet(),
     val defaultRange: ReportRange = ReportRange.D14,
     val pinnedMicronutrients: Set<String> = MicronutrientCatalog.DEFAULT_PINNED
@@ -104,8 +114,8 @@ data class ReportCustomization(
             val parsed = runCatching { codec.decodeFromString<ReportCustomization>(raw) }.getOrNull()
                 ?: return DEFAULT
             // Newly added ReportSectionId values go in at their default spot
-            val normalizedOrder = parsed.order.distinct().toMutableList()
-            ReportSectionId.entries.forEachIndexed { i, id ->
+            val normalizedOrder = parsed.order.distinct().filter { it in ReportSectionId.AVAILABLE }.toMutableList()
+            ReportSectionId.AVAILABLE.forEachIndexed { i, id ->
                 if (id !in normalizedOrder) normalizedOrder.add(i.coerceAtMost(normalizedOrder.size), id)
             }
             val validPinned = parsed.pinnedMicronutrients.filter { MicronutrientCatalog.byKey(it) != null }.toSet()

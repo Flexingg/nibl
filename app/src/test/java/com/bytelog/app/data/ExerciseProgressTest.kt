@@ -84,8 +84,20 @@ class ExerciseProgressTest {
     }
 
     @Test fun theNewSectionAppearsForPeopleWithASavedLayout() {
+        // The Google Play build has no workouts: the section is left out there
+        org.junit.Assume.assumeTrue(com.bytelog.app.Brand.SERVER)
         val saved = ReportCustomization(order = ReportSectionId.entries.filter { it != ReportSectionId.EXERCISE_PROGRESS })
         val loaded = ReportCustomization.fromJson(saved.toJson())
         assertEquals("right after Lifting & Workouts", ReportSectionId.WORKOUTS, loaded.order[loaded.order.indexOf(ReportSectionId.EXERCISE_PROGRESS) - 1])
+    }
+
+    @Test fun sectionsWithoutDataAreLeftOutOfThePlayBuild() {
+        val saved = ReportCustomization(order = ReportSectionId.entries)
+        val loaded = ReportCustomization.fromJson(saved.toJson())
+        assertEquals(ReportSectionId.AVAILABLE, loaded.order)
+        if (!com.bytelog.app.Brand.SERVER) {
+            assertTrue(ReportSectionId.EXERCISE_PROGRESS !in loaded.order)
+            assertTrue(ReportSectionId.NUTRITION_MACROS in loaded.order)
+        }
     }
 }

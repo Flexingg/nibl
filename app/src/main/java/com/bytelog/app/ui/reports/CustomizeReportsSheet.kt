@@ -216,12 +216,12 @@ fun CustomizeReportsSheet(
                 }
             }
 
-            item(key = "micros_header") {
+            if (com.bytelog.app.data.reports.ReportSectionId.MICRONUTRIENTS in com.bytelog.app.data.reports.ReportSectionId.AVAILABLE) item(key = "micros_header") {
                 Spacer(Modifier.height(6.dp))
                 Text("Pinned micronutrients", color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
 
-            item(key = "micros_chips") {
+            if (com.bytelog.app.data.reports.ReportSectionId.MICRONUTRIENTS in com.bytelog.app.data.reports.ReportSectionId.AVAILABLE) item(key = "micros_chips") {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
