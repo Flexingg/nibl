@@ -168,7 +168,7 @@ class WearScreensRenderTest {
                 onVoiceReply = {}, onSelectOption = {}, onResolveApproval = { _, _ -> }, onDone = {}
             )
         }
-        compose.onNodeWithText("Sparky").assertExists()
+        compose.onNodeWithText(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(com.bytelog.wear.R.string.assistant_name)).assertExists()
     }
 
     @Test

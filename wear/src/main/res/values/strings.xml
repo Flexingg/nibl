@@ -4,4 +4,8 @@
     <string name="tile_label">Nibl Nutrition</string>
     <string name="tile_description">Today\'s calories, macros, and quick voice logging with Sparky</string>
     <string name="complication_label">Nibl Calories</string>
+    <!-- Who answers questions: Sparky's AI in this build, the user's own AI in the Google Play build (Salt). -->
+    <string name="assistant_name">Sparky</string>
+    <string name="ask_assistant">Ask Sparky</string>
+    <string name="assistant_timeout">Sparky took too long to reply. Check Nibl on your phone.</string>
 </resources>

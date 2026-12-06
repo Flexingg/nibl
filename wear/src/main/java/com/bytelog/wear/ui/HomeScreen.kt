@@ -134,7 +134,7 @@ fun HomeScreen(
                     secondaryLabel = {
                         Text("Voice AI & quick log", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
-                    label = { Text("Ask Sparky", maxLines = 1) }
+                    label = { Text(androidx.compose.ui.res.stringResource(com.bytelog.wear.R.string.ask_assistant), maxLines = 1) }
                 )
             }
 

@@ -5,4 +5,7 @@
     <string name="tile_label">Salt Nutrition</string>
     <string name="tile_description">Today\'s calories and macros</string>
     <string name="complication_label">Salt Calories</string>
+    <string name="assistant_name">Salt AI</string>
+    <string name="ask_assistant">Ask Salt AI</string>
+    <string name="assistant_timeout">Salt AI took too long to reply. Check Salt on your phone.</string>
 </resources>

@@ -109,7 +109,7 @@ object PhoneBridgeClient {
             val payload = WearJson.encodeToString(WearAskRequest(requestId, prompt, web))
             Wearable.getMessageClient(context).sendMessage(nodeId, WearPaths.MSG_ASK_SPARKY, payload.encodeToByteArray()).await()
             return withTimeoutOrNull(ASK_TIMEOUT_MS) { deferred.await() }
-                ?: WearAskReply(requestId, "", error = "Sparky took too long to reply. Check Nibl on your phone.")
+                ?: WearAskReply(requestId, "", error = context.getString(com.bytelog.wear.R.string.assistant_timeout))
         } catch (e: Exception) {
             return WearAskReply(requestId, "", error = e.message ?: "Couldn't reach your phone.")
         } finally {
