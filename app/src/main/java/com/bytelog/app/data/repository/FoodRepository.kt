@@ -131,6 +131,12 @@ class FoodRepository(
      * Keeps a food on the phone once you use it (add, log or favourite it), without resetting how often you've
      * used it or whether it's a favourite.
      */
+    /** Saved foods whose name or brand has any of [words] (up to three), for the assistant's on-phone matching. */
+    suspend fun savedFoodsMatching(words: List<String>): List<FoodItem> {
+        if (words.isEmpty()) return emptyList()
+        return foodDao.searchFoodsByToken(words[0], words.getOrElse(1) { words[0] }, words.getOrElse(2) { words[0] }, 300).first()
+    }
+
     suspend fun rememberFood(food: FoodItem) = withContext(Dispatchers.IO) {
         cacheFoods(listOf(food))
     }

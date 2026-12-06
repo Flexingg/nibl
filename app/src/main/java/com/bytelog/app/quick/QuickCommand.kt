@@ -8,7 +8,8 @@ import java.net.URLDecoder
  *
  *  - `salt://ask?q=…&key=…`  Ask the assistant; the answer comes back as a notification you can reply to. `&web=1`
  *    lets it search the web too.
- *  - `salt://food?q=…`       Find a food; a notification lists the best matches with a Log button on each.
+ *  - `salt://food?q=…`       Find a food; a notification lists the best matches with a Log button on each. A whole
+ *    meal whose foods are all saved on the phone ("2 eggs and toast") gets one Log all button instead.
  *  - `salt://search?q=…`     Open Fast Search with the query typed in.
  *  - `salt://chat?q=…`       Open the chat with the question typed in, not sent.
  *
@@ -67,6 +68,16 @@ sealed class QuickCommand {
     data class LogCaffeine(val name: String, val mg: Float) : QuickCommand() {
         override val changesData get() = true
     }
+    /** Logs saved foods the phone found in a typed meal ("2 eggs and toast"): each [LogFoodItem] is a food and servings. */
+    @kotlinx.serialization.Serializable
+    data class LogFoods(val items: List<LogFoodItem>, val meal: String, val date: String) : QuickCommand() {
+        override val changesData get() = true
+    }
+    /** Takes back entries just logged by [LogFoods]. */
+    @kotlinx.serialization.Serializable
+    data class UndoEntries(val entryIds: List<String>) : QuickCommand() {
+        override val changesData get() = true
+    }
     /** Today at a glance: calories, macros, water, the fast and your weight. */
     @kotlinx.serialization.Serializable
     data object Today : QuickCommand()
@@ -74,6 +85,9 @@ sealed class QuickCommand {
     @kotlinx.serialization.Serializable
     data class Unclear(val hint: String) : QuickCommand()
 }
+
+@kotlinx.serialization.Serializable
+data class LogFoodItem(val foodId: String, val servings: Double, val quantity: Float, val unit: String)
 
 /** A command and the key it came with (null when none was given). */
 data class QuickRequest(val command: QuickCommand, val key: String?)

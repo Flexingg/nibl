@@ -118,6 +118,7 @@ fun FastSearchScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
     val mealResults by viewModel.mealResults.collectAsState()
+    val typedMeal by viewModel.typedMeal.collectAsState()
     val recentFoods by viewModel.recentFoods.collectAsState()
     val favoriteFoods by viewModel.favoriteFoods.collectAsState()
     val suggestedFoods by viewModel.suggestedFoods.collectAsState()
@@ -565,6 +566,10 @@ fun FastSearchScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
+                // "2 eggs and 2 slices of toast": every food found among yours, added in one tap
+                typedMeal?.takeIf { searchQuery.isNotBlank() }?.let { plan ->
+                    item(key = "typed_meal") { TypedMealRow(plan) { viewModel.stageTyped(plan) } }
+                }
                 if (searchQuery.isNotBlank() && displayFoods.isEmpty() && mealResults.isEmpty()) {
                     item {
                         if (isSearchingRemote) {
@@ -816,5 +821,35 @@ fun FastSearchScreen(
                 )
             }
         )
+    }
+}
+
+/** A meal typed into search, read on the phone: the foods it names and one button to add them all to the tray. */
+@Composable
+private fun TypedMealRow(plan: com.bytelog.app.assistant.QuickLogPlan, onAdd: () -> Unit) {
+    val kcal = plan.matches.sumOf { it.calories }.let { kotlin.math.round(it).toInt() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(ByteTomato.copy(alpha = 0.14f))
+            .clickable(onClick = onAdd)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (plan.matches.size == 1) "Add this" else "Add these ${plan.matches.size}",
+                color = ByteCream, fontSize = 14.sp, fontWeight = FontWeight.Bold
+            )
+            plan.matches.forEach { m ->
+                val (q, unit) = m.portion()
+                val amount = com.bytelog.app.ui.logging.Portions.tidy(q, unit).let { if (it % 1f == 0f) it.toInt().toString() else it.toString() }
+                Text("$amount $unit · ${m.food.name}", color = ByteCreamMuted, fontSize = 12.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+        Text("$kcal kcal", color = ByteTomato, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }

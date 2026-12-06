@@ -33,6 +33,7 @@ internal object QuickTasks {
     const val ID_TODAY = 4109
     const val ID_CONFIRM = 4110
     const val ID_UNCLEAR = 4111
+    const val ID_LOGGED = 4112
 
     private val json = Json { ignoreUnknownKeys = true }
     fun encode(cmd: QuickCommand): String = json.encodeToString<QuickCommand>(cmd)
@@ -166,10 +167,63 @@ internal object QuickTasks {
                 }
                 post(ctx, ID_CAFFEINE, builder(ctx, "☕ ${cmd.name} · ${fmt(cmd.mg)} mg", body).setTimeoutAfter(20_000))
             }
+            is QuickCommand.LogFoods -> logFoods(app, cmd)
+            is QuickCommand.UndoEntries -> {
+                val dao = app.database.foodEntryDao()
+                val gone = cmd.entryIds.mapNotNull { dao.getEntryById(it) }
+                if (gone.isNotEmpty()) app.foodRepository.deleteEntries(gone)
+                post(ctx, ID_LOGGED, builder(ctx, "Removed ${gone.size} ${if (gone.size == 1) "entry" else "entries"}", "Your diary is as it was.").setTimeoutAfter(8_000))
+                refreshWidgets(app)
+            }
             QuickCommand.Today -> today(app)
             is QuickCommand.Unclear -> post(ctx, ID_UNCLEAR, builder(ctx, "${com.bytelog.app.Brand.APP} didn't catch that", cmd.hint).setTimeoutAfter(15_000))
             else -> {}
         }
+    }
+
+    /** The notification for a meal typed in a launcher, when every food in it is one of yours: one tap logs it all. */
+    fun typedMeal(context: Context, query: String, plan: com.bytelog.app.assistant.QuickLogPlan) {
+        val kcal = plan.matches.sumOf { it.calories }.roundToInt()
+        val items = plan.matches.map { m -> val (q, u) = m.portion(); LogFoodItem(m.food.id, m.servings, q, u) }
+        val lines = plan.matches.map { m -> val (q, u) = m.portion(); "${fmt(com.bytelog.app.ui.logging.Portions.tidy(q, u))} $u ${m.food.name}" }
+        val style = NotificationCompat.InboxStyle().setBigContentTitle("Log to ${plan.meal} · $kcal kcal")
+        lines.forEach { style.addLine(it) }
+        val day = if (plan.date == LocalDate.now()) "" else " (${dayLabel(plan.date.toString())})"
+        post(context, QuickNotifications.ID_FOOD, builder(context, "Log to ${plan.meal}$day · $kcal kcal", lines.joinToString(", "))
+            .setStyle(style)
+            .setContentIntent(QuickNotifications.openIntent(context, WidgetDestination.Search(plan.meal, query), 4221))
+            .addAction(button(context, "Log all", QuickCommand.LogFoods(items, plan.meal, plan.date.toString())))
+            .setTimeoutAfter(5 * 60_000))
+    }
+
+    private suspend fun logFoods(app: ByteLogApplication, cmd: QuickCommand.LogFoods) {
+        val ctx = app.applicationContext
+        QuickNotifications.cancel(ctx, QuickNotifications.ID_FOOD)
+        val types = app.foodRepository.getAllMealTypes().first()
+        val meal = types.firstOrNull { it.name.equals(cmd.meal, ignoreCase = true) }
+        val entries = cmd.items.mapNotNull { item ->
+            val food = app.database.foodDao().getFoodById(item.foodId) ?: return@mapNotNull null
+            val s = item.servings.toFloat()
+            com.bytelog.app.data.local.model.FoodEntry(
+                id = java.util.UUID.randomUUID().toString(), foodId = food.id, foodName = food.name, brandName = food.brand,
+                mealTypeId = meal?.id ?: cmd.meal.lowercase(), mealName = meal?.name ?: cmd.meal,
+                quantity = item.quantity, unit = item.unit,
+                calories = food.calories * s, protein = food.protein * s, carbs = food.carbs * s, fat = food.fat * s,
+                entryDate = cmd.date, syncStatus = com.bytelog.app.data.local.model.FoodEntry.SYNC_STATUS_PENDING_INSERT
+            ) to food
+        }
+        if (entries.isEmpty()) {
+            post(ctx, ID_LOGGED, builder(ctx, "Nothing logged", "Those foods aren't on the phone anymore.").setTimeoutAfter(10_000))
+            return
+        }
+        app.foodRepository.commitMultiAdd(entries.map { it.first })
+        entries.forEach { (_, f) -> runCatching { app.foodRepository.rememberFood(f.copy(useCount = f.useCount + 1, lastUsedAt = System.currentTimeMillis())) } }
+        val kcal = entries.sumOf { it.first.calories.toDouble() }.roundToInt()
+        post(ctx, ID_LOGGED, builder(ctx, "Logged ✓ ${entries.size} ${if (entries.size == 1) "food" else "foods"} to ${entries.first().first.mealName}",
+            "$kcal kcal · " + entries.joinToString(", ") { it.first.foodName })
+            .addAction(button(ctx, "Undo", QuickCommand.UndoEntries(entries.map { it.first.id })))
+            .setTimeoutAfter(20_000))
+        refreshWidgets(app)
     }
 
     private suspend fun today(app: ByteLogApplication) {

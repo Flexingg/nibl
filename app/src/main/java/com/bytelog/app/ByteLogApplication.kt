@@ -161,6 +161,14 @@ class ByteLogApplication : Application() {
     /** The assistant's on-phone model: rules only, Gemini Nano, or a downloaded model. */
     val onDeviceModels by lazy { com.bytelog.app.assistant.ondevice.OnDeviceModels(this, applicationScope) }
 
+    /** Reads logging requests on the phone (rules, then the on-phone model) and finds their foods among saved ones. */
+    val quickLogRouter by lazy {
+        com.bytelog.app.assistant.QuickLogRouter(
+            candidates = foodRepository::savedFoodsMatching,
+            reader = com.bytelog.app.assistant.ondevice.ModelReader({ onDeviceModels.current() }),
+        )
+    }
+
     val chatRepository by lazy {
         com.bytelog.app.data.repository.ChatRepository(
             foodRepository = foodRepository,
@@ -173,11 +181,7 @@ class ByteLogApplication : Application() {
             ),
             appName = getString(R.string.app_name),
             historyFile = java.io.File(filesDir, "assistant_chat.json"),
-            quickLog = com.bytelog.app.assistant.QuickLogRouter(reader = com.bytelog.app.assistant.ondevice.ModelReader({ onDeviceModels.current() }), candidates = { words ->
-                if (words.isEmpty()) emptyList()
-                else database.foodDao().searchFoodsByToken(words[0], words.getOrElse(1) { words[0] },
-                    words.getOrElse(2) { words[0] }, 300).first()
-            })
+            quickLog = quickLogRouter,
         )
     }
 
