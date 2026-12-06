@@ -8,8 +8,9 @@ The play build has no Sparky server. Everything is kept on the phone (Room) and 
 Cor925 account when signed in (`docs/cor925.md`). Food search uses Open Food Facts and USDA FoodData Central.
 The AI features (photo logging, label scanning, the assistant) use the provider and API key the user enters.
 
-**USDA key:** set `usdaApiKey` in `~/.gradle/gradle.properties` (or `USDA_API_KEY` in CI) before building the
-release. Never commit it. Without it the build falls back to USDA's shared, rate-limited `DEMO_KEY`.
+**USDA key:** set the `USDA_API_KEY` repository secret, which the release workflow passes to the Play bundle
+build, or `usdaApiKey` in `~/.gradle/gradle.properties` for a local build. Get a key at https://fdc.nal.usda.gov/api-key-signup.
+Never commit it. Without one the build uses USDA's shared, rate-limited `DEMO_KEY`.
 
 ## 0. Builds
 

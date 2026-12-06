@@ -91,6 +91,8 @@ jobs:
           NIBL_STORE_PASSWORD: ${{ secrets.NIBL_STORE_PASSWORD }}
           NIBL_KEY_ALIAS: ${{ secrets.NIBL_KEY_ALIAS }}
           NIBL_KEY_PASSWORD: ${{ secrets.NIBL_KEY_PASSWORD }}
+          # Salt's USDA FoodData Central key (repository secret; never committed). Unset: USDA's shared DEMO_KEY.
+          USDA_API_KEY: ${{ secrets.USDA_API_KEY }}
         run: ./gradlew assembleSparkyRelease assembleSparkyDebug :app:bundlePlayRelease :wear:bundlePlayRelease --no-daemon
 
       - name: Prepare Release Artifacts
