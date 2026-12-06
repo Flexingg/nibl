@@ -30,7 +30,7 @@ class ByteLogApplication : Application() {
                 BuildConfig.USDA_API_KEY, userAgent = "Salt/${BuildConfig.VERSION_NAME} (Android; https://cor925.com)"
             ),
             fasting = com.bytelog.app.data.fasting.LocalFasting(database.fastDao(), database.userPrefDao()),
-            caffeine = com.bytelog.app.data.caffeine.LocalCaffeine(database.foodEntryDao(), database.userPrefDao()),
+            caffeine = com.bytelog.app.data.caffeine.LocalCaffeine(database.foodEntryDao(), database.userPrefDao(), database.mealTypeDao()),
         )
     }
 
