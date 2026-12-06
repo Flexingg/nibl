@@ -160,7 +160,7 @@ class LabelAndPlanTest {
         compose.onNode(hasSetTextAction() and hasText("How many")).performScrollTo().performTextInput("2")
         compose.onNode(hasSetTextAction() and hasText("cookies, slices…")).performTextInput("cookies")
         shot("label_scan_filled")
-        compose.onNodeWithText("Save Custom Food to Sparky").performScrollTo().performClick()
+        compose.onNodeWithText(com.bytelog.app.Brand.pick("Save Custom Food to Sparky", "Save Custom Food")).performScrollTo().performClick()
         val s = saved!!
         assertEquals("Choco Bites", s[0]); assertEquals("Nibbles", s[1]); assertEquals(28f, s[2]); assertEquals("g", s[3]); assertEquals(140f, s[4])
         assertEquals(HouseholdServing("cookie", 0.5f, 2f), s[9])

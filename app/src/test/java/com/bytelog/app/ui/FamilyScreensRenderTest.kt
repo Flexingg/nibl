@@ -88,7 +88,7 @@ class FamilyScreensRenderTest {
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
         val api = SparkyApiClient(baseUrl = server.url("").toString().trimEnd('/'))
         food = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, SettingsRepository(context), CoroutineScope(SupervisorJob() + Dispatchers.IO))
-        family = FamilyRepository(api, food)
+        family = FamilyRepository(com.bytelog.app.data.family.SparkyFamilyBackend(api, food), food)
     }
 
     @After fun tearDown() { server.shutdown() }

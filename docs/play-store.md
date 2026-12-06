@@ -4,9 +4,12 @@ Everything to paste into Play Console for **Salt** (Nibl's Google Play build) (`
 developer account as Word. Listing text lives in `fastlane/metadata/android/en-US/`. Modeled on Word's
 `docs/play-store.md`; the differences are health data, Health Connect and the Wear OS app.
 
-> **Not ready for production yet.** The play build signs in to the Cor925 account, but its diary still syncs
-> through a Sparky server (phase 2 moves it to Firestore, see `docs/cor925.md`). Internal testing is fine now.
-> Closed testing should start once phase 2 lands, so testers never see the Sparky server settings.
+The play build has no Sparky server. Everything is kept on the phone (Room) and mirrored to Firestore under the
+Cor925 account when signed in (`docs/cor925.md`). Food search uses Open Food Facts and USDA FoodData Central.
+The AI features (photo logging, label scanning, the assistant) use the provider and API key the user enters.
+
+**USDA key:** set `usdaApiKey` in `~/.gradle/gradle.properties` (or `USDA_API_KEY` in CI) before building the
+release. Never commit it. Without it the build falls back to USDA's shared, rate-limited `DEMO_KEY`.
 
 ## 0. Builds
 
@@ -59,19 +62,27 @@ Expected: **Everyone**.
 **Target audience:** **18+** recommended (calorie and weight tracking for minors draws extra review); at most
 16-17 and 18+. Not "appeals to children".
 
-**Health apps declaration** (Policy > App content > Health apps): tick **Nutrition and weight management**
-(and **Activity and fitness** for the steps/energy shown from Health Connect). Not a medical device.
+**Health apps declaration** (Policy > App content > Health apps): tick **Nutrition and weight management**.
+Not a medical device.
 
-**Health Connect** (Policy > App content > Health Connect permissions): one justification per permission in the
-manifest. Nibl writes nutrition, hydration, weight and body fat (the diary) and reads them back to avoid counting
-twice; it reads steps, active/total energy, distance, exercise, sleep, heart rate, resting heart rate, HRV,
-SpO2 and blood glucose to show them next to the diary and adjust the energy target.
-- `READ_HEALTH_DATA_IN_BACKGROUND` and `READ_HEALTH_DATA_HISTORY` need the strongest case. Nibl only reads while
-  it is open (`inForeground`), so **consider removing `READ_HEALTH_DATA_IN_BACKGROUND` from the play build**
-  rather than defending it. History is used for trends and the adaptive TDEE.
-- Every read permission must be used by a visible feature, or review rejects it. Drop any that aren't (blood
-  glucose and SpO2 are the likely ones) before submitting.
-- The privacy policy must describe Health Connect data use (Play checks the policy text).
+**Health Connect** (Policy > App content > Health Connect permissions): the play build asks for **nutrition,
+hydration, weight and body fat** only, read and write. Every other read permission, plus
+`READ_HEALTH_DATA_IN_BACKGROUND` and `READ_HEALTH_DATA_HISTORY`, is removed from the play manifest
+(`tools:node="remove"`, `app/src/play/AndroidManifest.xml`). The Sparky build keeps them. Justifications:
+
+| Permission | Justification |
+|---|---|
+| `WRITE_NUTRITION` | Food the user logs in Salt's diary is written to Health Connect so other health apps see their intake. |
+| `READ_NUTRITION` | Reads Salt's own records back so a meal is never written twice, and shows meals other apps logged in the diary. |
+| `WRITE_HYDRATION` | Water the user logs in Salt is written to Health Connect. |
+| `READ_HYDRATION` | Shows water logged by other apps in today's water total, without counting Salt's own records twice. |
+| `WRITE_WEIGHT` | Weigh-ins logged in Salt are written to Health Connect. |
+| `READ_WEIGHT` | Imports weigh-ins from scales and other apps into the weight trend, which drives the adaptive calorie target. |
+| `WRITE_BODY_FAT` | Body fat logged with a weigh-in is written to Health Connect. |
+| `READ_BODY_FAT` | Shows body fat from smart scales with the weight trend. |
+
+Salt reads only while it is open, and only from the time the user connects.
+The privacy policy must describe Health Connect data use. Play checks the policy text.
 
 **Foreground service:** `shortService` (launcher commands). If Play Console asks for the foreground service
 declaration, describe it as "answers a user's launcher command, such as finding a food, for under a minute".
@@ -85,21 +96,27 @@ declaration, describe it as "answers a user's launcher command, such as finding 
 | Deletion? | **Yes**: Settings > Cor925 account > Delete account, and https://cor925.com/delete-account |
 | Account creation | **OAuth (Sign in with Google)** |
 
-Collected, **not shared**, purpose **App functionality** + **Account management**:
+Collected, purpose **App functionality** + **Account management**:
 
-| Category | Type | Notes |
-|---|---|---|
-| Personal info | Name, Email address | Google sign-in, optional |
-| Health and fitness | **Health info** | Weight, body fat; Health Connect readings shown in the app |
-| Health and fitness | **Fitness info** | Steps, energy, exercise from Health Connect |
-| App activity | **Other user-generated content** | Food diary, foods, recipes, meal plans, water |
-| Photos | Photos | Only if progress photos or food photos are synced; on-device otherwise (then not collected) |
-| Camera frames | - | Barcode and label scanning run on device (ML Kit); not collected |
+| Category | Type | Collected | Shared | Notes |
+|---|---|---|---|---|
+| Personal info | Name, Email address | Yes (optional) | No | Google sign-in for the Cor925 account; the email is how family members find a shared diary |
+| Health and fitness | Health info | Yes (optional) | No | Weight, body fat (synced to the account when signed in) |
+| App activity | Other user-generated content | Yes (optional) | Yes* | Food diary, foods, recipes, meal plans, water, fasts (synced when signed in) |
+| Photos | Photos | No | Yes* | Entry and progress photos stay on the phone; a photo the user asks the AI about goes to their AI provider |
+| Camera frames | - | No | No | Barcode scanning runs on device (ML Kit) |
 
-**AI assistant:** the research assistant sends the user's question (and a photo when asked) to the AI provider
-the user picks, with the user's own API key. Play counts that as user-initiated transfer to a third party:
-declare it as **Shared** (Other user-generated content, Photos) with purpose App functionality, or keep the
-assistant out of the play build until it is decided.
+\*Shared only at the user's request:
+- **AI assistant, photo logging, label scanning.** The question, the photo, and the diary data the assistant looks
+  up go to the AI provider the user picked (OpenAI, Anthropic, Google, ...), with the user's own API key. The app
+  says so where the assistant starts.
+- **Family sharing.** The diary is visible to people the user adds by email. It can be stopped at any time.
+
+User-initiated transfers like these may be left out of "shared" under Play's rules. Declaring them is the
+conservative choice.
+
+Food search sends the search text or barcode to Open Food Facts and USDA, with no user identifiers. That is not
+collection.
 
 ## 4. Testing
 
@@ -111,11 +128,13 @@ Same as Word, and the same tester group can be reused:
 
 ## 5. Before production
 
-- [ ] Phase 2: diary on Firestore, Sparky settings hidden in the play build
+- [x] Diary on Firestore, no Sparky server in the play build
 - [ ] Android app `com.cor925.salt` registered in Firebase, `FirebaseConfig.APP_ID` set, all fingerprints added
-- [ ] Firestore rules for `users/{uid}/apps/salt` deployed from the `cor925` repo
-- [ ] cor925.com privacy policy covers Nibl and Health Connect; delete-account removes Salt data
-- [ ] Unused Health Connect permissions removed; background read removed or justified
+- [ ] Firestore rules and index for `users/{uid}/apps/salt` deployed from the `cor925` repo (`npm run deploy:rules`)
+- [ ] cor925.com privacy policy covers Salt, Health Connect, family sharing and the BYOK AI; delete-account page
+      deployed (it removes Salt data)
+- [x] Unused Health Connect permissions removed, no background or history read
+- [ ] `usdaApiKey` set for the release build
 - [ ] Icon, feature graphic, phone and Wear screenshots
 - [ ] Health apps, Health Connect, Data safety, content rating, target audience, ads, app access all done
 - [ ] 12+ testers x 14 days

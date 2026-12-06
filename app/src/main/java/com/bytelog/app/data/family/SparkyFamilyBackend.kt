@@ -14,7 +14,7 @@ class SparkyFamilyBackend(
     private val foodRepository: FoodRepository,
 ) : FamilyBackend {
     override val howToJoin = "Family members appear here once they give you access in Sparky (Settings › Family Access). " +
-        "You can then see their diary and share meals with them."
+        "Then you can see their day, copy their meals, and split meals with them."
 
     override suspend fun members(): Result<List<FamilyMember>> = api.fetchFamilyMembers()
 

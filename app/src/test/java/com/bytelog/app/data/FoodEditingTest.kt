@@ -210,7 +210,7 @@ class FoodEditingTest {
         waitFor { vm.state.value.updatePastEntries }
         compose.waitForIdle()
         shot("food_editor")
-        compose.onNodeWithText("Save to Sparky").performClick()
+        compose.onNodeWithText(com.bytelog.app.Brand.pick("Save to Sparky", "Save")).performClick()
         waitFor { compose.waitForIdle(); finished != null }
         assertEquals(165f, runBlocking { db.foodDao().getFoodById("oats") }!!.calories)
         assertTrue(calls.any { it.first == "POST /api/foods/update-snapshot" })
