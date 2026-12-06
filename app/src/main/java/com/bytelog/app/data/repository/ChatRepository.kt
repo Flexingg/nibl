@@ -34,6 +34,8 @@ class ChatRepository(
     private val appName: String = "Salt",
     /** Where the conversation is kept between launches (text only; photos are not stored). */
     private val historyFile: java.io.File? = null,
+    /** Logs plain requests ("2 eggs for breakfast") from saved foods on the phone, without the AI. */
+    private val quickLog: com.bytelog.app.assistant.QuickLogRouter? = null,
 ) {
     private val _messages = MutableStateFlow<List<ChatMessageOutput>>(emptyList())
     val messages: StateFlow<List<ChatMessageOutput>> = _messages.asStateFlow()
@@ -69,8 +71,9 @@ class ChatRepository(
         id = "welcome",
         role = "assistant",
         content = "👋 Hi! I'm $appName's assistant.\n\nAsk me to log food (\"I had 2 eggs and toast for breakfast\"), log your weight, " +
-            "look up nutrition on the web, or plan meals. I use the AI provider and API key you set in Settings → Research assistant: " +
-            "your questions, and the diary details needed to answer them, are sent to that provider. Changes to your diary ask you first.",
+            "look up nutrition on the web, or plan meals. Foods you've logged before are logged right here on your phone. For anything " +
+            "else I use the AI provider and API key you set in Settings → Research assistant: your questions, and the diary details " +
+            "needed to answer them, are sent to that provider. Changes to your diary ask you first.",
         createdAt = System.currentTimeMillis()
     )
 
@@ -144,8 +147,70 @@ class ChatRepository(
         // "yes, add them all" can still use it.
         val photo = imageBase64?.takeIf { it.isNotBlank() }
             ?: currentList.dropLast(1).takeLast(RECENT_PHOTO_MESSAGES).lastOrNull { it.role == "user" && !it.imageBase64.isNullOrBlank() }?.imageBase64
-        runWebResearch(trimmed.ifBlank { "(The user sent this photo.)" }, priorMessages = currentList.dropLast(1),
-            images = listOfNotNull(photo?.let { it to "image/jpeg" }))
+        // A plain request to log saved foods is done on the phone; the rest goes to the AI with what was found
+        val plan = if (imageBase64.isNullOrBlank() && trimmed.isNotBlank()) {
+            runCatching { quickLog?.plan(trimmed, today(), clock()) }.getOrNull()
+        } else null
+        if (plan != null && plan.complete) {
+            logOnPhone(plan)
+            return
+        }
+        val question = trimmed.ifBlank { "(The user sent this photo.)" }
+        val config = settingsRepository?.researchConfig?.first() ?: com.bytelog.app.research.ResearchConfig()
+        if (plan != null && plan.misses.isNotEmpty() && !config.isConfigured) {
+            _isLoading.value = false
+            val missing = plan.misses.joinToString(", ") { "\"${it.food}\"" }
+            addAssistant("I couldn't find $missing in your foods. Log it once from Add food (search, barcode or label), and " +
+                "next time I can log it here. To look up new foods from chat, add an AI key in Settings → Research assistant.")
+            return
+        }
+        runWebResearch(if (plan != null) question + "\n\n" + plan.noteForAssistant() else question,
+            priorMessages = currentList.dropLast(1), images = listOfNotNull(photo?.let { it to "image/jpeg" }))
+    }
+
+    /** Logs [plan] from saved foods, asking first when the user wants that. No AI is involved. */
+    private suspend fun logOnPhone(plan: com.bytelog.app.assistant.QuickLogPlan) {
+        val config = settingsRepository?.researchConfig?.first() ?: com.bytelog.app.research.ResearchConfig()
+        val lines = plan.matches.map { plan.line(it) }
+        val day = if (plan.date == today()) "" else " on ${plan.date}"
+        try {
+            val approved = !config.askBeforeWriting || askUser(com.bytelog.app.research.PendingAction(
+                toolName = "salt_manage_food",
+                summary = "Log ${if (lines.size == 1) "this" else "these ${lines.size} foods"} to ${plan.meal}$day?",
+                argsPreview = lines.joinToString("\n"),
+                note = "Found in your foods on this phone.",
+                items = lines,
+            ))
+            if (!approved) {
+                addAssistant("Okay, I didn't log anything.")
+                return
+            }
+            val done = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+            for (m in plan.matches) {
+                val args = kotlinx.serialization.json.buildJsonObject {
+                    put("action", kotlinx.serialization.json.JsonPrimitive("log_food"))
+                    put("food_id", kotlinx.serialization.json.JsonPrimitive(m.food.id))
+                    put("quantity", kotlinx.serialization.json.JsonPrimitive(m.servings))
+                    put("meal", kotlinx.serialization.json.JsonPrimitive(plan.meal))
+                    put("date", kotlinx.serialization.json.JsonPrimitive(plan.date.toString()))
+                }
+                val out = toolBackend.call("salt_manage_food", args).getOrNull()
+                if (out == null || out.isError) failed += m.food.name else done += out.text
+            }
+            val kcal = plan.matches.filter { it.food.name !in failed }.sumOf { it.calories }.roundToInt()
+            val body = buildString {
+                if (done.isNotEmpty()) {
+                    append("✅ Logged to ${plan.meal}$day (${kcal} kcal):\n")
+                    append(plan.matches.filter { it.food.name !in failed }.joinToString("\n") { "• " + plan.line(it) })
+                }
+                if (failed.isNotEmpty()) append(if (done.isEmpty()) "" else "\n\n").append("⚠️ Couldn't log: ${failed.joinToString(", ")}")
+            }
+            addAssistant(body, tools = if (done.isEmpty()) emptyList() else listOf("salt_manage_food"),
+                actionNote = done.joinToString("\n").ifBlank { null })
+        } finally {
+            _isLoading.value = false
+        }
     }
 
     /**
