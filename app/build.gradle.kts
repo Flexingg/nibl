@@ -27,8 +27,8 @@ android {
         applicationId = "com.bytelog.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 77
-        versionName = "1.46.0"
+        versionCode = 78
+        versionName = "1.47.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

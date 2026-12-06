@@ -12,10 +12,9 @@ internal object FirebaseConfig {
 
     /**
      * The Android app `com.cor925.salt` in the Firebase project (Project settings > Your apps > App ID,
-     * `1:83345790157:android:...`). Empty until that app is registered: sign-in then shows as not available
-     * rather than failing. See docs/cor925.md.
+     * registered for Salt). An empty value makes sign-in show as not available rather than fail. See docs/cor925.md.
      */
-    const val APP_ID = ""
+    const val APP_ID = "1:83345790157:android:991a8c51100356ad208584"
 
     /** The project's web OAuth client (client_type 3): the `serverClientId` of Sign in with Google. Shared with Word. */
     const val WEB_CLIENT_ID = "83345790157-6ogmjulner6bk7g85mu2q0h96h69fg4f.apps.googleusercontent.com"
