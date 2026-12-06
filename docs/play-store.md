@@ -46,7 +46,7 @@ from Play.
 | Category | **Health & Fitness** |
 | Email | support@cor925.com |
 | Website | https://cor925.com |
-| Privacy policy | https://cor925.com/privacy (needs a Salt section first) |
+| Privacy policy | https://cor925.com/salt/privacy |
 
 ## 3. App content
 
@@ -109,7 +109,7 @@ Collected, purpose **App functionality** + **Account management**:
 
 \*Shared only at the user's request:
 - **AI assistant, photo logging, label scanning.** The question, the photo, and the diary data the assistant looks
-  up go to the AI provider the user picked (OpenAI, Anthropic, Google, ...), with the user's own API key. The app
+  up go to the AI provider the user picked (Anthropic, Google or DeepSeek), with the user's own API key. The app
   says so where the assistant starts.
 - **Family sharing.** The diary is visible to people the user adds by email. It can be stopped at any time.
 
@@ -132,8 +132,8 @@ Same as Word, and the same tester group can be reused:
 - [x] Diary on Firestore, no Sparky server in the play build
 - [x] Android app `com.cor925.salt` registered in Firebase, `FirebaseConfig.APP_ID` set
 - [ ] Fingerprints added in Firebase: upload key, debug key, Play App Signing key
-- [ ] Firestore rules and index for `users/{uid}/apps/salt` deployed from the `cor925` repo (`npm run deploy:rules`)
-- [ ] cor925.com privacy policy covers Salt, Health Connect, family sharing and the BYOK AI; delete-account page
+- [x] Firestore rules and index for `users/{uid}/apps/salt` deployed from the `cor925` repo (`npm run deploy:rules`)
+- [x] cor925.com privacy policy covers Salt, Health Connect, family sharing and the BYOK AI; delete-account page
       deployed (it removes Salt data)
 - [x] Unused Health Connect permissions removed, no background or history read
 - [ ] `usdaApiKey` set for the release build

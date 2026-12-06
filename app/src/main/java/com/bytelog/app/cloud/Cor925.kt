@@ -17,7 +17,7 @@ object Cor925 {
 
     const val SITE_URL = "https://cor925.com"
     const val APP_URL = "https://salt.cor925.com"
-    const val PRIVACY_URL = "https://cor925.com/privacy"
+    const val PRIVACY_URL = "https://cor925.com/salt/privacy"
     const val DELETE_ACCOUNT_URL = "https://cor925.com/delete-account"
     const val SUPPORT_EMAIL = "support@cor925.com"
 }
