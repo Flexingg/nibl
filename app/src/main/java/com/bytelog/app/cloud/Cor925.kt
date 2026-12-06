@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Cor925: the one account shared by every Cor925 app (Word, Nibl, ...). It is a Firebase Auth user in the shared
+ * Cor925: the one account shared by every Cor925 app (Word, Salt, ...). It is a Firebase Auth user in the shared
  * project `cor-1-9-25`; each app keeps its data under `users/{uid}/apps/{app}` in Firestore (see docs/cor925.md).
  *
  * Flavor-neutral: the `play` flavor provides a Firebase + Credential Manager [AccountManager], the `sparky` flavor
@@ -13,10 +13,10 @@ import kotlinx.coroutines.flow.StateFlow
  */
 object Cor925 {
     /** The `apps.{key}` flag on `users/{uid}` and the `users/{uid}/apps/{key}` namespace. */
-    const val APP_KEY = "nibl"
+    const val APP_KEY = "salt"
 
     const val SITE_URL = "https://cor925.com"
-    const val APP_URL = "https://nibl.cor925.com"
+    const val APP_URL = "https://salt.cor925.com"
     const val PRIVACY_URL = "https://cor925.com/privacy"
     const val DELETE_ACCOUNT_URL = "https://cor925.com/delete-account"
     const val SUPPORT_EMAIL = "support@cor925.com"

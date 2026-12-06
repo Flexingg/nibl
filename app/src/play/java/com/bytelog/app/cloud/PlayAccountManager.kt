@@ -59,7 +59,7 @@ internal object PlayFirebase {
 /**
  * Sign in with Google through Credential Manager (`GetSignInWithGoogleOption`), exchanged for a Firebase credential,
  * exactly as Word does, so the same Google account is the same Cor925 user in both apps. On every sign-in the shared
- * `users/{uid}` profile is created or refreshed with `apps.nibl = true` (same fields as Word writes).
+ * `users/{uid}` profile is created or refreshed with `apps.salt = true` (same fields as Word writes).
  */
 internal class PlayAccountManager(private val context: Context) : AccountManager {
     override val isAvailable: Boolean get() = FirebaseConfig.isConfigured
@@ -114,7 +114,7 @@ internal class PlayAccountManager(private val context: Context) : AccountManager
         runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
     }
 
-    /** Creates `users/{uid}` (createdAt only on create) or refreshes the profile fields; sets `apps.nibl = true`. */
+    /** Creates `users/{uid}` (createdAt only on create) or refreshes the profile fields; sets `apps.salt = true`. */
     private suspend fun ensureProfile(user: FirebaseUser) {
         val ref = PlayFirebase.firestore.collection("users").document(user.uid)
         val fields = mapOf(

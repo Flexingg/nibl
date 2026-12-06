@@ -1,9 +1,9 @@
-Nibl is a food diary built for speed. Log a whole meal in a few taps instead of one food at a time.
+Salt is a food diary built for speed. Log a whole meal in a few taps instead of one food at a time.
 
 FAST LOGGING
 • Multi-add tray: tap foods from search, scans and favorites, adjust amounts, then log them all at once
 • Continuous barcode scanner: scan several packages in a row
-• Instant search of your own foods, plus millions of products from Open Food Facts
+• Instant search of your own foods, plus millions of products from Open Food Facts and USDA FoodData Central
 • A built-in numpad and portion chips, so the keyboard never jumps around
 • Suggestions that know what you usually eat at breakfast, lunch and dinner
 
@@ -23,4 +23,4 @@ ONE COR925 ACCOUNT
 Sign-in is optional. With a free Cor925 account (Sign in with Google), your diary is backed up and follows you,
 and the same account works in Word and every Cor925 app.
 
-Nibl has no ads. Privacy policy: https://cor925.com/privacy
+Salt has no ads. Privacy policy: https://cor925.com/privacy

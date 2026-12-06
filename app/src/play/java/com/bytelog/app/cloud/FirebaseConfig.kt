@@ -11,7 +11,7 @@ internal object FirebaseConfig {
     const val STORAGE_BUCKET = "cor-1-9-25.firebasestorage.app"
 
     /**
-     * The Android app `com.cor925.nibl` in the Firebase project (Project settings > Your apps > App ID,
+     * The Android app `com.cor925.salt` in the Firebase project (Project settings > Your apps > App ID,
      * `1:83345790157:android:...`). Empty until that app is registered: sign-in then shows as not available
      * rather than failing. See docs/cor925.md.
      */

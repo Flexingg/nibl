@@ -1,6 +1,6 @@
-# Nibl on Google Play: console runbook
+# Salt on Google Play: console runbook
 
-Everything to paste into Play Console for **Nibl** (`com.cor925.nibl`, the `play` flavor), under the same Cor925
+Everything to paste into Play Console for **Salt** (Nibl's Google Play build) (`com.cor925.salt`, the `play` flavor), under the same Cor925
 developer account as Word. Listing text lives in `fastlane/metadata/android/en-US/`. Modeled on Word's
 `docs/play-store.md`; the differences are health data, Health Connect and the Wear OS app.
 
@@ -18,12 +18,12 @@ developer account as Word. Listing text lives in `fastlane/metadata/android/en-U
 | Version code | `versionCode` in `app/build.gradle.kts` (and `wear/`). Must go up with every upload |
 
 After the first upload, copy **Setup > App signing > App signing key certificate** SHA-1 and SHA-256 into Firebase
-(project `cor-1-9-25` > Android app `com.cor925.nibl` > Add fingerprint), or Google sign-in fails for installs
+(project `cor-1-9-25` > Android app `com.cor925.salt` > Add fingerprint), or Google sign-in fails for installs
 from Play.
 
 ## 1. Create app
 
-- App name: **Nibl: Food & Macro Tracker**
+- App name: **Salt: Food & Macro Tracker**
 - Default language: English (United States)
 - App · Free
 - Declarations: Developer Program Policies, US export laws
@@ -35,14 +35,14 @@ from Play.
 | App name | `title.txt` |
 | Short description | `short_description.txt` |
 | Full description | `full_description.txt` |
-| App icon | 512x512 PNG (to make: from the launcher icon) |
+| App icon | `fastlane/metadata/android/en-US/images/icon.png` (512x512, the Salt logo) |
 | Feature graphic | 1024x500 (to make) |
 | Phone screenshots | 2-8: diary, multi-add search tray, barcode scanner, recipe, water, weight trend |
 | Wear OS screenshots | at least 1, round, from the watch app |
 | Category | **Health & Fitness** |
 | Email | support@cor925.com |
 | Website | https://cor925.com |
-| Privacy policy | https://cor925.com/privacy (needs a Nibl section first) |
+| Privacy policy | https://cor925.com/privacy (needs a Salt section first) |
 
 ## 3. App content
 
@@ -112,9 +112,9 @@ Same as Word, and the same tester group can be reused:
 ## 5. Before production
 
 - [ ] Phase 2: diary on Firestore, Sparky settings hidden in the play build
-- [ ] Android app `com.cor925.nibl` registered in Firebase, `FirebaseConfig.APP_ID` set, all fingerprints added
-- [ ] Firestore rules for `users/{uid}/apps/nibl` deployed from the `cor925` repo
-- [ ] cor925.com privacy policy covers Nibl and Health Connect; delete-account removes Nibl data
+- [ ] Android app `com.cor925.salt` registered in Firebase, `FirebaseConfig.APP_ID` set, all fingerprints added
+- [ ] Firestore rules for `users/{uid}/apps/salt` deployed from the `cor925` repo
+- [ ] cor925.com privacy policy covers Nibl and Health Connect; delete-account removes Salt data
 - [ ] Unused Health Connect permissions removed; background read removed or justified
 - [ ] Icon, feature graphic, phone and Wear screenshots
 - [ ] Health apps, Health Connect, Data safety, content rating, target audience, ads, app access all done

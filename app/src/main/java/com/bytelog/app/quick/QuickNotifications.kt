@@ -69,7 +69,7 @@ internal object QuickNotifications {
         channels(context)
         return NotificationCompat.Builder(context, CHANNEL_WORKING)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Nibl")
+            .setContentTitle(context.getString(R.string.app_name))
             .setContentText(text)
             .setProgress(0, 0, true)
             .setOngoing(true)

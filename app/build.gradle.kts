@@ -64,7 +64,7 @@ android {
         }
     }
 
-    // `play`: Google Play (com.cor925.nibl). The Cor925 account shared with Word (Firebase project cor-1-9-25);
+    // `play`: Google Play as **Salt** (com.cor925.salt). The Cor925 account shared with Word (Firebase project cor-1-9-25);
     //         Play updates the app, so there is no self-updater.
     // `sparky`: the self-hosted Sparky Fitness build as before (com.bytelog.app), sideloaded and self-updating
     //           from GitHub releases, so existing installs keep updating in place.
@@ -73,7 +73,7 @@ android {
     productFlavors {
         create("play") {
             dimension = "distribution"
-            applicationId = "com.cor925.nibl"
+            applicationId = "com.cor925.salt"
             buildConfigField("boolean", "SELF_UPDATE", "false")
             buildConfigField("boolean", "COR925_ACCOUNT", "true")
         }

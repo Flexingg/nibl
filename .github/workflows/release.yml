@@ -85,7 +85,7 @@ jobs:
           retention-days: 7
 
       # sparky: the sideloaded, self-updating APKs (com.bytelog.app), named as before so installs update in place.
-      # play: the Google Play app bundles (com.cor925.nibl), phone and Wear OS, uploaded to Play Console by hand.
+      # play: the Google Play app bundles for Salt (com.cor925.salt), phone and Wear OS, uploaded to Play Console by hand.
       - name: Build Signed APKs and Play Bundles
         env:
           NIBL_STORE_PASSWORD: ${{ secrets.NIBL_STORE_PASSWORD }}
@@ -115,10 +115,10 @@ jobs:
           fi
           # Google Play bundles (only meaningful when signed with the upload key)
           if [ -f app/build/outputs/bundle/playRelease/app-play-release.aab ]; then
-            cp app/build/outputs/bundle/playRelease/app-play-release.aab "dist/Nibl-Play-${TAG}.aab"
+            cp app/build/outputs/bundle/playRelease/app-play-release.aab "dist/Salt-Play-${TAG}.aab"
           fi
           if [ -f wear/build/outputs/bundle/playRelease/wear-play-release.aab ]; then
-            cp wear/build/outputs/bundle/playRelease/wear-play-release.aab "dist/Nibl-Play-Wear-${TAG}.aab"
+            cp wear/build/outputs/bundle/playRelease/wear-play-release.aab "dist/Salt-Play-Wear-${TAG}.aab"
           fi
           ls -lh dist
 
@@ -147,7 +147,7 @@ jobs:
             echo "Download **\`Nibl-Wear-${TAG}.apk\`** to install the Nibl Wear OS companion app (signed with the same key as the phone app)."
             echo
             echo "### Google Play"
-            echo "\`Nibl-Play-${TAG}.aab\` and \`Nibl-Play-Wear-${TAG}.aab\` are the Google Play bundles (com.cor925.nibl), for Play Console only."
+            echo "\`Salt-Play-${TAG}.aab\` and \`Salt-Play-Wear-${TAG}.aab\` are the Google Play bundles of Salt (com.cor925.salt), for Play Console only."
           } > release_notes.md
           cat release_notes.md
 
