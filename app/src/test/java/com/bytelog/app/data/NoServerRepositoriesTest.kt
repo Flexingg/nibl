@@ -18,6 +18,7 @@ import com.bytelog.app.data.repository.WeightRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -63,7 +64,11 @@ class NoServerRepositoriesTest {
     }
 
     @After
-    fun tearDown() = db.close()
+    fun tearDown() {
+        // Background commits must finish before the database closes, or they fail in the next test
+        runBlocking { scope.coroutineContext[kotlinx.coroutines.Job]!!.cancelAndJoin() }
+        db.close()
+    }
 
     private suspend fun waitFor(what: String, check: suspend () -> Boolean) {
         withTimeout(5_000) { while (!check()) delay(20) }
