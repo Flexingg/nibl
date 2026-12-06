@@ -235,7 +235,7 @@ class ByteLogApplication : Application() {
     }
 
     val progressPhotoRepository by lazy {
-        com.bytelog.app.data.photos.ProgressPhotoRepository(this, progressPhotoApi)
+        com.bytelog.app.data.photos.ProgressPhotoRepository(this, progressPhotoApi.takeIf { remotes.hasServer })
     }
 
     val fastingRepository by lazy {
@@ -260,12 +260,13 @@ class ByteLogApplication : Application() {
 
     val reportsRepository by lazy {
         com.bytelog.app.data.reports.ReportsRepository(
-            reportsApi = com.bytelog.app.data.reports.ReportsApi(sparkyApiClient),
+            reportsApi = if (remotes.hasServer) com.bytelog.app.data.reports.ReportsApi(sparkyApiClient) else null,
             foodEntryDao = database.foodEntryDao(),
             waterLogDao = database.waterLogDao(),
             weightDao = database.weightDao(),
             settingsRepository = settingsRepository,
-            healthExtendedSync = healthConnectExtendedSync
+            healthExtendedSync = healthConnectExtendedSync,
+            localFasting = remotes.fasting.takeIf { !remotes.hasServer }
         )
     }
 
