@@ -1,6 +1,10 @@
 package com.bytelog.app.cloud
 
 import android.content.Context
+import com.bytelog.app.cloud.sync.NoopSyncBackend
+import com.bytelog.app.cloud.sync.SettingsSync
+import com.bytelog.app.cloud.sync.SyncBackend
+import com.bytelog.app.data.local.db.ByteLogDatabase
 import com.bytelog.app.data.remote.Remotes
 import com.bytelog.app.data.remote.SparkyApiClient
 
@@ -8,6 +12,14 @@ import com.bytelog.app.data.remote.SparkyApiClient
 object CloudFlavor {
     fun accountManager(context: Context): AccountManager = NoopAccountManager
 
+    const val HAS_SERVER = true
+
     /** Every area talks to the user's Sparky server, as before. */
-    fun remotes(context: Context, sparky: SparkyApiClient): Remotes = Remotes.sparky(sparky)
+    fun remotes(context: Context, sparky: SparkyApiClient, db: () -> ByteLogDatabase): Remotes = Remotes.sparky(sparky)
+
+    /** No cloud mirror: the Sparky server holds the data. */
+    const val SYNC_TRIGGERS = false
+
+    fun syncBackend(context: Context, accounts: AccountManager, db: () -> ByteLogDatabase, settings: () -> SettingsSync?): SyncBackend =
+        NoopSyncBackend
 }

@@ -170,10 +170,17 @@ class Remotes(
             settings = SparkySettingsRemote(api),
         )
 
-        /** No server: everything stays on the phone. [search] finds foods beyond the phone (none by default). */
-        fun none(search: FoodSearchRemote = NoServerFoodSearch) = Remotes(
+        /**
+         * No server: everything stays on the phone. [search] finds foods beyond the phone (none by default);
+         * [fasting] and [caffeine] are kept in Room by the Google Play build (LocalFasting, LocalCaffeine).
+         */
+        fun none(
+            search: FoodSearchRemote = NoServerFoodSearch,
+            fasting: FastingRemote = NoServerFasting,
+            caffeine: CaffeineRemote = NoServerCaffeine,
+        ) = Remotes(
             diary = NoServerDiary, search = search, water = NoServerWater, weight = NoServerWeight, meals = NoServerMeals,
-            fasting = NoServerFasting, caffeine = NoServerCaffeine, settings = NoServerSettings,
+            fasting = fasting, caffeine = caffeine, settings = NoServerSettings,
         )
     }
 }

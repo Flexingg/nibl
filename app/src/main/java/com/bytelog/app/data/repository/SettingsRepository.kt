@@ -72,6 +72,39 @@ class SettingsRepository(
         fun researchModelPref(p: com.bytelog.app.research.ProviderId) = stringPreferencesKey("research_model_${p.name.lowercase()}")
     }
 
+    // ----- Settings that follow the Cor925 account (Google Play build) -------------------------------------------
+
+    /**
+     * Goals, units and planning choices that belong to the person, not the phone: mirrored to the account's settings
+     * document ("goals"). Device choices (theme, sizes, tiles), sign-ins and API keys never leave the phone.
+     */
+    private val syncedKeys: List<Preferences.Key<*>> = listOf(
+        KEY_TARGET_CALORIES, KEY_TARGET_PROTEIN, KEY_TARGET_CARBS, KEY_TARGET_FAT, KEY_TARGET_WATER_OZ,
+        KEY_DEFAULT_CONTAINER_OZ, KEY_DEFAULT_CONTAINER_NAME, KEY_WEIGHT_UNIT, KEY_AUTO_ADJUST_CALORIES,
+        KEY_CALORIE_GOAL_MODE, KEY_CALORIE_GOAL_OFFSET, KEY_PLANNER,
+    )
+
+    /** The synced settings by their preference names (values: Float, Boolean or String). Unset ones are absent. */
+    val syncedSettings: Flow<Map<String, Any>> = context.dataStore.data.map { prefs ->
+        syncedKeys.mapNotNull { k -> prefs[k]?.let { k.name to (it as Any) } }.toMap()
+    }
+
+    /** Applies synced settings from the account: known keys only, each converted to its preference's type. */
+    suspend fun applySyncedSettings(values: Map<String, Any?>) {
+        context.dataStore.edit { prefs ->
+            for (k in syncedKeys) {
+                val v = values[k.name] ?: continue
+                @Suppress("UNCHECKED_CAST")
+                when (k.name) {
+                    KEY_AUTO_ADJUST_CALORIES.name -> (v as? Boolean)?.let { prefs[KEY_AUTO_ADJUST_CALORIES] = it }
+                    KEY_DEFAULT_CONTAINER_NAME.name, KEY_WEIGHT_UNIT.name, KEY_CALORIE_GOAL_MODE.name, KEY_PLANNER.name ->
+                        (v as? String)?.let { prefs[k as Preferences.Key<String>] = it }
+                    else -> (v as? Number)?.toFloat()?.takeIf { it.isFinite() }?.let { prefs[k as Preferences.Key<Float>] = it }
+                }
+            }
+        }
+    }
+
     val serverUrl: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[KEY_SERVER_URL] ?: "http://10.0.2.2:3010"
     }

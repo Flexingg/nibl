@@ -514,7 +514,8 @@ fun ByteLogNavHost(
                 onOpenFasting = { navController.navigate("fasting") { launchSingleTop = true } },
                 onOpenCaffeine = { navController.navigate("caffeine") { launchSingleTop = true } },
                 appUpdater = if (BuildConfig.SELF_UPDATE) app.appUpdater else null,
-                accountManager = app.accountManager
+                accountManager = app.accountManager,
+                syncBackend = app.syncBackend
             )
         }
 

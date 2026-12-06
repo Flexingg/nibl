@@ -32,13 +32,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The Google Play build has no server (Remotes.none): every change is final once it is in Room, foods and meals are
  * made on the phone, and nothing is left waiting to sync.
  */
+// Same sandbox settings as the other Robolectric tests (one native sandbox per JVM).
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi")
 class NoServerRepositoriesTest {
     private val date = "2026-11-02"
     private lateinit var db: ByteLogDatabase

@@ -17,18 +17,31 @@ class ByteLogApplication : Application() {
 
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val database by lazy { ByteLogDatabase.getDatabase(this, applicationScope, purgeDemoFoods = remotes.hasServer) }
+    val database by lazy {
+        ByteLogDatabase.getDatabase(
+            this, applicationScope, purgeDemoFoods = com.bytelog.app.cloud.CloudFlavor.HAS_SERVER, syncTriggers = com.bytelog.app.cloud.CloudFlavor.SYNC_TRIGGERS
+        )
+    }
     val sparkyApiClient by lazy { SparkyApiClient() }
     val settingsRepository by lazy { SettingsRepository(this) }
 
     /** Each area's server: the user's Sparky server (sparky build), or none (Google Play build). See Remotes. */
-    val remotes: com.bytelog.app.data.remote.Remotes by lazy { com.bytelog.app.cloud.CloudFlavor.remotes(this, sparkyApiClient) }
+    val remotes: com.bytelog.app.data.remote.Remotes by lazy { com.bytelog.app.cloud.CloudFlavor.remotes(this, sparkyApiClient) { database } }
 
     /** The Sparky client, when this build talks to a Sparky server; null in the Google Play build. */
     val sparkyOrNull: SparkyApiClient? get() = if (remotes.hasServer) sparkyApiClient else null
 
     /** The Cor925 account (Google Play build); a no-op in the self-hosted Sparky build. */
     val accountManager: com.bytelog.app.cloud.AccountManager by lazy { com.bytelog.app.cloud.CloudFlavor.accountManager(this) }
+
+    /** Mirrors Room to Firestore under the Cor925 account (Google Play build); a no-op in the Sparky build. */
+    val syncBackend: com.bytelog.app.cloud.sync.SyncBackend by lazy {
+        com.bytelog.app.cloud.CloudFlavor.syncBackend(this, accountManager, { database }) {
+            com.bytelog.app.cloud.sync.AccountSettingsSync(
+                settingsRepository, database.userPrefDao(), com.bytelog.app.cloud.sync.DocStore(database)
+            )
+        }
+    }
 
     /** Updates the app from its GitHub releases. */
     val appUpdater by lazy {
@@ -250,8 +263,20 @@ class ByteLogApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
-        // Follow the Cor925 sign-in (Google Play build; does nothing in the Sparky build)
+        // Follow the Cor925 sign-in and mirror Room to Firestore while signed in (Google Play build; does nothing
+        // in the Sparky build). Live listeners run only while an activity is visible.
         accountManager.start()
+        syncBackend.start()
+        if (syncBackend.isAvailable) registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var started = 0
+            override fun onActivityStarted(activity: android.app.Activity) { if (started++ == 0) syncBackend.onForeground() }
+            override fun onActivityStopped(activity: android.app.Activity) { if (--started == 0) syncBackend.onBackground() }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityResumed(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
 
         // Sparky credentials saved in plain text by older versions are encrypted now
         applicationScope.launch(Dispatchers.IO) { runCatching { settingsRepository.migrateSecrets() } }
