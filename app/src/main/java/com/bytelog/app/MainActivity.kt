@@ -261,9 +261,11 @@ fun ByteLogNavHost(
         }
     }
 
-    // Family (people who share their Sparky diary with the user), shared by the Diary and the family pages
+    // Family (people who share their diary with the user), shared by the Diary and the family pages. It needs the
+    // Cor925 account, so the open-source build has no family pages.
     val familyRepo = app.familyRepository
     val familyViewModel: FamilyViewModel = viewModel { FamilyViewModel(familyRepo) }
+    val hasFamily = com.bytelog.app.BuildConfig.COR925_ACCOUNT
 
     val reduceMotion = LocalReduceMotion.current
     NavHost(
@@ -305,7 +307,7 @@ fun ByteLogNavHost(
                 onOpenRecentMeals = {
                     navController.navigate(NavMotion.RECENT_MEALS) { launchSingleTop = true }
                 },
-                familyViewModel = familyViewModel,
+                familyViewModel = familyViewModel.takeIf { hasFamily },
                 onOpenFamily = { navController.navigate("family") { launchSingleTop = true } },
                 onOpenFamilyMember = { id -> navController.navigate("family/${android.net.Uri.encode(id)}") { launchSingleTop = true } },
                 openShareFor = shareRequest,
@@ -506,7 +508,7 @@ fun ByteLogNavHost(
                 mealTemplateRepository = app.mealTemplateRepository,
                 onNavigateBack = { navController.popBackStack() },
                 onOpenMyFoods = { navController.navigate("my_foods") { launchSingleTop = true } },
-                onOpenFamily = { navController.navigate("family") { launchSingleTop = true } },
+                onOpenFamily = if (hasFamily) ({ navController.navigate("family") { launchSingleTop = true } }) else null,
                 onOpenMealie = { navController.navigate("mealie") { launchSingleTop = true } },
                 onOpenHealthConnectDetail = { navController.navigate("health_connect_detail") { launchSingleTop = true } },
                 onOpenReports = { navController.navigate("reports") { launchSingleTop = true } },

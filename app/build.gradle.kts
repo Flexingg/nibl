@@ -32,6 +32,12 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        buildConfigField("String", "APP_NAME", "\"Salt\"")
+        // USDA FoodData Central key for food search: -PusdaApiKey=… or USDA_API_KEY in the environment (CI
+        // secret). Never committed; without one, search uses USDA's rate-limited DEMO_KEY.
+        val usdaKey = providers.gradleProperty("usdaApiKey").orElse(providers.environmentVariable("USDA_API_KEY")).getOrElse("")
+        buildConfigField("String", "USDA_API_KEY", "\"${usdaKey.replace("\"", "")}\"")
+
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")
         }
@@ -64,10 +70,11 @@ android {
         }
     }
 
-    // `play`: Google Play as **Salt** (com.cor925.salt). The Cor925 account shared with Word (Firebase project cor-1-9-25);
-    //         Play updates the app, so there is no self-updater.
-    // `sparky`: the self-hosted Sparky Fitness build as before (com.bytelog.app), sideloaded and self-updating
-    //           from GitHub releases, so existing installs keep updating in place.
+    // Both flavors are **Salt**, with no server: Room on the phone holds everything.
+    // `play`: Google Play (com.cor925.salt), with the optional Cor925 account (Firebase project cor-1-9-25) that
+    //         mirrors Room to Firestore. Play updates the app, so there is no self-updater.
+    // `foss`: the open-source build on GitHub releases (com.bytelog.app, the id Nibl had, so existing installs update
+    //         in place and keep their data). No account and no Google services; self-updating from GitHub releases.
     // The wear module has the same flavors and ids: the Data Layer only pairs apps with the same applicationId.
     flavorDimensions += "distribution"
     productFlavors {
@@ -78,19 +85,13 @@ android {
             buildConfigField("boolean", "COR925_ACCOUNT", "true")
             // Health Connect: nutrition, hydration, weight and body fat only (Play's health permissions policy)
             buildConfigField("boolean", "HEALTH_EXTENDED", "false")
-            buildConfigField("String", "APP_NAME", "\"Salt\"")
-            // USDA FoodData Central key for food search: -PusdaApiKey=… or USDA_API_KEY in the environment (CI
-            // secret). Never committed; without one, search uses USDA's rate-limited DEMO_KEY.
-            val usdaKey = providers.gradleProperty("usdaApiKey").orElse(providers.environmentVariable("USDA_API_KEY")).getOrElse("")
-            buildConfigField("String", "USDA_API_KEY", "\"${usdaKey.replace("\"", "")}\"")
         }
-        create("sparky") {
+        create("foss") {
             dimension = "distribution"
             buildConfigField("boolean", "SELF_UPDATE", "true")
             buildConfigField("boolean", "COR925_ACCOUNT", "false")
+            // Every Health Connect type the app reads, and its history (for the import of past meals)
             buildConfigField("boolean", "HEALTH_EXTENDED", "true")
-            buildConfigField("String", "APP_NAME", "\"Nibl\"")
-            buildConfigField("String", "USDA_API_KEY", "\"\"")
         }
     }
 
