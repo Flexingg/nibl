@@ -15,7 +15,10 @@ object CloudFlavor {
     const val HAS_SERVER = true
 
     /** Every area talks to the user's Sparky server, as before. */
-    fun remotes(context: Context, sparky: SparkyApiClient, db: () -> ByteLogDatabase): Remotes = Remotes.sparky(sparky)
+    fun remotes(
+        context: Context, sparky: SparkyApiClient, db: () -> ByteLogDatabase,
+        ai: suspend () -> com.bytelog.app.research.LlmProvider?,
+    ): Remotes = Remotes.sparky(sparky)
 
     /** No cloud mirror: the Sparky server holds the data. */
     const val SYNC_TRIGGERS = false

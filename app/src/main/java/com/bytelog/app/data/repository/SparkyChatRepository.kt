@@ -35,7 +35,13 @@ class SparkyChatRepository(
     /** Recipes and the pantry, for the assistant's recipe builder (null leaves those tools out). */
     private val recipeRepository: RecipeRepository? = null,
     private val today: () -> LocalDate = { LocalDate.now() },
-    private val clock: () -> java.time.LocalTime = { java.time.LocalTime.now() }
+    private val clock: () -> java.time.LocalTime = { java.time.LocalTime.now() },
+    /**
+     * No Sparky server (Google Play build): every question goes to the user's own model ([toolBackend] works on the
+     * phone's data), the conversation stays on the phone, and there is no Sparky AI to hand off to.
+     */
+    private val localOnly: Boolean = false,
+    private val appName: String = "Nibl"
 ) {
     private val _messages = MutableStateFlow<List<ChatMessageOutput>>(emptyList())
     val messages: StateFlow<List<ChatMessageOutput>> = _messages.asStateFlow()
@@ -67,7 +73,14 @@ class SparkyChatRepository(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    private val initialWelcomeMessage = ChatMessageOutput(
+    private val initialWelcomeMessage = if (localOnly) ChatMessageOutput(
+        id = "welcome",
+        role = "assistant",
+        content = "👋 Hi! I'm $appName's assistant.\n\nAsk me to log food (\"I had 2 eggs and toast for breakfast\"), log your weight, " +
+            "look up nutrition on the web, or plan meals. I use the AI provider and API key you set in Settings → Research assistant: " +
+            "your questions, and the diary details needed to answer them, are sent to that provider. Changes to your diary ask you first.",
+        createdAt = System.currentTimeMillis()
+    ) else ChatMessageOutput(
         id = "welcome",
         role = "assistant",
         content = "👋 Hi! I'm Sparky, your AI fitness & nutrition coach.\n\nAsk me to log your food (\"I had 2 eggs and toast for breakfast\"), log your weight (\"Log my weight as 175 lbs\"), calculate your macros, or give you personalized nutrition recommendations.\n\nAll intelligence & tool operations execute directly on your Sparky backend!",
@@ -81,6 +94,10 @@ class SparkyChatRepository(
     }
 
     suspend fun loadHistory() {
+        if (localOnly) {
+            if (_messages.value.isEmpty()) _messages.value = listOf(initialWelcomeMessage)
+            return
+        }
         val result = sparkyApiClient.fetchChatHistory()
         if (result.isSuccess) {
             val serverHistory = result.getOrNull().orEmpty()
@@ -136,7 +153,7 @@ class SparkyChatRepository(
         _isLoading.value = true
         _error.value = null
 
-        if (webResearch) {
+        if (webResearch || localOnly) {
             // A photo goes to the assistant's food tools (read a nutrition table, use it as a food's picture). Without
             // one, the latest photo in the conversation stays available, so "yes, add them all" can still use it.
             val photo = imageBase64?.takeIf { it.isNotBlank() }
@@ -220,7 +237,11 @@ class SparkyChatRepository(
         val provider = com.bytelog.app.research.ResearchFactory.provider(config, providerHttp, providerBaseUrl)
         if (provider == null) {
             _isLoading.value = false
-            addAssistant("🌐 Web research needs an API key. Add one in Settings → Web research assistant, then try again.", viaWeb = true)
+            addAssistant(
+                if (localOnly) "🔑 The assistant uses your own AI provider. Add an API key in Settings → Research assistant, then try again."
+                else "🌐 Web research needs an API key. Add one in Settings → Web research assistant, then try again.",
+                viaWeb = true
+            )
             return
         }
         val backend = toolBackend ?: com.bytelog.app.research.McpToolBackend(sparkyApiClient)
@@ -235,12 +256,13 @@ class SparkyChatRepository(
             confirm = { action -> askUser(action) },
             onProgress = { _researchStatus.value = it },
             // Logging goes through Sparky's own AI, which the assistant can talk to as often as it needs.
-            sparkyAi = sparkyAiBackend ?: com.bytelog.app.research.ChatSparkyAiBackend(sparkyApiClient),
+            sparkyAi = if (localOnly) null else sparkyAiBackend ?: com.bytelog.app.research.ChatSparkyAiBackend(sparkyApiClient),
             planReader = planRepository?.let { repo -> { repo.upcoming(today()) } },
             userContext = { researchContext() },
             onText = { _streamingText.value = it.ifEmpty { null } },
-            foodTools = com.bytelog.app.research.FoodLibraryTools(sparkyApiClient, images, provider.takeIf { it.readsImages }),
-            recipeTools = recipeRepository?.let { com.bytelog.app.research.RecipeTools(com.bytelog.app.research.RepositoryRecipeBackend(it)) }
+            foodTools = if (localOnly) null else com.bytelog.app.research.FoodLibraryTools(sparkyApiClient, images, provider.takeIf { it.readsImages }),
+            recipeTools = recipeRepository?.let { com.bytelog.app.research.RecipeTools(com.bytelog.app.research.RepositoryRecipeBackend(it)) },
+            appName = if (localOnly) appName else null
         )
         val history = researchHistory(priorMessages)
 

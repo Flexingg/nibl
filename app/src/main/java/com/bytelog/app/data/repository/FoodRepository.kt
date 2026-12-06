@@ -669,7 +669,7 @@ class FoodRepository(
         val provider = cfg?.takeIf { it.estimatesPhotos }?.let { com.bytelog.app.research.ResearchFactory.provider(it, providerHttp, providerBaseUrl) }
         if (provider == null || !provider.readsImages) return remote.estimateMealPhoto(images, note)
         val own = com.bytelog.app.research.MealPhotoGuesser(provider).estimate(images, note)
-        if (own.isSuccess) return own
+        if (own.isSuccess || isLocalOnly) return own // no Sparky AI to fall back to without a server
         val why = own.exceptionOrNull()?.message?.trimEnd('.') ?: "it failed"
         return remote.estimateMealPhoto(images, note)
             .map { it.copy(fallbackNote = "${provider.id.shortName} couldn't estimate this ($why), so Sparky's AI did.") }
@@ -1216,7 +1216,7 @@ class FoodRepository(
                 val finalName = if (cleanName != "Custom Food") cleanName else est.mealSummary
                 return@withContext createCustomFood(
                     name = finalName,
-                    brand = "Sparky AI",
+                    brand = if (isLocalOnly) null else "Sparky AI",
                     servingSize = if (est.servingSize > 0f) est.servingSize else 100f,
                     servingUnit = est.servingUnit,
                     calories = est.calories,
@@ -1292,7 +1292,7 @@ class FoodRepository(
 
             return@withContext createCustomFood(
                 name = parsedName,
-                brand = "Sparky AI",
+                brand = if (isLocalOnly) null else "Sparky AI",
                 servingSize = servingSize,
                 servingUnit = servingUnit,
                 calories = calories,

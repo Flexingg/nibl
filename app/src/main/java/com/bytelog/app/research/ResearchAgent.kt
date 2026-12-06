@@ -83,7 +83,9 @@ class ResearchAgent(
     /** The user's food library (create and edit foods, servings, pictures; read foods off a photo). Null leaves it out. */
     foodTools: FoodLibraryTools? = null,
     /** Recipes from the web broken into the user's foods, and the pantry of everyday ingredients. Null leaves them out. */
-    recipeTools: RecipeTools? = null
+    recipeTools: RecipeTools? = null,
+    /** The app's name when there is no Sparky (Google Play build): the instructions then speak of the app's data. */
+    private val appName: String? = null
 ) {
     // One agent runs one question, so this state belongs to that run.
     private val sparkyThread = mutableListOf<ChatTurn>()
@@ -118,7 +120,7 @@ class ResearchAgent(
         val tools = sparkyTools + clientTools
 
         val context = userContext?.let { runCatching { it() }.getOrNull() }?.trim()?.takeIf { it.isNotEmpty() }
-        val session = provider.newSession(systemPrompt(sparkyTools.isNotEmpty(), sparkyAi != null, context), history, userText, tools)
+        val session = provider.newSession(branded(systemPrompt(sparkyTools.isNotEmpty(), sparkyAi != null, context)), history, userText, tools)
         val sources = linkedMapOf<String, WebSource>()
         val sparkyRun = mutableListOf<String>()
         val text = StringBuilder()
@@ -451,6 +453,13 @@ class ResearchAgent(
             onFailure = { error("Sparky AI couldn't answer: ${it.message}") }
         )
     }
+
+    /** Without Sparky, the instructions name the app and its data instead. */
+    private fun branded(prompt: String): String = appName?.let { name ->
+        prompt.replace("Sparky's research assistant inside the Nibl nutrition app", "the assistant inside the $name food and macro tracking app")
+            .replace("own Sparky data", "own data in $name").replace("Sparky data", "data in $name")
+            .replace("Sparky tools", "$name tools").replace("Nibl", name)
+    } ?: prompt
 
     private fun systemPrompt(hasSparkyTools: Boolean, canAskSparky: Boolean, context: String?): String = buildString {
         append("You are Sparky's research assistant inside the Nibl nutrition app. Today is ${today()} (${today().dayOfWeek.name.lowercase().replaceFirstChar { it.titlecase() }}).\n")

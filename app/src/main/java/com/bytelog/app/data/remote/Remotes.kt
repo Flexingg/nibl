@@ -176,10 +176,11 @@ class Remotes(
          */
         fun none(
             search: FoodSearchRemote = NoServerFoodSearch,
+            diary: DiaryRemote = NoServerDiary,
             fasting: FastingRemote = NoServerFasting,
             caffeine: CaffeineRemote = NoServerCaffeine,
         ) = Remotes(
-            diary = NoServerDiary, search = search, water = NoServerWater, weight = NoServerWeight, meals = NoServerMeals,
+            diary = diary, search = search, water = NoServerWater, weight = NoServerWeight, meals = NoServerMeals,
             fasting = fasting, caffeine = caffeine, settings = NoServerSettings,
         )
     }

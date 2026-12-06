@@ -20,7 +20,15 @@ object CloudFlavor {
     const val HAS_SERVER = false
 
     /** No Sparky server: every write is final in Room, fasting and caffeine included. [sparky] is never called. */
-    fun remotes(context: Context, sparky: SparkyApiClient, db: () -> ByteLogDatabase): Remotes = Remotes.none(
+    fun remotes(
+        context: Context, sparky: SparkyApiClient, db: () -> ByteLogDatabase,
+        ai: suspend () -> com.bytelog.app.research.LlmProvider?,
+    ): Remotes = Remotes.none(
+        // The AI features use the user's own model and key (Settings > Research assistant)
+        diary = com.bytelog.app.research.ByokDiaryAi(com.bytelog.app.data.remote.NoServerDiary, ai),
+        search = com.bytelog.app.data.remote.DirectFoodSearch(
+            com.bytelog.app.BuildConfig.USDA_API_KEY, userAgent = "Salt/${com.bytelog.app.BuildConfig.VERSION_NAME} (Android; https://cor925.com)"
+        ),
         fasting = LocalFasting(db().fastDao(), db().userPrefDao()),
         caffeine = LocalCaffeine(db().foodEntryDao(), db().userPrefDao()),
     )

@@ -26,7 +26,10 @@ class ByteLogApplication : Application() {
     val settingsRepository by lazy { SettingsRepository(this) }
 
     /** Each area's server: the user's Sparky server (sparky build), or none (Google Play build). See Remotes. */
-    val remotes: com.bytelog.app.data.remote.Remotes by lazy { com.bytelog.app.cloud.CloudFlavor.remotes(this, sparkyApiClient) { database } }
+    val remotes: com.bytelog.app.data.remote.Remotes by lazy { com.bytelog.app.cloud.CloudFlavor.remotes(this, sparkyApiClient, { database }) {
+            com.bytelog.app.research.ResearchFactory.provider(settingsRepository.researchConfig.first())
+        }
+    }
 
     /** The Sparky client, when this build talks to a Sparky server; null in the Google Play build. */
     val sparkyOrNull: SparkyApiClient? get() = if (remotes.hasServer) sparkyApiClient else null
@@ -188,7 +191,13 @@ class ByteLogApplication : Application() {
             appScope = applicationScope,
             settingsRepository = settingsRepository,
             planRepository = planRepository,
-            recipeRepository = recipeRepository
+            recipeRepository = recipeRepository,
+            toolBackend = if (remotes.hasServer) null else com.bytelog.app.research.LocalToolBackend(
+                foodRepository, database.foodDao(), database.foodEntryDao(), remotes.search, waterRepository,
+                weightRepository, database.weightDao(), settingsRepository
+            ),
+            localOnly = !remotes.hasServer,
+            appName = getString(R.string.app_name)
         )
     }
 

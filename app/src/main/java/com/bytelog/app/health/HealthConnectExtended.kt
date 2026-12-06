@@ -136,7 +136,14 @@ enum class HealthMetricGroup(
     );
 
     companion object {
-        val ALL_PERMISSIONS: Set<String> = entries.flatMap { it.permissions }.toSet()
+        /**
+         * The groups this build asks for: everything in the Sparky build; nutrition, hydration, weight and body fat
+         * in the Google Play build, whose manifest declares only those (BuildConfig.HEALTH_EXTENDED).
+         */
+        val AVAILABLE: List<HealthMetricGroup> =
+            if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) entries else listOf(NUTRITION_HYDRATION, WEIGHT_BODY_COMP)
+
+        val ALL_PERMISSIONS: Set<String> = AVAILABLE.flatMap { it.permissions }.toSet()
 
         fun permissionsFor(groups: Collection<HealthMetricGroup>): Set<String> =
             groups.flatMap { it.permissions }.toSet()
