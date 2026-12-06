@@ -36,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -90,7 +91,7 @@ fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (
         topBar = {
             ScreenHeader(
                 title = "Family",
-                subtitle = if (s.members.isEmpty()) "Share diaries through Sparky" else "${s.members.size} ${if (s.members.size == 1) "person shares" else "people share"} their diary with you",
+                subtitle = if (s.members.isEmpty()) "Share diaries with the people you cook for" else "${s.members.size} ${if (s.members.size == 1) "person shares" else "people share"} their diary with you",
                 onBack = onBack,
                 fraction = rememberScrollFraction(list),
                 actions = {
@@ -99,6 +100,37 @@ fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (
             )
         }
     ) { padding ->
+        if (s.managesShares) {
+            LazyColumn(
+                state = list, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+                modifier = Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when {
+                    s.loading && s.members.isEmpty() -> item("loading") {
+                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LoadingSpinner(Modifier.size(36.dp), color = cs.primary) }
+                    }
+                    s.error != null && s.members.isEmpty() -> item("error") {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Couldn't load family", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(s.error.orEmpty(), color = cs.onSurfaceVariant, fontSize = 13.sp, textAlign = TextAlign.Center)
+                            TextButton(onClick = viewModel::refresh) { Text("Try again") }
+                        }
+                    }
+                    s.members.isEmpty() -> item("empty") {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("No one shares with you yet", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Text(s.howToJoin, color = cs.onSurfaceVariant, fontSize = 14.sp, textAlign = TextAlign.Center)
+                        }
+                    }
+                    else -> itemsIndexed(s.members, key = { _, m -> m.userId }) { i, m ->
+                        MemberCard(m, s.today[m.userId], Modifier.popIn(m.userId, popped, (i.coerceAtMost(6) * 40).toLong())) { onOpenMember(m.userId) }
+                    }
+                }
+                item("share-mine") { ShareMyDiaryCard(s, viewModel) }
+            }
+            return@Scaffold
+        }
         when {
             s.loading && s.members.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 LoadingSpinner(Modifier.size(36.dp), color = cs.primary)
@@ -116,8 +148,7 @@ fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (
                 Text("No one shares with you yet", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Family members appear here once they give you access in Sparky (Settings › Family Access). " +
-                        "Then you can see their day, copy their meals, and split meals with them.",
+                    s.howToJoin,
                     color = cs.onSurfaceVariant, fontSize = 14.sp, textAlign = TextAlign.Center
                 )
             }
@@ -349,5 +380,49 @@ private fun describe(date: String): String {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"
         else -> d.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
+    }
+}
+
+/** Google Play build: who sees the user's own diary, and adding someone by email. */
+@Composable
+private fun ShareMyDiaryCard(s: com.bytelog.app.ui.viewmodel.FamilyState, viewModel: FamilyViewModel) {
+    val cs = MaterialTheme.colorScheme
+    var email by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var canWrite by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainer).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("Share my diary", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "People you add see your day in their Family page (they need Salt and a Cor925 account with this email). " +
+                "With \"Can add food\" on, they can also send you meals.",
+            color = cs.onSurfaceVariant, fontSize = 13.sp
+        )
+        s.myShares.forEach { share ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(share.email, color = cs.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (share.canWrite) "Can see and add food" else "Can see", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                }
+                TextButton(onClick = { viewModel.removeShare(share.email) }) { Text("Stop sharing") }
+            }
+        }
+        androidx.compose.material3.OutlinedTextField(
+            value = email, onValueChange = { email = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Their email") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = canWrite, onCheckedChange = { canWrite = it })
+            Spacer(Modifier.width(10.dp))
+            Text("Can add food to my diary", color = cs.onSurface, fontSize = 14.sp)
+        }
+        s.shareError?.let { Text(it, color = cs.error, fontSize = 13.sp) }
+        androidx.compose.material3.Button(
+            onClick = { viewModel.addShare(email, canWrite) { ok -> if (ok) email = "" } },
+            enabled = email.isNotBlank() && !s.sharing,
+            modifier = Modifier.align(Alignment.End)
+        ) { Text(if (s.sharing) "Sharing…" else "Share") }
     }
 }

@@ -180,7 +180,9 @@ class ByteLogApplication : Application() {
     }
 
     val familyRepository by lazy {
-        com.bytelog.app.data.family.FamilyRepository(sparkyApiClient, foodRepository)
+        com.bytelog.app.data.family.FamilyRepository(
+            com.bytelog.app.cloud.CloudFlavor.familyBackend(accountManager, sparkyApiClient, foodRepository), foodRepository
+        )
     }
 
     val chatRepository by lazy {
@@ -223,7 +225,9 @@ class ByteLogApplication : Application() {
     }
 
     val entryPhotos by lazy {
-        com.bytelog.app.data.remote.SparkyEntryPhotos(sparkyApiClient)
+        com.bytelog.app.data.remote.SparkyEntryPhotos(
+            sparkyApiClient, localDir = if (remotes.hasServer) null else java.io.File(filesDir, "entry_photos_local")
+        )
     }
 
     val caffeineRepository by lazy {

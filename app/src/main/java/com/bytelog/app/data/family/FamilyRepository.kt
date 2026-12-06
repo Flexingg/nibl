@@ -2,7 +2,6 @@ package com.bytelog.app.data.family
 
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.remote.FamilyMember
-import com.bytelog.app.data.remote.SparkyApiClient
 import com.bytelog.app.data.remote.UserMacroGoals
 import com.bytelog.app.data.repository.FoodRepository
 import kotlinx.coroutines.Dispatchers
@@ -11,7 +10,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.UUID
-import com.bytelog.app.data.remote.fetchFamilyMembers
 
 /** One day of a family member's diary with their goals. */
 data class MemberDay(
@@ -36,19 +34,21 @@ data class ShareOutcome(val member: FamilyMember?, val percent: Int, val sent: I
 
 enum class ShareMode { SPLIT, COPY }
 
-/** Family access on Sparky: who the user can see, their diaries, and sending meals into their diaries. */
+/** Family access: who the user can see, their diaries, sending meals into their diaries, and (Play) who sees the user's. */
 class FamilyRepository(
-    private val api: SparkyApiClient,
+    private val backend: FamilyBackend,
     private val foodRepository: FoodRepository
 ) {
-    suspend fun members(): Result<List<FamilyMember>> = api.fetchFamilyMembers()
+    val managesShares: Boolean get() = backend.managesShares
+    val howToJoin: String get() = backend.howToJoin
 
-    /** A member's day: their entries and the goals Sparky has for them. */
+    suspend fun members(): Result<List<FamilyMember>> = backend.members()
+
+    /** A member's day: their entries and their goals. */
     suspend fun memberDay(member: FamilyMember, date: String): Result<MemberDay> = coroutineScope {
-        val entries = async { api.fetchEntriesForDate(date, member.userId) }
-        val goals = async { api.fetchGoalsForDate(date, actingAs = member.userId) }
-        // Without the SparkyFitness app's Health Connect copies of food logged in Nibl (they'd count twice)
-        entries.await().map { MemberDay(member, date, com.bytelog.app.health.HealthConnectEcho.dropFoodEchoes(it), goals.await().getOrNull()) }
+        val entries = async { backend.entries(member, date) }
+        val goals = async { backend.goals(member, date) }
+        entries.await().map { MemberDay(member, date, it, goals.await().getOrNull()) }
     }
 
     /** Calories for the [days] days ending on [endDate], oldest first (null where a day couldn't be loaded). */
@@ -56,10 +56,13 @@ class FamilyRepository(
         val end = LocalDate.parse(endDate)
         (days - 1 downTo 0).map { back ->
             val d = end.minusDays(back.toLong()).toString()
-            async { d to api.fetchEntriesForDate(d, member.userId).getOrNull()
-                ?.let { com.bytelog.app.health.HealthConnectEcho.dropFoodEchoes(it) }?.sumOf { it.calories.toDouble() }?.toFloat() }
+            async { d to backend.entries(member, d).getOrNull()?.sumOf { it.calories.toDouble() }?.toFloat() }
         }.map { it.await() }
     }
+
+    suspend fun myShares(): Result<List<FamilyShare>> = backend.myShares()
+    suspend fun share(email: String, canWrite: Boolean): Result<Unit> = backend.share(email, canWrite)
+    suspend fun unshare(email: String): Result<Unit> = backend.unshare(email)
 
     /**
      * Sends [entries] (one meal of the signed-in user) to people. Each person with a share gets every item scaled to
@@ -68,35 +71,7 @@ class FamilyRepository(
      */
     suspend fun shareMeal(entries: List<FoodEntry>, shares: List<Share>, mode: ShareMode): List<ShareOutcome> = withContext(Dispatchers.IO) {
         if (entries.isEmpty()) return@withContext emptyList()
-        val others = shares.filter { it.member != null && it.percent > 0 }
-        val results = mutableListOf<ShareOutcome>()
-
-        // Link each item to a Sparky food once (not once per person), so nothing is created twice
-        val links = entries.associate { it.id to foodRepository.sparkyLinkFor(it) }
-        val mealName = entries.first().mealName
-
-        for (share in others) {
-            val member = share.member!!
-            val theirMealType = api.fetchMealTypes(actingAs = member.userId).getOrNull()
-                ?.firstOrNull { it.name.trim().equals(mealName.trim(), ignoreCase = true) }?.id
-            var sent = 0
-            var error: String? = null
-            for (entry in entries) {
-                val link = links[entry.id]?.getOrNull()
-                if (link == null) { error = links[entry.id]?.exceptionOrNull()?.message ?: "Couldn't prepare ${entry.foodName}"; break }
-                val scaled = FamilySplit.scale(entry, share.percent).copy(
-                    id = UUID.randomUUID().toString(),
-                    foodId = link.first,
-                    mealTypeId = theirMealType ?: "",         // blank: Sparky looks the meal up by its name
-                    syncStatus = FoodEntry.SYNC_STATUS_SYNCED
-                )
-                val res = api.createFoodEntry(scaled, link.first, link.second, forUserId = member.userId)
-                if (res.isFailure) { error = res.exceptionOrNull()?.message; break }
-                sent++
-            }
-            results += ShareOutcome(member, share.percent, sent, error)
-        }
-
+        val results = backend.sendMeal(entries, shares.filter { it.member != null && it.percent > 0 })
         if (mode == ShareMode.SPLIT) {
             val mine = shares.firstOrNull { it.member == null }?.percent ?: 0
             // What couldn't be sent stays with the user

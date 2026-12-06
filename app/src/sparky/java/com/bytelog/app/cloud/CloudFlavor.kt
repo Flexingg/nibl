@@ -25,4 +25,8 @@ object CloudFlavor {
 
     fun syncBackend(context: Context, accounts: AccountManager, db: () -> ByteLogDatabase, settings: () -> SettingsSync?): SyncBackend =
         NoopSyncBackend
+
+    /** Family Access on the Sparky server. */
+    fun familyBackend(accounts: AccountManager, sparky: SparkyApiClient, foods: com.bytelog.app.data.repository.FoodRepository): com.bytelog.app.data.family.FamilyBackend =
+        com.bytelog.app.data.family.SparkyFamilyBackend(sparky, foods)
 }

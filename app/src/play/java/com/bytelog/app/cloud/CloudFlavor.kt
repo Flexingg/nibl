@@ -38,4 +38,8 @@ object CloudFlavor {
 
     fun syncBackend(context: Context, accounts: AccountManager, db: () -> ByteLogDatabase, settings: () -> SettingsSync?): SyncBackend =
         PlaySyncBackend(context.applicationContext, accounts, db, settings)
+
+    /** Family sharing through the Cor925 account (Firestore). [sparky] is never called. */
+    fun familyBackend(accounts: AccountManager, sparky: SparkyApiClient, foods: com.bytelog.app.data.repository.FoodRepository): com.bytelog.app.data.family.FamilyBackend =
+        FirestoreFamilyBackend(accounts)
 }

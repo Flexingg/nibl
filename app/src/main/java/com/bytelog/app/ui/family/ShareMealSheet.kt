@@ -127,7 +127,7 @@ internal fun ShareMealContent(
 
             if (writable.isEmpty()) {
                 Text(
-                    "No one has let you add to their diary yet. Ask them to turn on \"manage diary\" for you in Sparky's Family Access settings.",
+                    if (com.bytelog.app.cloud.CloudFlavor.HAS_SERVER) "No one has let you add to their diary yet. Ask them to turn on \"manage diary\" for you in Sparky's Family Access settings." else "No one has let you add to their diary yet. Ask them to share their diary with you in Family with \"Can add food\" on.",
                     color = cs.onSurface, fontSize = 14.sp,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.secondaryContainer).padding(14.dp)
                 )
