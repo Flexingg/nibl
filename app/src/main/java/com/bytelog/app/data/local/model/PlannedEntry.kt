@@ -5,7 +5,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Food planned for a day ahead of eating it. It doesn't count towards the day and isn't sent to Sparky until it's
+ * Food planned for a day ahead of eating it. It doesn't count towards the day and isn't in the diary until it's
  * ticked off, when it becomes an ordinary [FoodEntry].
  */
 @Entity(tableName = "planned_entries", indices = [Index(value = ["entryDate"])])

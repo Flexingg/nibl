@@ -40,7 +40,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
- * Handles requests sent from the Nibl Wear OS companion app (Ask Sparky, voice food search,
+ * Handles requests sent from the Salt Wear OS app (asking the assistant, voice food search,
  * portion-accurate food logging, undo, water logging, and nutrition sync).
  */
 class WearBridgeService : WearableListenerService() {
@@ -58,8 +58,8 @@ class WearBridgeService : WearableListenerService() {
         app.applicationScope.launch(Dispatchers.IO) {
             when (messageEvent.path) {
                 WearPaths.MSG_REQUEST_SYNC -> WearSync.pushToday(app)
-                WearPaths.MSG_ASK_SPARKY -> handleAskSparky(app, nodeId, payload)
-                WearPaths.MSG_SPARKY_APPROVAL -> handleApproval(app, payload)
+                WearPaths.MSG_ASK_ASSISTANT -> handleAsk(app, nodeId, payload)
+                WearPaths.MSG_ASSISTANT_APPROVAL -> handleApproval(app, payload)
                 WearPaths.MSG_SEARCH_FOOD -> handleSearchFood(app, nodeId, payload)
                 WearPaths.MSG_LOG_FOOD -> handleLogFood(app, nodeId, payload)
                 WearPaths.MSG_UNDO_LOG -> handleUndoLog(app, nodeId, payload)
@@ -68,13 +68,13 @@ class WearBridgeService : WearableListenerService() {
         }
     }
 
-    private suspend fun handleAskSparky(app: ByteLogApplication, nodeId: String, payload: String) {
+    private suspend fun handleAsk(app: ByteLogApplication, nodeId: String, payload: String) {
         val req = runCatching { WearJson.decodeFromString<WearAskRequest>(payload) }.getOrNull() ?: return
         val repo = app.chatRepository
 
         if (repo.isLoading.value) {
             reply(
-                nodeId, WearPaths.MSG_SPARKY_REPLY,
+                nodeId, WearPaths.MSG_ASSISTANT_REPLY,
                 WearJson.encodeToString(
                     WearAskReply(
                         requestId = req.requestId,
@@ -99,7 +99,7 @@ class WearBridgeService : WearableListenerService() {
                         summary = action.summary,
                         items = action.items
                     )
-                    reply(nodeId, WearPaths.MSG_SPARKY_PENDING_APPROVAL, WearJson.encodeToString(pending))
+                    reply(nodeId, WearPaths.MSG_ASSISTANT_PENDING_APPROVAL, WearJson.encodeToString(pending))
                 }
             }
         }
@@ -108,12 +108,12 @@ class WearBridgeService : WearableListenerService() {
             repo.sendMessage(req.prompt, imageBase64 = null, webResearch = req.web)
         } catch (e: Exception) {
             reply(
-                nodeId, WearPaths.MSG_SPARKY_REPLY,
+                nodeId, WearPaths.MSG_ASSISTANT_REPLY,
                 WearJson.encodeToString(
                     WearAskReply(
                         requestId = req.requestId,
                         answer = "",
-                        error = e.message ?: com.bytelog.app.Brand.pick("Couldn't reach Sparky.", "Couldn't get an answer.")
+                        error = e.message ?: "Couldn't get an answer."
                     )
                 )
             )
@@ -127,15 +127,15 @@ class WearBridgeService : WearableListenerService() {
         val askPrompt = answerMsg?.askUserPrompt
         val body = plain
             ?: askPrompt?.question?.ifBlank { null }
-            ?: com.bytelog.app.Brand.pick("Sparky didn't return an answer. Try again on your phone.", "No answer came back. Try again on your phone.")
+            ?: "No answer came back. Try again on your phone."
         val options = askPrompt?.options.orEmpty()
 
-        // Refresh phone widgets & watch summary in case Sparky logged food, water, or weight
+        // Refresh phone widgets & watch summary in case the assistant logged food, water, or weight
         runCatching { WidgetUpdater.updateAll(app) }
         val summary = WearSync.pushToday(app)
 
         reply(
-            nodeId, WearPaths.MSG_SPARKY_REPLY,
+            nodeId, WearPaths.MSG_ASSISTANT_REPLY,
             WearJson.encodeToString(
                 WearAskReply(
                     requestId = req.requestId,

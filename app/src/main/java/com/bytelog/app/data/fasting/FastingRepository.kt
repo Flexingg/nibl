@@ -1,7 +1,6 @@
 package com.bytelog.app.data.fasting
 
 import android.content.Context
-import com.bytelog.app.data.remote.SparkyApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -36,8 +35,6 @@ class FastingRepository(
     private val api: com.bytelog.app.data.remote.FastingRemote,
     private val appScope: CoroutineScope
 ) {
-    constructor(context: Context, sparkyApiClient: SparkyApiClient, appScope: CoroutineScope) : this(context, FastingApi(sparkyApiClient), appScope)
-
     private val cacheFile = File(context.applicationContext.filesDir, "fasting_cache.json")
     private val cacheJson = Json {
         ignoreUnknownKeys = true
@@ -229,9 +226,9 @@ class FastingRepository(
             _stats.value = computeStatsFromHistory(next)
         }
         persistCache()
-        // Sparky didn't take it: say so, since its copy wins at the next refresh
+        // The store didn't take it: say so, since its copy wins at the next refresh
         remote.exceptionOrNull()?.takeIf { !id.startsWith("local_") }?.let { e ->
-            return@withContext Result.failure(IllegalStateException("Sparky didn't save the change: ${e.message}"))
+            return@withContext Result.failure(IllegalStateException("The change wasn't saved: ${e.message}"))
         }
         Result.success(updated)
     }

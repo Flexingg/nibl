@@ -7,12 +7,12 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/ic_nibl_logo"
+        android:icon="@drawable/ic_salt_logo"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.NiblWear">
 
-        <!-- Companion app: pairs with Nibl on the phone for Sparky AI, food search, and diary sync -->
+        <!-- Companion app: pairs with Salt on the phone for Sparky AI, food search, and diary sync -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
             android:value="false" />
@@ -47,7 +47,7 @@
             android:name=".tile.NiblTileService"
             android:description="@string/tile_description"
             android:exported="true"
-            android:icon="@drawable/ic_nibl_logo"
+            android:icon="@drawable/ic_salt_logo"
             android:label="@string/tile_label"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
@@ -59,7 +59,7 @@
         <service
             android:name=".complication.NiblComplicationService"
             android:exported="true"
-            android:icon="@drawable/ic_complication_nibl"
+            android:icon="@drawable/ic_complication_salt"
             android:label="@string/complication_label"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>

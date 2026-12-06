@@ -10,7 +10,7 @@ import com.bytelog.app.widget.suggestedMealAt
 import java.time.LocalTime
 
 /**
- * Quick Settings tile that opens Nibl directly to Fast Search
+ * Quick Settings tile that opens Salt directly to Fast Search
  * for the meal matching the current time of day.
  */
 class SearchFoodTileService : TileService() {

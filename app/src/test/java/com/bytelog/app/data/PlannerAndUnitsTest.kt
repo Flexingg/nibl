@@ -3,10 +3,9 @@ package com.bytelog.app.data
 import com.bytelog.app.data.local.model.FoodItem
 import com.bytelog.app.data.local.model.FoodPrice
 import com.bytelog.app.data.repository.PlannerConfig
-import com.bytelog.app.data.repository.PriceCodec
 import com.bytelog.app.data.repository.ShoppingAmount
 import com.bytelog.app.data.repository.ShoppingList
-import com.bytelog.app.data.repository.SparkyPrice
+import com.bytelog.app.data.repository.StorePrice
 import com.bytelog.app.ui.components.PriceDraft
 import com.bytelog.app.ui.logging.Portions
 import org.junit.Assert.assertEquals
@@ -30,14 +29,9 @@ class PlannerAndUnitsTest {
         // A new unit is a named package of a known amount
         val tub = PriceDraft(store = "Costco", price = "4.99", quantity = "32", unit = "oz", packageName = "tub")
         assertNull(tub.problem(units))
-        assertEquals(SparkyPrice("Costco", 4.99f, 32f, "oz", "tub"), tub.toPrice())
+        assertEquals(StorePrice("Costco", 4.99f, 32f, "oz", "tub"), tub.toPrice())
         assertEquals(tub, PriceDraft.from(tub.toPrice()))
         assertNull("store alone is fine", PriceDraft(store = "Aldi").problem(units))
-    }
-
-    @Test fun thePackageNameIsStoredOnSparkyToo() {
-        val written = PriceCodec.write(null, SparkyPrice("Costco", 4.99f, 32f, "oz", "tub"), "2026-11-14")
-        assertEquals("tub", PriceCodec.read(written).packageName)
     }
 
     @Test fun costsConvertThroughTheFoodsServings() {

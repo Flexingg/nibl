@@ -22,9 +22,8 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * The assistant's tools over the data on the phone (Google Play build, no Sparky server): the food library and
- * diary, water, weight and goals. Names follow Sparky's tools, so the categories in Settings and the approval of
- * changes (every `sparky_manage_*` action that isn't a read asks first) work the same way.
+ * The assistant's tools over the data on the phone: the food library and diary, water, weight and goals. Every
+ * `salt_manage_*` action that isn't a read asks the user first.
  */
 class LocalToolBackend(
     private val foods: FoodRepository,
@@ -36,7 +35,7 @@ class LocalToolBackend(
     private val weightDao: WeightDao,
     private val settings: SettingsRepository,
     private val today: () -> LocalDate = { LocalDate.now() },
-) : SparkyToolBackend {
+) : ToolBackend {
 
     override suspend fun listTools(): Result<List<ToolSpec>> = Result.success(TOOLS)
 
@@ -213,25 +212,25 @@ class LocalToolBackend(
         }
 
         val SEARCH = ToolSpec(
-            "sparky_search_foods", "Search the user's food library and Open Food Facts / USDA for a food. Returns food ids with nutrition per serving.",
+            "salt_search_foods", "Search the user's food library and Open Food Facts / USDA for a food. Returns food ids with nutrition per serving.",
             schema(listOf("query"), "query" to p("string", "What to look for"), "include_online" to p("boolean", "Also search Open Food Facts and USDA (default true)")),
         )
         val DIARY = ToolSpec(
-            "sparky_get_food_diary", "The user's food diary for one day, with entry ids, meals and totals.",
+            "salt_get_food_diary", "The user's food diary for one day, with entry ids, meals and totals.",
             schema(emptyList(), "date" to p("string", "YYYY-MM-DD, default today")),
         )
         val SUMMARY = ToolSpec(
-            "sparky_get_nutrition_summary", "Daily calorie and macro totals over a date range, with the calorie goal.",
+            "salt_get_nutrition_summary", "Daily calorie and macro totals over a date range, with the calorie goal.",
             schema(emptyList(), "start_date" to p("string", "YYYY-MM-DD"), "end_date" to p("string", "YYYY-MM-DD")),
         )
         val FOOD = ToolSpec(
-            "sparky_manage_food",
+            "salt_manage_food",
             "Change the diary or food library. log_food: food_id, quantity (servings of the food's serving), meal, date. " +
                 "update_entry: entry_id and any of quantity (in the entry's unit), meal, date. delete_entry: entry_id. " +
                 "create_food: name, brand, serving_size, serving_unit, calories, protein, carbs, fat, fiber (per serving).",
             schema(
                 listOf("action"), "action" to actions("log_food", "update_entry", "delete_entry", "create_food"),
-                "food_id" to p("string", "From sparky_search_foods"), "entry_id" to p("string", "From the diary"),
+                "food_id" to p("string", "From salt_search_foods"), "entry_id" to p("string", "From the diary"),
                 "quantity" to p("number", "Servings (log_food) or amount in the entry's unit (update_entry)"),
                 "meal" to p("string", "Breakfast, Lunch, Dinner or Snacks"), "date" to p("string", "YYYY-MM-DD"),
                 "name" to p("string", "Food name"), "brand" to p("string", "Brand"), "serving_size" to p("number", "Serving size"),
@@ -240,7 +239,7 @@ class LocalToolBackend(
             ),
         )
         val CHECKIN = ToolSpec(
-            "sparky_manage_checkin",
+            "salt_manage_checkin",
             "Weight and water. log_weight: weight, unit (kg or lbs), date, body_fat_percentage. log_water: ml or oz, date. get_weight_history: days.",
             schema(
                 listOf("action"), "action" to actions("log_weight", "log_water", "get_weight_history"),
@@ -250,7 +249,7 @@ class LocalToolBackend(
             ),
         )
         val GOALS = ToolSpec(
-            "sparky_manage_goals", "The user's daily goals. get_goals, or set_goals with any of calories, protein, carbs, fat (g), water_oz.",
+            "salt_manage_goals", "The user's daily goals. get_goals, or set_goals with any of calories, protein, carbs, fat (g), water_oz.",
             schema(
                 listOf("action"), "action" to actions("get_goals", "set_goals"), "calories" to p("number", "kcal"),
                 "protein" to p("number", "g"), "carbs" to p("number", "g"), "fat" to p("number", "g"), "water_oz" to p("number", "fl oz"),

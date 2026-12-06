@@ -22,7 +22,8 @@ import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.MealType
 import com.bytelog.app.data.remote.PhotoMealEstimate
 import com.bytelog.app.data.remote.PhotoMealItem
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.MealPrepRepository
 import com.bytelog.app.data.repository.MealTemplateRepository
@@ -86,15 +87,14 @@ class InsightsUiTest {
     fun setUp() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
-        val api = SparkyApiClient(baseUrl = "http://127.0.0.1:9")
         val settings = SettingsRepository(context)
-        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, settings, scope, db.prepBatchDao())
+        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, settings, scope, db.prepBatchDao())
         db.mealTypeDao().insertMealTypes(MealType.DEFAULT_MEAL_TYPES)
-        val templates = MealTemplateRepository(db.mealTemplateDao(), api, scope)
-        val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), repo, templates, api)
-        recipesVm = RecipesViewModel(recipes, MealPrepRepository(db.prepBatchDao(), repo, api, scope), templates, repo)
-        diaryVm = DiaryViewModel(repo, WaterRepository(db.waterLogDao(), api, settings, scope), settings,
-            WeightRepository(db.weightDao(), api, settings, scope), templates, null)
+        val templates = MealTemplateRepository(db.mealTemplateDao(), scope, db.foodEntryDao(), repo)
+        val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), repo, templates, NoAi, NoFoodSearch)
+        recipesVm = RecipesViewModel(recipes, MealPrepRepository(db.prepBatchDao(), repo, scope), templates, repo)
+        diaryVm = DiaryViewModel(repo, WaterRepository(db.waterLogDao(), settings, scope), settings,
+            WeightRepository(db.weightDao(), settings, scope), templates, null)
     }
 
     @After

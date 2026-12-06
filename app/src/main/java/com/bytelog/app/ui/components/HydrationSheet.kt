@@ -46,7 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bytelog.app.data.local.model.WaterLogEntry
-import com.bytelog.app.data.remote.WaterContainer
 import com.bytelog.app.data.repository.ML_PER_FL_OZ
 import com.bytelog.app.data.repository.waterOz
 import com.bytelog.app.ui.theme.ByteCream
@@ -64,7 +63,6 @@ private val HydrationCyanSubtle: Color @Composable @androidx.compose.runtime.Rea
 @Composable
 fun HydrationSheet(
     todayLogs: List<WaterLogEntry>,
-    containers: List<WaterContainer>,
     currentTotalOz: Float,
     targetOz: Float,
     defaultContainerOz: Float,
@@ -136,54 +134,6 @@ fun HydrationSheet(
                     contentDescription = "Close",
                     tint = ByteCream
                 )
-            }
-        }
-
-        // Quick Container Pills (from Sparky, if available)
-        if (containers.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "SAVED CONTAINERS",
-                    color = ByteCreamMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(containers) { container ->
-                        val containerOz = container.volumeOz
-                        val cleanName = container.name
-                            .replace("591 ml", "20 oz", ignoreCase = true)
-                            .replace("591ml", "20 oz", ignoreCase = true)
-                        val isCurrentDefault = defaultContainerName.equals(cleanName, ignoreCase = true) ||
-                            defaultContainerName.equals(container.name, ignoreCase = true)
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(ByteSurfaceVariantDark)
-                                .border(
-                                    width = if (isCurrentDefault) 1.dp else 0.dp,
-                                    color = if (isCurrentDefault) HydrationCyan else Color.Transparent,
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    customAmountText = containerOz.roundToInt().toString()
-                                    selectedContainerName = cleanName
-                                    selectedContainerId = container.id
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = "$cleanName (${containerOz.roundToInt()} oz)",
-                                color = ByteCream,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
             }
         }
 

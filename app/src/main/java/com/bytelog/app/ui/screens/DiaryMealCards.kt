@@ -167,7 +167,7 @@ fun MealCard(
 ) {
     val haptic = LocalHapticFeedback.current
     var isSelectionMode by remember { mutableStateOf(false) }
-    // Keyed by when the entry was made, which survives Sparky giving it a new id
+    // Keyed by when the entry was made, which survives the entry getting a new id
     var expandedKey by remember { mutableStateOf<String?>(null) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -730,12 +730,12 @@ fun SwipeableFoodEntryRow(
                         maxLines = 1,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    // Saved on this phone but not on Sparky yet; it is sent on the next sync
+                    // Saved on this phone but not synced yet; it is sent on the next sync
                     if (entry.syncStatus == FoodEntry.SYNC_STATUS_PENDING_INSERT || entry.syncStatus == FoodEntry.SYNC_STATUS_PENDING_UPDATE) {
                         Spacer(Modifier.width(6.dp))
                         Icon(
                             Icons.Default.CloudOff,
-                            contentDescription = com.bytelog.app.Brand.pick("Not on Sparky yet", "Not synced yet"),
+                            contentDescription = "Not synced yet",
                             tint = ByteCreamMuted,
                             modifier = Modifier.size(14.dp)
                         )

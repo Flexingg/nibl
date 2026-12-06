@@ -85,15 +85,15 @@ class ChatFormattingRenderTest {
 
     @Test fun toolChipsGroupWhatWasDone() {
         val chips = ChatToolChips.summarize(listOf(
-            "sparky_manage_food#search_food", "sparky_manage_food#log_food", "sparky_manage_food#log_food",
-            "sparky_manage_food#log_food", "sparky_manage_food#log_food", "sparky_ask_user", "create_foods", "sparky_ai:sparky_manage_food#log_water"
+            "salt_manage_food#search_food", "salt_manage_food#log_food", "salt_manage_food#log_food",
+            "salt_manage_food#log_food", "salt_manage_food#log_food", "salt_manage_food#create_food", "salt_manage_checkin#log_water"
         ))
         assertEquals(listOf(
-            ChatToolChips.Chip("Logged food", 4, true), ChatToolChips.Chip("Created foods", 1, true),
-            ChatToolChips.Chip("Sparky AI · logged water", 1, true), ChatToolChips.Chip("Checked foods", 1, false)
+            ChatToolChips.Chip("Logged food", 4, true), ChatToolChips.Chip("Created a food", 1, true),
+            ChatToolChips.Chip("Logged water", 1, true), ChatToolChips.Chip("Checked foods", 1, false)
         ), chips)
-        assertEquals("Logged food" to true, ChatToolChips.label("sparky_manage_food"))
-        assertEquals("Checked foods" to false, ChatToolChips.label("sparky_search_foods"))
+        assertEquals("Logged food" to true, ChatToolChips.label("salt_manage_food"))
+        assertEquals("Checked foods" to false, ChatToolChips.label("salt_search_foods"))
     }
 
     @Test fun anAnswerWithATableAndChips() {
@@ -107,8 +107,8 @@ class ChatFormattingRenderTest {
                         )
                         ChatMessageBubble(
                             ChatMessageOutput(role = "assistant", content = answer, executedTools = listOf(
-                                "sparky_manage_food#search_food", "sparky_manage_food#log_food", "sparky_manage_food#log_food",
-                                "sparky_manage_food#log_food", "sparky_manage_food#log_food"
+                                "salt_manage_food#search_food", "salt_manage_food#log_food", "salt_manage_food#log_food",
+                                "salt_manage_food#log_food", "salt_manage_food#log_food"
                             )),
                             onCopy = {}, onEdit = {}
                         )

@@ -18,7 +18,8 @@ import com.bytelog.app.data.family.ShareMode
 import com.bytelog.app.data.local.db.ByteLogDatabase
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.remote.FamilyMember
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.SettingsRepository
 import com.bytelog.app.ui.family.FamilyScreen
@@ -30,10 +31,6 @@ import com.bytelog.app.ui.viewmodel.MemberViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -55,43 +52,33 @@ class FamilyScreensRenderTest {
     private val sam = "00000000-0000-4000-8000-0000000000a1"
     private val kim = "00000000-0000-4000-8000-0000000000b2"
     private val today = LocalDate.now().toString()
-    private lateinit var server: MockWebServer
     private lateinit var db: ByteLogDatabase
     private lateinit var family: FamilyRepository
     private lateinit var food: FoodRepository
 
     @Before
     fun setUp() {
-        server = MockWebServer()
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                val p = request.path.orEmpty()
-                return when {
-                    p == "/api/identity/users/accessible-users" -> MockResponse().setBody(
-                        """[{"user_id":"$sam","full_name":"Sam Rivera","email":"sam@x.com","permissions":{"can_manage_diary":true}},
-                            {"user_id":"$kim","full_name":"Kim Lee","email":"kim@x.com","permissions":{"can_view_reports":true}}]"""
-                    )
-                    p.startsWith("/api/food-entries/by-date/") && p.contains("userId=$sam") -> MockResponse().setBody(
-                        """[{"id":"e1","food_name":"Greek Yogurt","meal_type":"Breakfast","entry_date":"$today","quantity":170,"unit":"g","calories":100,"protein":17,"carbs":6,"fat":1},
-                            {"id":"e2","food_name":"Chicken Burrito Bowl","meal_type":"Lunch","entry_date":"$today","quantity":1,"unit":"bowl","calories":820,"protein":52,"carbs":88,"fat":28}]"""
-                    )
-                    p.startsWith("/api/food-entries/by-date/") && p.contains("userId=$kim") -> MockResponse().setBody(
-                        """[{"id":"k1","food_name":"Salad","meal_type":"Lunch","entry_date":"$today","quantity":1,"unit":"bowl","calories":340,"protein":12,"carbs":30,"fat":18}]"""
-                    )
-                    p.startsWith("/api/goals/by-date/") -> MockResponse().setBody("""{"calories":2400,"protein":180,"carbs":250,"fat":70}""")
-                    else -> MockResponse().setResponseCode(404)
-                }
-            }
-        }
-        server.start()
+        fun e(id: String, name: String, meal: String, qty: Float, unit: String, kcal: Float, p: Float, c: Float, f: Float) = com.bytelog.app.data.local.model.FoodEntry(
+            id = id, foodName = name, mealTypeId = meal.lowercase(), mealName = meal, quantity = qty, unit = unit,
+            calories = kcal, protein = p, carbs = c, fat = f, entryDate = today
+        )
+        val backend = com.bytelog.app.testing.FakeFamily(
+            listOf(
+                com.bytelog.app.data.remote.FamilyMember(sam, "Sam Rivera", "sam@x.com", mapOf("can_manage_diary" to true)),
+                com.bytelog.app.data.remote.FamilyMember(kim, "Kim Lee", "kim@x.com", mapOf("can_view_reports" to true))
+            ),
+            mapOf(
+                sam to listOf(e("e1", "Greek Yogurt", "Breakfast", 170f, "g", 100f, 17f, 6f, 1f), e("e2", "Chicken Burrito Bowl", "Lunch", 1f, "bowl", 820f, 52f, 88f, 28f)),
+                kim to listOf(e("k1", "Salad", "Lunch", 1f, "bowl", 340f, 12f, 30f, 18f))
+            )
+        )
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
-        val api = SparkyApiClient(baseUrl = server.url("").toString().trimEnd('/'))
-        food = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, SettingsRepository(context), CoroutineScope(SupervisorJob() + Dispatchers.IO))
-        family = FamilyRepository(com.bytelog.app.data.family.SparkyFamilyBackend(api, food), food)
+        food = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, SettingsRepository(context), CoroutineScope(SupervisorJob() + Dispatchers.IO))
+        family = FamilyRepository(backend, food)
     }
 
-    @After fun tearDown() { server.shutdown() }
+    @After fun tearDown() { db.close() }
 
     private fun waitFor(timeoutMs: Long = 30_000, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs

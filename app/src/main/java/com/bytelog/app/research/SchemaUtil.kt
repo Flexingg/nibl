@@ -33,7 +33,7 @@ object SchemaUtil {
     /**
      * Gemini's function schemas are an OpenAPI subset: no `$schema`, `additionalProperties`, `$ref`,
      * `anyOf`/`oneOf` of objects, or type arrays. This keeps the supported keys, merges union branches into one
-     * object (all properties optional) and turns `["string","null"]` into `nullable`. Sparky re-validates every
+     * object (all properties optional) and turns `["string","null"]` into `nullable`. the tools re-validate every
      * call, so a looser schema is safe.
      */
     fun forGemini(schema: JsonObject?): JsonObject = (sanitize(asObjectSchema(schema)) as? JsonObject) ?: EMPTY_OBJECT

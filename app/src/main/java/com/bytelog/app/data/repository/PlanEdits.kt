@@ -52,8 +52,7 @@ data class AppliedPlanEdit(val removed: List<PlannedEntry>, val before: List<Pla
 }
 
 /**
- * Editing the plan from the chat. Sparky's AI can't touch the plan (it lives on the phone), so when you ask to change
- * it Nibl lists what's planned in a note on your message, each food with a short ref, and asks for the changes as a
+ * Editing the plan from the chat. When you ask a model without tools to change the plan, the app lists what's planned in a note on your message, each food with a short ref, and asks for the changes as a
  * small JSON block. The chat shows them as a card to apply (and undo). The web assistant has tools for the same.
  */
 object PlanEdits {

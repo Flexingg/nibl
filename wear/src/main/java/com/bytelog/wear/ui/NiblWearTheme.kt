@@ -9,7 +9,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.dynamicColorScheme
 
 /**
- * Nibl's Wear OS theme, built entirely on Wear Compose Material 3 Expressive.
+ * Salt's Wear OS theme, built entirely on Wear Compose Material 3 Expressive.
  *
  * Follows the watch's dynamic color theme (Settings -> Display -> Color theme / Match watch face
  * on Wear OS 6+) and falls back to a tomato-seeded tonal palette when dynamic color is off.
@@ -89,7 +89,7 @@ object NiblTones {
         content = Color(0xFFDDFFF8),
         accent = Color(0xFF8EF1E1)
     )
-    val Sparky = MetricTone(
+    val Assistant = MetricTone(
         container = Color(0xFF5A35B0),
         fill = Color(0xFF7650D6),
         content = Color(0xFFF2EAFF),

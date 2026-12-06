@@ -92,7 +92,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.bytelog.app.data.remote.ConnectionTestResult
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.MealTemplateRepository
 import com.bytelog.app.data.repository.SettingsRepository
@@ -132,15 +131,8 @@ fun SettingsScreen(
     onOpenCaffeine: (() -> Unit)? = null,
     appUpdater: com.bytelog.app.data.update.AppUpdater? = null,
     accountManager: com.bytelog.app.cloud.AccountManager? = null,
-    syncBackend: com.bytelog.app.cloud.sync.SyncBackend? = null,
-    /** False in the Google Play build: no Sparky server, so no server, sign-in or Sparky AI settings. */
-    hasServer: Boolean = true
+    syncBackend: com.bytelog.app.cloud.sync.SyncBackend? = null
 ) {
-    val serverUrlPref by settingsRepository.serverUrl.collectAsState(initial = "http://10.0.2.2:3010")
-    val authTokenPref by settingsRepository.authToken.collectAsState(initial = null)
-    val apiKeyPref by settingsRepository.apiKey.collectAsState(initial = null)
-    val savedEmailPref by settingsRepository.userEmail.collectAsState(initial = null)
-
     val calPref by settingsRepository.targetCalories.collectAsState(initial = 2200f)
     val pPref by settingsRepository.targetProtein.collectAsState(initial = 160f)
     val cPref by settingsRepository.targetCarbs.collectAsState(initial = 220f)
@@ -153,12 +145,6 @@ fun SettingsScreen(
     val reminderHourPref by settingsRepository.reminderHour.collectAsState(initial = 20)
     val reminderMinutePref by settingsRepository.reminderMinute.collectAsState(initial = 0)
     val reminderSmartNudgePref by settingsRepository.reminderSmartNudge.collectAsState(initial = true)
-
-    var serverUrl by remember { mutableStateOf(serverUrlPref) }
-    var apiKey by remember { mutableStateOf(apiKeyPref ?: "") }
-    var email by remember { mutableStateOf(savedEmailPref ?: "") }
-    var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
 
     var targetCalories by remember { mutableStateOf(calPref.roundToInt().toString()) }
     var targetProtein by remember { mutableStateOf(pPref.roundToInt().toString()) }
@@ -175,10 +161,6 @@ fun SettingsScreen(
     var reminderSmartNudge by remember { mutableStateOf(reminderSmartNudgePref) }
     var showTimePickerDialog by remember { mutableStateOf(false) }
 
-    var isTestingConnection by remember { mutableStateOf(false) }
-    var connectionTestResult by remember { mutableStateOf<ConnectionTestResult?>(null) }
-    var isSigningIn by remember { mutableStateOf(false) }
-    var isManualSyncing by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -207,14 +189,9 @@ fun SettingsScreen(
     }
 
     LaunchedEffect(
-        serverUrlPref, apiKeyPref, savedEmailPref, calPref, pPref, cPref, fPref, wPref,
+        calPref, pPref, cPref, fPref, wPref,
         defContOzPref, defContNamePref, notifEnabledPref, reminderHourPref, reminderMinutePref, reminderSmartNudgePref
     ) {
-        serverUrl = serverUrlPref
-        apiKey = apiKeyPref ?: ""
-        if (email.isBlank() && !savedEmailPref.isNullOrBlank()) {
-            email = savedEmailPref.orEmpty()
-        }
         targetCalories = calPref.roundToInt().toString()
         targetProtein = pPref.roundToInt().toString()
         targetCarbs = cPref.roundToInt().toString()
@@ -283,7 +260,7 @@ fun SettingsScreen(
             // Other screens: the food library, family, Health Connect details, Mealie, reports…
             com.bytelog.app.ui.components.CollapsibleCard("More in ${com.bytelog.app.Brand.APP}", androidx.compose.material.icons.Icons.Default.Apps,
                 summary = "My foods, family, Health Connect, Mealie, reports and more", spacing = 8.dp) {
-                // Your food library on Sparky
+                // Your food library
                 if (onOpenMyFoods != null) {
                     val cs = MaterialTheme.colorScheme
                     Row(
@@ -302,7 +279,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("My foods", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text(if (hasServer) "Edit names, servings and nutrition on Sparky" else "Edit names, servings and nutrition", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                            Text("Edit names, servings and nutrition", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
                     }
@@ -350,7 +327,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Health Connect & History", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text(if (hasServer) "Extended metrics, Sparky sync, background & backfill" else "Nutrition, water, weight and body fat", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                            Text("Nutrition, water, weight and body fat", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
                     }
@@ -478,397 +455,13 @@ fun SettingsScreen(
 
             }
 
-            if (hasServer) {
-            // 1. Sparky Fitness Backend & Diagnostic Connection Test
-            com.bytelog.app.ui.components.CollapsibleCard("Sparky Fitness server", androidx.compose.material.icons.Icons.Default.Dns,
-                summary = serverUrlPref.removePrefix("https://").removePrefix("http://").ifBlank { "Not set" }, spacing = 12.dp) {
-
-                OutlinedTextField(
-                    value = serverUrl,
-                    onValueChange = { serverUrl = it },
-                    label = { Text("Server URL", color = ByteCreamMuted) },
-                    placeholder = { Text("http://10.0.2.2:3010 or http://192.168.1.x:3010", color = ByteCreamMuted.copy(alpha = 0.5f)) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = ByteCream,
-                        unfocusedTextColor = ByteCream,
-                        focusedBorderColor = ByteTomato,
-                        unfocusedBorderColor = ByteSurfaceVariantDark
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Test Connection Button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                isTestingConnection = true
-                                // Save entered URL and token first so SparkyApiClient points to right host
-                                settingsRepository.saveServerConfig(
-                                    url = serverUrl,
-                                    apiKey = apiKey.ifBlank { null },
-                                    preserveExistingTokenIfNull = true
-                                )
-                                delay(150)
-                                val result = foodRepository.testConnection()
-                                connectionTestResult = result
-                                isTestingConnection = false
-                            }
-                        },
-                        enabled = !isTestingConnection,
-                        modifier = Modifier.weight(1f).height(46.dp),
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ByteSurfaceVariantDark,
-                            contentColor = ByteCream
-                        )
-                    ) {
-                        if (isTestingConnection) {
-                            com.bytelog.app.ui.diary.LoadingSpinner(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = ByteTomato
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Testing...", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = ByteTomato
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Test Connection", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                isManualSyncing = true
-                                val today = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-                                // Food, water and weight together through the one sync engine (all three at once)
-                                val res = if (waterRepository != null && weightRepository != null) {
-                                    com.bytelog.app.data.sync.SyncEngine(foodRepository, waterRepository, weightRepository).syncDay(today).food
-                                } else foodRepository.syncDateWithServer(today)
-                                weightRepository?.repairKgStoredAsLbs()
-                                weightRepository?.syncWeightHistory()
-                                mealTemplateRepository?.refreshTemplates()
-
-                                res.fold(
-                                    onSuccess = { count ->
-                                        snackbarHostState.showSnackbar("Manual sync complete: foods ($count), weights, water & templates updated!")
-                                    },
-                                    onFailure = { err ->
-                                        snackbarHostState.showSnackbar("Sync failed: ${err.message ?: "Connection error"}")
-                                    }
-                                )
-                                isManualSyncing = false
-                            }
-                        },
-                        enabled = !isManualSyncing,
-                        modifier = Modifier.weight(1f).height(46.dp),
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ByteSurfaceVariantDark,
-                            contentColor = ByteCream
-                        )
-                    ) {
-                        if (isManualSyncing) {
-                            com.bytelog.app.ui.diary.LoadingSpinner(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = ByteTomato
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Syncing...", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Sync,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = ByteTomato
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Manual Sync", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
-                // Connection Test Feedback Banner
-                connectionTestResult?.let { res ->
-                    val bgColor = if (res.isSuccess) Color(0xFF064E3B).copy(alpha = 0.6f) else Color(0xFF450A0A).copy(alpha = 0.6f)
-                    val borderColor = if (res.isSuccess) Color(0xFF10B981) else Color(0xFFEF4444)
-                    val iconVector = if (res.isSuccess) Icons.Default.CheckCircle else Icons.Default.Error
-                    val iconTint = if (res.isSuccess) Color(0xFF34D399) else Color(0xFFF87171)
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(bgColor)
-                            .border(1.dp, borderColor.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = iconVector,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = if (res.isSuccess) "Connection Verified" else "Connection Failed",
-                                color = ByteCream,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = res.message,
-                                color = ByteCreamMuted,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 2. Authentication Section: Fast Sign-In or API Key
-            com.bytelog.app.ui.components.CollapsibleCard("Sign-in", androidx.compose.material.icons.Icons.Default.Key,
-                summary = when { !authTokenPref.isNullOrBlank() -> savedEmailPref?.let { "Signed in as $it" } ?: "Signed in"; !apiKeyPref.isNullOrBlank() -> "Using an API key"; else -> "Not signed in" },
-                spacing = 12.dp) {
-
-                if (!authTokenPref.isNullOrBlank()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF064E3B).copy(alpha = 0.4f))
-                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF34D399))
-                                )
-                                Text(
-                                    text = "Active Sparky Session",
-                                    color = Color(0xFF34D399),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = savedEmailPref ?: "Connected Account",
-                                color = ByteCream,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    settingsRepository.clearSession()
-                                    connectionTestResult = null
-                                    snackbarHostState.showSnackbar("Signed out of Sparky account.")
-                                }
-                            },
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ByteTomato)
-                        ) {
-                            Text("Sign Out", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
-                // Sign in with Email / Password directly
-                Text(
-                    text = if (!authTokenPref.isNullOrBlank()) "Switch Account / Re-authenticate" else "Sign in with Sparky Fitness Account",
-                    color = ByteCream,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email", color = ByteCreamMuted) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = ByteCream,
-                        unfocusedTextColor = ByteCream,
-                        focusedBorderColor = ByteTomato,
-                        unfocusedBorderColor = ByteSurfaceVariantDark
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password", color = ByteCreamMuted) },
-                    singleLine = true,
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                tint = ByteCreamMuted
-                            )
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = ByteCream,
-                        unfocusedTextColor = ByteCream,
-                        focusedBorderColor = ByteTomato,
-                        unfocusedBorderColor = ByteSurfaceVariantDark
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Button(
-                    onClick = {
-                        if (email.isBlank() || password.isBlank()) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Please enter both email and password")
-                            }
-                            return@Button
-                        }
-                        scope.launch {
-                            isSigningIn = true
-                            // Ensure server URL is persisted before signing in
-                            settingsRepository.saveServerConfig(serverUrl, preserveExistingTokenIfNull = true)
-                            delay(150)
-                            val loginResult = foodRepository.loginWithEmail(email, password)
-                            loginResult.fold(
-                                onSuccess = { token ->
-                                    settingsRepository.saveAuthTokenAndEmail(token, email)
-                                    password = ""
-                                    snackbarHostState.showSnackbar("Logged in successfully! Token stored.")
-                                    // Automatically test connection
-                                    val test = foodRepository.testConnection()
-                                    connectionTestResult = test
-                                },
-                                onFailure = { error ->
-                                    snackbarHostState.showSnackbar("Login failed: ${error.message ?: "Invalid credentials"}")
-                                }
-                            )
-                            isSigningIn = false
-                        }
-                    },
-                    enabled = !isSigningIn,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = ByteTomato)
-                ) {
-                    if (isSigningIn) {
-                        com.bytelog.app.ui.diary.LoadingSpinner(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = ByteOnTomato
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Signing in...", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ByteOnTomato)
-                    } else {
-                        Text("Sign In & Save Session Token", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ByteOnTomato)
-                    }
-                }
-
-                HorizontalDivider(
-                    color = ByteSurfaceVariantDark,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-
-                // Alternatively, manual API Key / Session Token
-                Text(
-                    text = "Optional Direct API Key (Headless / Admin)",
-                    color = ByteCreamMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = { Text("API Key (leave blank if signed in above)", color = ByteCreamMuted) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = ByteCream,
-                        unfocusedTextColor = ByteCream,
-                        focusedBorderColor = ByteTomato,
-                        unfocusedBorderColor = ByteSurfaceVariantDark
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // 3. Data & Cache Management
-            com.bytelog.app.ui.components.CollapsibleCard("Data & cache", androidx.compose.material.icons.Icons.Default.Storage, summary = "Clear cached foods and starter data") {
-
-                Text(
-                    text = "Purge cached search foods and starter data so only your genuine Sparky Fitness entries remain.",
-                    color = ByteCreamMuted,
-                    fontSize = 12.sp
-                )
-
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            foodRepository.clearLocalFoodCache()
-                            snackbarHostState.showSnackbar("Local food database cache purged successfully.")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(42.dp),
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF87171))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Clear Local Food Cache", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            // Sparky AI tool access (read & write categories)
-            val sparkyTools by settingsRepository.sparkyToolCategories.collectAsState(initial = com.bytelog.app.data.remote.SparkyTools.allSlugs)
-            com.bytelog.app.ui.components.SparkyToolsCard(
-                enabled = sparkyTools,
-                onChange = { scope.launch { settingsRepository.saveSparkyToolCategories(it) } }
-            )
-
-            }
-
-            // Web research assistant (own API key, web search + Sparky tools)
+            // Research assistant (own API key, web search + the phone's data)
             com.bytelog.app.ui.components.ResearchAssistantCard(settings = settingsRepository)
 
             // How much detail photos keep when they're sent to an AI
             com.bytelog.app.ui.components.PhotoQualityCard(settings = settingsRepository)
 
-            // Launcher / search bar commands (nibl:// links, intents for Shizuku and gesture apps)
+            // Launcher / search bar commands (salt:// links, intents for Shizuku and gesture apps)
             com.bytelog.app.ui.components.QuickCommandsCard(settings = settingsRepository)
 
             // 4. Macro Targets Section
@@ -1283,11 +876,6 @@ fun SettingsScreen(
             Button(
                 onClick = {
                     scope.launch {
-                        if (hasServer) settingsRepository.saveServerConfig(
-                            url = serverUrl,
-                            apiKey = apiKey.ifBlank { null },
-                            preserveExistingTokenIfNull = true
-                        )
                         val contOz = defaultContainerOz.toFloatOrNull() ?: 20f
                         val contName = defaultContainerName.ifBlank { "Bottle" }
                         settingsRepository.saveDefaultContainer(contOz, contName)

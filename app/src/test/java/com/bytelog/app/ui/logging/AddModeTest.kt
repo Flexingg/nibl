@@ -25,7 +25,8 @@ import com.bytelog.app.data.local.db.ByteLogDatabase
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.FoodItem
 import com.bytelog.app.data.local.model.MealType
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.SettingsRepository
 import com.bytelog.app.ui.navigation.SEARCH_ROUTE
@@ -39,10 +40,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,7 +61,6 @@ import java.util.concurrent.TimeUnit
 class AddModeTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private lateinit var server: MockWebServer
     private lateinit var db: ByteLogDatabase
     private lateinit var repo: FoodRepository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -74,21 +70,9 @@ class AddModeTest {
 
     @Before
     fun setUp() = runBlocking {
-        server = MockWebServer()
-        // Searches answer at once (and empty), so the "searching" spinner doesn't run for ever
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = when {
-                request.path.orEmpty().startsWith("/api/foods/foods-paginated") -> MockResponse().setBody("""{"foods":[]}""")
-                request.path.orEmpty().startsWith("/api/v2/foods/search") -> MockResponse().setBody("""{"foods":[]}""")
-                request.path.orEmpty().startsWith("/api/foods/openfoodfacts") -> MockResponse().setBody("""{"products":[]}""")
-                else -> MockResponse().setResponseCode(404)
-            }
-        }
-        server.start()
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
-        val api = SparkyApiClient(baseUrl = server.url("").toString().trimEnd('/'))
-        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, SettingsRepository(context), scope, db.prepBatchDao())
+        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, SettingsRepository(context), scope, db.prepBatchDao())
         db.mealTypeDao().insertMealTypes(MealType.DEFAULT_MEAL_TYPES)
         var t = 1_000L
         fun e(day: Int, name: String, meal: String = "Breakfast", date: String = LocalDate.now().minusDays(day.toLong()).toString()) = FoodEntry(
@@ -104,7 +88,7 @@ class AddModeTest {
         )
     }
 
-    @After fun tearDown() { server.shutdown(); db.close(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    @After fun tearDown() { db.close(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
 
     private fun waitFor(timeoutMs: Long = 20_000, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs

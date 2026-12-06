@@ -8,11 +8,11 @@ import com.bytelog.app.data.remote.UserMacroGoals
 data class FamilyShare(val email: String, val canWrite: Boolean)
 
 /**
- * Where family access lives: Sparky's Family Access in the Sparky build ([SparkyFamilyBackend]), the Cor925 account
- * (Firestore) in the Google Play build. A "member" is someone who shares their diary with the signed-in user.
+ * Where family access lives: the Cor925 account (Firestore) in the Google Play build; none in the open source build
+ * ([NoFamilyBackend]). A "member" is someone who shares their diary with the signed-in user.
  */
 interface FamilyBackend {
-    /** True when the user grants access from this app ([myShares], [share], [unshare]); Sparky does it on its site. */
+    /** True when the user grants access from this app ([myShares], [share], [unshare]). */
     val managesShares: Boolean get() = false
 
     /** Short help for an empty family page: how someone gives the user access. */

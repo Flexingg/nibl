@@ -102,7 +102,6 @@ import com.bytelog.app.ui.viewmodel.FastSearchViewModel
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.DocumentScanner
-import com.bytelog.app.data.remote.createCustomFood
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -178,7 +177,7 @@ fun FastSearchScreen(
         onPhoto = { focusManager.clearFocus(); viewModel.estimatePhoto(it) },
         onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
     )
-    // Nutrition label: the photo is read by Sparky's AI and fills the custom food form
+    // Nutrition label: the photo is read by the user's AI model and fills the custom food form
     val labelScan by viewModel.labelScan.collectAsState()
     val labelCapture = com.bytelog.app.ui.logging.rememberMealPhotoCapture(
         onPhoto = { viewModel.scanLabel(it) },
@@ -446,7 +445,7 @@ fun FastSearchScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = com.bytelog.app.Brand.pick("Searching online databases (OpenFoodFacts & Sparky)…", "Searching online databases (OpenFoodFacts & USDA)…"),
+                        text = "Searching online databases (OpenFoodFacts & USDA)…",
                         color = ByteCreamMuted,
                         fontSize = 11.sp
                     )
@@ -559,8 +558,6 @@ fun FastSearchScreen(
                 )
             }
 
-            val availableProviders by viewModel.availableProviders.collectAsState()
-            val selectedProviderFilter by viewModel.selectedProviderFilter.collectAsState()
 
             LazyColumn(
                 modifier = Modifier
@@ -568,30 +565,6 @@ fun FastSearchScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                if (searchQuery.isNotBlank() && availableProviders.isNotEmpty()) {
-                    item(key = "provider_filters") {
-                        androidx.compose.foundation.lazy.LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                        ) {
-                            item {
-                                androidx.compose.material3.FilterChip(
-                                    selected = selectedProviderFilter == "all",
-                                    onClick = { viewModel.setProviderFilter("all") },
-                                    label = { Text("All sources") }
-                                )
-                            }
-                            items(availableProviders.size) { idx ->
-                                val p = availableProviders[idx]
-                                androidx.compose.material3.FilterChip(
-                                    selected = selectedProviderFilter == p.type || selectedProviderFilter == p.id,
-                                    onClick = { viewModel.setProviderFilter(p.type) },
-                                    label = { Text(p.name.ifBlank { p.type.uppercase() }) }
-                                )
-                            }
-                        }
-                    }
-                }
                 if (searchQuery.isNotBlank() && displayFoods.isEmpty() && mealResults.isEmpty()) {
                     item {
                         if (isSearchingRemote) {
@@ -616,7 +589,7 @@ fun FastSearchScreen(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = com.bytelog.app.Brand.pick("Querying OpenFoodFacts & custom foods on Sparky", "Querying OpenFoodFacts, USDA & your foods"),
+                                        text = "Querying OpenFoodFacts, USDA & your foods",
                                         color = ByteCreamMuted,
                                         fontSize = 12.sp
                                     )
@@ -660,7 +633,7 @@ fun FastSearchScreen(
                                             }
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Text(
-                                                text = com.bytelog.app.Brand.pick("Let Sparky AI estimate realistic macros and create this food in your library.", "Let AI estimate realistic macros and create this food in your library."),
+                                                text = "Let AI estimate realistic macros and create this food in your library.",
                                                 color = ByteCreamMuted,
                                                 fontSize = 12.sp,
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center

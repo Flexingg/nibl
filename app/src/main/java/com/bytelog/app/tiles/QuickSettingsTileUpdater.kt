@@ -34,7 +34,7 @@ object QuickSettingsTileUpdater {
 }
 
 /**
- * Opens Nibl directly to a [WidgetDestination] from a Quick Settings tile,
+ * Opens Salt directly to a [WidgetDestination] from a Quick Settings tile,
  * cleanly handling Android 14+ (API 34) `PendingIntent` vs legacy `Intent`.
  */
 internal fun TileService.launchWidgetDestination(dest: WidgetDestination) {

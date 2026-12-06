@@ -48,7 +48,7 @@ private const val DURATION = 4.0f
 
 /**
  * How much faster than its timeline the splash plays: 4 s of design in about 2 s on screen. The app loads
- * underneath meanwhile, so this is how long it stands between opening Nibl and using it.
+ * underneath meanwhile, so this is how long it stands between opening Salt and using it.
  */
 private const val SPEED = 2.0f
 
@@ -90,7 +90,7 @@ private val DarkPalette = Palette(
 )
 
 /**
- * Nibl's Living Flow splash. A frosted-glass droplet blooms over drifting light; the cookie inside is nibbled
+ * Salt's Living Flow splash. A frosted-glass droplet blooms over drifting light; the cookie inside is nibbled
  * three times (each bite squishes the glass and sends out a ring of light); the disc flows into a floating pill
  * that lights up "nibl" and drops a glowing dot on the i; then the pill grows into the app's background, so
  * the first screen appears from it rather than after a cut. Reduced motion shows the finished pill briefly.

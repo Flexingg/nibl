@@ -13,7 +13,7 @@ enum class ProviderId(val label: String, val defaultModel: String, val keyHint: 
     }
 }
 
-/** A tool the model may call: a Sparky MCP tool, or one of the app's own web tools. */
+/** A tool the model may call: one of the app's data tools, or one of its web tools. */
 data class ToolSpec(val name: String, val description: String, val schema: JsonObject)
 
 /** [parseError] is set when the model's arguments weren't valid JSON; the agent reports it back instead of running the tool. */

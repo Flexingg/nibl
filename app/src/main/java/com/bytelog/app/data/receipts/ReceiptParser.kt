@@ -186,7 +186,7 @@ object ReceiptParser {
         return s.replace(Regex("\\s+"), " ").trim()
     }
 
-    /** A pack size in a name, in a unit Nibl knows ("32OZ" is 32 oz, "12CT" is 12 each). */
+    /** A pack size in a name, in a unit Salt knows ("32OZ" is 32 oz, "12CT" is 12 each). */
     fun sizeOf(label: String): PackSize? {
         val m = sizeInName.find(label) ?: return null
         val q = num(m.groupValues[1]) ?: return null

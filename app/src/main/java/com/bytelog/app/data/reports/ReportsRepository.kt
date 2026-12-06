@@ -141,18 +141,16 @@ data class CompareResult(
 )
 
 /**
- * Combines SparkyFitness [ReportsApi] with local Room DAOs ([FoodEntryDao], [WaterLogDao], [WeightDao])
+ * Builds reports from the local Room DAOs ([FoodEntryDao], [WaterLogDao], [WeightDao])
  * and [HealthConnectExtendedSync.snapshots] so every report section works online and offline.
  */
 class ReportsRepository(
-    /** Null in the Google Play build: every report is computed from the phone's data. */
-    private val reportsApi: ReportsApi?,
     private val foodEntryDao: FoodEntryDao,
     private val waterLogDao: WaterLogDao,
     private val weightDao: WeightDao,
     private val settingsRepository: SettingsRepository,
     private val healthExtendedSync: HealthConnectExtendedSync,
-    /** Fasts kept on the phone (Google Play build), for the fasting section when there is no [reportsApi]. */
+    /** Fasts kept on the phone, for the fasting section. */
     private val localFasting: com.bytelog.app.data.remote.FastingRemote? = null
 ) {
     companion object {
@@ -203,20 +201,6 @@ class ReportsRepository(
         }
     }
 
-    /** The exercises the user has logged on Sparky, for the Exercise Progress picker. */
-    suspend fun loggedExercises(): Result<List<LoggedExercise>> =
-        reportsApi?.getLoggedExercises() ?: Result.success(emptyList())
-
-    /** One exercise's progress over [range], grouped by day, week or month. */
-    suspend fun loadExerciseProgress(exercise: LoggedExercise, range: ReportRange, grouping: ProgressGrouping): Result<ExerciseProgressReport> =
-        withContext(Dispatchers.IO) {
-            val today = LocalDate.now()
-            val start = today.minusDays((range.days - 1).toLong())
-            (reportsApi ?: return@withContext Result.failure(IllegalStateException("Exercise progress needs a Sparky server")))
-                .getExerciseProgress(exercise.id, start.format(DATE_FMT), today.format(DATE_FMT))
-                .map { ExerciseProgress.report(exercise, it, grouping) }
-        }
-
     suspend fun weightUnit(): String = settingsRepository.weightUnit.first()
 
     suspend fun loadReport(range: ReportRange): ReportsSnapshot = withContext(Dispatchers.IO) {
@@ -227,13 +211,14 @@ class ReportsRepository(
         val dateList = (0 until range.days).map { start.plusDays(it.toLong()) }
         val dateStrings = dateList.map { it.format(DATE_FMT) }
 
-        // Read settings & local Room data + fetch Sparky APIs in parallel
+        // Read settings & local Room data in parallel
         coroutineScope {
-            val api = reportsApi
-            val remoteNutritionDeferred = async { api?.getMiniNutritionTrends(startDate, endDate)?.getOrNull() }
-            val remoteHydrationDeferred = async { api?.getHydrationNutritionRange(startDate, endDate)?.getOrNull() }
+            // Older versions merged a server's totals in here; everything now comes from the phone
+            val remoteNutrition: List<DailyNutritionTrend>? = null
+            val remoteHydration: List<HydrationNutritionDay>? = null
+            val remoteWorkouts: ExerciseDashboardRemote? = null
             val remoteFastingDeferred = async {
-                api?.getFastingRange(startDate, endDate)?.getOrNull() ?: localFasting?.getHistoryRange(startDate, endDate)?.getOrNull()?.map { f ->
+                localFasting?.getHistoryRange(startDate, endDate)?.getOrNull()?.map { f ->
                     val start = f.startInstant()
                     FastingSessionItem(
                         id = f.id, date = start?.atZone(java.time.ZoneId.systemDefault())?.toLocalDate()?.toString() ?: startDate,
@@ -242,7 +227,6 @@ class ReportsRepository(
                     )
                 }
             }
-            val remoteWorkoutsDeferred = async { api?.getExerciseDashboard(startDate, endDate)?.getOrNull() }
 
             val localEntriesDeferred = async { foodEntryDao.getEntriesInRange(startDate, endDate).first() }
             // The TDEE for the range looks back 28 days before it, so that's all the history needed
@@ -261,16 +245,13 @@ class ReportsRepository(
             val goalMode = settingsRepository.calorieGoalMode.first()
             val goalOffset = settingsRepository.calorieGoalOffset.first()
 
-            val remoteNutrition = remoteNutritionDeferred.await()
-            val remoteHydration = remoteHydrationDeferred.await()
             val remoteFasting = remoteFastingDeferred.await()
-            val remoteWorkouts = remoteWorkoutsDeferred.await()
             val localEntries = localEntriesDeferred.await()
             val allLocalEntries = allLocalEntriesDeferred.await()
             val allWeights = allWeightsDeferred.await()
             val localWaterByDate = localWaterByDateDeferred.await()
 
-            val isOfflineFallback = api != null && remoteNutrition == null && remoteHydration == null && remoteFasting == null && remoteWorkouts == null
+            val isOfflineFallback = false
 
             // 1. Nutrition & Macros (merge remote + local Room)
             val remoteNutByDate = remoteNutrition.orEmpty().associateBy { it.date }
@@ -416,7 +397,7 @@ class ReportsRepository(
             )
 
             // 5. Caffeine
-            // Sparky's totals, or the caffeine of the phone's diary entries (Google Play build)
+            // The caffeine of the phone's diary entries
             val localCaffeineByDate = localByDate.mapValues { (_, es) -> es.sumOf { (it.caffeineMg ?: 0f).toDouble() } }
             val dailyCaffeine = dateStrings.map { ds -> ds to (remoteNutByDate[ds]?.caffeineMg ?: localCaffeineByDate[ds] ?: 0.0) }
             val nonZeroCaf = dailyCaffeine.filter { it.second > 0.0 }
@@ -502,36 +483,6 @@ class ReportsRepository(
         cachedSnapshot: ReportsSnapshot?
     ): CompareResult = withContext(Dispatchers.IO) {
         val snapshot = cachedSnapshot ?: loadReport(range)
-        val usesLocalOnly = metricA == CompareMetric.STEPS || metricA == CompareMetric.SLEEP ||
-            metricA == CompareMetric.WORKOUT_VOLUME ||
-            metricB == CompareMetric.STEPS || metricB == CompareMetric.SLEEP ||
-            metricB == CompareMetric.WORKOUT_VOLUME
-
-        if (!usesLocalOnly) {
-            val remote = reportsApi?.getCompareReport(
-                metricA = metricA.apiKey,
-                metricB = metricB.apiKey,
-                startDate = snapshot.startDate,
-                endDate = snapshot.endDate
-            )?.getOrNull()
-
-            if (remote != null && remote.points.size >= 2) {
-                val paired = remote.points.filter { it.valueA != null && it.valueB != null }
-                val r = remote.correlation ?: pearsonCorrelation(
-                    paired.map { it.valueA!! },
-                    paired.map { it.valueB!! }
-                )
-                return@withContext CompareResult(
-                    metricA = metricA,
-                    metricB = metricB,
-                    points = remote.points,
-                    correlation = r,
-                    summary = describeCorrelation(r, metricA, metricB),
-                    isLocalFallback = false
-                )
-            }
-        }
-
         // Local fallback using snapshot series
         val seriesA = extractMetricSeries(metricA, snapshot)
         val seriesB = extractMetricSeries(metricB, snapshot)

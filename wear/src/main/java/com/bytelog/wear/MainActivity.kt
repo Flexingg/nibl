@@ -14,7 +14,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_START_ACTION = "nibl_wear_start_action"
         const val ACTION_HOME = "home"
-        const val ACTION_ASK_SPARKY = "ask_sparky"
+        const val ACTION_ASK_ASSISTANT = "ask_assistant"
         const val ACTION_LOG_FOOD = "log_food"
     }
 

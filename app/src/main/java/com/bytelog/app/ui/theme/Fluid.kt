@@ -40,7 +40,7 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 
 /*
- * Nibl's "Living Flow" design tokens: calm near-opaque content surfaces, floating frosted-glass chrome with a
+ * Salt's "Living Flow" design tokens: calm near-opaque content surfaces, floating frosted-glass chrome with a
  * thin luminous edge, one rounded-corner family and spring motion that compresses, stretches and rebounds.
  * Values are tuned estimates; keep them here so every screen shares them.
  */

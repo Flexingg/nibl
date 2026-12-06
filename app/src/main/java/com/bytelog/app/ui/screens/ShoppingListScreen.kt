@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.bytelog.app.data.repository.ShoppingAmount
 import com.bytelog.app.data.repository.ShoppingItem
 import com.bytelog.app.data.repository.ShoppingList
-import com.bytelog.app.data.repository.SparkyPrice
+import com.bytelog.app.data.repository.StorePrice
 import com.bytelog.app.ui.components.PriceDialog
 import com.bytelog.app.ui.components.ScreenHeader
 import com.bytelog.app.ui.components.rememberScrollFraction
@@ -101,7 +101,7 @@ fun ShoppingListScreen(viewModel: ShoppingListViewModel, onBack: () -> Unit, onS
     editing?.let { item ->
         PriceDialog(
             title = item.name,
-            initial = item.price?.toSparky(),
+            initial = item.price?.toStorePrice(),
             units = item.units,
             onSave = { viewModel.savePrice(item, it); editing = null },
             onDismiss = { editing = null }

@@ -12,12 +12,10 @@ import java.util.UUID
 
 /**
  * Caffeine derived from the diary on the phone (Google Play build): every entry with [FoodEntry.caffeineMg] is a
- * dose at its time; settings are the "caffeine" settings group. Answers the same questions as Sparky's caffeine API,
+ * dose at its time; settings are the "caffeine" settings group. Answers the caffeine questions
  * so [CaffeineRepository] works unchanged.
  */
 class LocalCaffeine(private val entries: FoodEntryDao, private val prefs: UserPrefDao) : CaffeineRemote {
-    override val hasServer = true
-
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private suspend fun settings(): CaffeineSettings =
@@ -47,7 +45,7 @@ class LocalCaffeine(private val entries: FoodEntryDao, private val prefs: UserPr
         }
     }
 
-    /** A 0 kcal diary entry carrying the caffeine, like Sparky's quick entry. */
+    /** A 0 kcal diary entry carrying the caffeine. */
     override suspend fun logCaffeineQuickEntry(date: String, timeHHmm: String, name: String, mg: Float, mealTypeId: String) =
         withContext(Dispatchers.IO) {
             runCatching {

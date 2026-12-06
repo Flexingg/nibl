@@ -28,7 +28,7 @@ interface WeightDao {
     @Query("SELECT * FROM weight_entries ORDER BY entryDate ASC")
     suspend fun getAllWeightsList(): List<WeightEntry>
 
-    /** Weigh-ins made on the phone that Sparky hasn't accepted yet. */
+    /** Weigh-ins made on the phone that older versions left waiting for a server. */
     @Query("SELECT * FROM weight_entries WHERE syncStatus = 0")
     suspend fun getPendingWeights(): List<WeightEntry>
 

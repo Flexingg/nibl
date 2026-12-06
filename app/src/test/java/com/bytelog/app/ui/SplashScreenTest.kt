@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** The Nibl splash plays through (glass bloom, nibbles, the pill, the lit wordmark, opening) and hands over to the app. */
+/** The Salt splash plays through (glass bloom, nibbles, the pill, the lit wordmark, opening) and hands over to the app. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi")

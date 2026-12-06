@@ -5,8 +5,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * ByteLog-owned recipe extras for a Sparky meal template (directions, times, source,
- * storage life). Kept in its own table so template refreshes from Sparky never wipe it.
+ * Recipe extras for a meal template (directions, times, source, storage life), kept in their own table.
  */
 @Entity(tableName = "recipe_details")
 data class RecipeDetails(
@@ -45,7 +44,8 @@ data class PrepBatch(
     val cookedWeightG: Float? = null,
     val scale: Float = 1f,
     val ingredientsJson: String = "[]",
-    val sparkyFoodId: String? = null,
+    /** Unused: the food an older version copied the batch to on a server (the column keeps its old name). */
+    /* column name from older versions */ @androidx.room.ColumnInfo(name = "sparkyFoodId") val serverFoodId: String? = null,
     val status: String = STATUS_ACTIVE,
     val finishedAt: Long? = null,
     val discardedFraction: Float = 0f

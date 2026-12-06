@@ -84,7 +84,7 @@ fun BestValueScreen(viewModel: BestValueViewModel, onBack: () -> Unit, onOpenFoo
             }
             itemsIndexed(s.ranked, key = { _, v -> v.price.key }) { i, v ->
                 val per = v.perDollar(s.metric)
-                val id = v.food.id.takeIf { PriceRepository.isSparkyId(it) } ?: v.price.foodId?.takeIf { PriceRepository.isSparkyId(it) }
+                val id: String? = v.food.id.ifBlank { null } ?: v.price.foodId
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainer)
                         .clickable(enabled = id != null, role = Role.Button, onClickLabel = "Open ${v.food.name}") { id?.let(onOpenFood) }

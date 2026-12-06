@@ -22,7 +22,8 @@ import com.bytelog.app.data.local.db.ByteLogDatabase
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.MealType
 import com.bytelog.app.data.remote.LabelScan
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.MealPrepRepository
 import com.bytelog.app.data.repository.MealTemplateRepository
@@ -43,10 +44,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -61,7 +58,6 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
-import com.bytelog.app.data.remote.createCustomFood
 
 /** Scanning a nutrition label into a new food, and planning food for days ahead. */
 @RunWith(RobolectricTestRunner::class)
@@ -70,39 +66,29 @@ import com.bytelog.app.data.remote.createCustomFood
 class LabelAndPlanTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private lateinit var server: MockWebServer
     private lateinit var db: ByteLogDatabase
     private lateinit var repo: FoodRepository
     private lateinit var plans: PlanRepository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var labelResponse = MockResponse().setBody(
-        """{"name":"Choco Bites","brand":"Nibbles","serving_size":28,"serving_unit":"g","calories":140,"protein":2,"carbs":19,"fat":7,"fiber":1,"sodium":90}"""
+    @Volatile private var labelResult: Result<com.bytelog.app.data.remote.LabelScan> = Result.success(
+        com.bytelog.app.data.remote.LabelScan("Choco Bites", "Nibbles", 28f, "g", 140f, 2f, 19f, 7f, 1f)
     )
+    /** The AI reads whatever [labelResult] says. */
+    private val ai = object : com.bytelog.app.data.remote.DiaryAi by NoAi {
+        override suspend fun scanNutritionLabel(imageBase64: String, mimeType: String) = labelResult
+    }
     private val today = LocalDate.now()
 
     @Before
     fun setUp() = runBlocking {
-        server = MockWebServer()
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = when {
-                request.path == "/api/foods/scan-label" -> labelResponse
-                request.method == "POST" && request.path == "/api/foods" -> MockResponse().setBody(
-                    """{"id":"new-food","name":"Choco Bites","brand":"Nibbles","default_variant":{"id":"v1","serving_size":28,"serving_unit":"g","calories":140,"protein":2,"carbs":19,"fat":7}}"""
-                )
-                request.path == "/api/foods/food-variants" -> MockResponse().setResponseCode(201).setBody("{}")
-                else -> MockResponse().setResponseCode(404)
-            }
-        }
-        server.start()
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
-        val api = SparkyApiClient(baseUrl = server.url("").toString().trimEnd('/'))
-        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, SettingsRepository(context), scope, db.prepBatchDao())
+        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), ai, NoFoodSearch, SettingsRepository(context), scope, db.prepBatchDao())
         db.mealTypeDao().insertMealTypes(MealType.DEFAULT_MEAL_TYPES)
         plans = PlanRepository(db.plannedEntryDao(), repo)
     }
 
-    @After fun tearDown() { server.shutdown(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    @After fun tearDown() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
 
     private fun waitFor(timeoutMs: Long = 20_000, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs
@@ -160,7 +146,7 @@ class LabelAndPlanTest {
         compose.onNode(hasSetTextAction() and hasText("How many")).performScrollTo().performTextInput("2")
         compose.onNode(hasSetTextAction() and hasText("cookies, slices…")).performTextInput("cookies")
         shot("label_scan_filled")
-        compose.onNodeWithText(com.bytelog.app.Brand.pick("Save Custom Food to Sparky", "Save Custom Food")).performScrollTo().performClick()
+        compose.onNodeWithText("Save Custom Food").performScrollTo().performClick()
         val s = saved!!
         assertEquals("Choco Bites", s[0]); assertEquals("Nibbles", s[1]); assertEquals(28f, s[2]); assertEquals("g", s[3]); assertEquals(140f, s[4])
         assertEquals(HouseholdServing("cookie", 0.5f, 2f), s[9])
@@ -170,17 +156,16 @@ class LabelAndPlanTest {
         waitFor { vm.stagedEntries.value.isNotEmpty() }
         val staged = vm.stagedEntries.value.single()
         assertEquals(2f, staged.quantity, 0f); assertEquals("cookie", staged.unit); assertEquals(140f, staged.calories, 0.5f)
-        runBlocking { assertEquals("cookie|0.5|2.0", db.foodDao().getFoodById("new-food")!!.householdServings) }
-        assertTrue(server.requestCount >= 3)   // scan, create, the cookie serving
+        runBlocking { assertEquals("cookie|0.5|2.0", db.foodDao().getFoodById(staged.foodId!!)!!.householdServings) }
     }
 
     @Test
     fun aLabelThatCantBeReadSaysWhy() {
-        labelResponse = MockResponse().setResponseCode(422).setBody("""{"error":"No AI service configured"}""")
+        labelResult = runBlocking { com.bytelog.app.research.ByokDiaryAi({ null }).scanNutritionLabel("x", "image/jpeg") }
         val vm = FastSearchViewModel(repo)
         vm.scanLabel(Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888))
         waitFor { vm.labelScan.value is FastSearchViewModel.LabelScanState.Failed }
-        assertTrue((vm.labelScan.value as FastSearchViewModel.LabelScanState.Failed).message.contains("AI service set up in Sparky"))
+        assertTrue((vm.labelScan.value as FastSearchViewModel.LabelScanState.Failed).message.contains("Settings"))
     }
 
     @Test
@@ -204,7 +189,7 @@ class LabelAndPlanTest {
             plans.eat(planned)
             val logged = db.foodEntryDao().getEntriesForDateOnce(tomorrow)
             assertEquals(listOf("Rolled Oats"), logged.map { it.foodName })
-            assertEquals(FoodEntry.SYNC_STATUS_PENDING_INSERT, logged.single().syncStatus)
+            assertEquals(FoodEntry.SYNC_STATUS_SYNCED, logged.single().syncStatus)
             assertEquals(150f, logged.single().calories, 0f)
             assertTrue(plans.forDate(tomorrow).first().isEmpty())
         }
@@ -222,13 +207,12 @@ class LabelAndPlanTest {
             ))
         }
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val api = SparkyApiClient(baseUrl = server.url("").toString().trimEnd('/'))
         val settings = SettingsRepository(context)
-        val templates = MealTemplateRepository(db.mealTemplateDao(), api, scope)
-        val recipesVm = RecipesViewModel(RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), repo, templates, api),
-            MealPrepRepository(db.prepBatchDao(), repo, api, scope), templates, repo)
-        val diaryVm = DiaryViewModel(repo, WaterRepository(db.waterLogDao(), api, settings, scope), settings,
-            WeightRepository(db.weightDao(), api, settings, scope), templates, null, plans)
+        val templates = MealTemplateRepository(db.mealTemplateDao(), scope, db.foodEntryDao(), repo)
+        val recipesVm = RecipesViewModel(RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), repo, templates, NoAi, NoFoodSearch),
+            MealPrepRepository(db.prepBatchDao(), repo, scope), templates, repo)
+        val diaryVm = DiaryViewModel(repo, WaterRepository(db.waterLogDao(), settings, scope), settings,
+            WeightRepository(db.weightDao(), settings, scope), templates, plans)
         compose.setContent {
             ByteLogTheme(darkTheme = true) {
                 DiaryScreen(diaryVm, recipesVm, onOpenRecipe = {}, onImportRecipe = {}, onNavigateToSearch = { _, _, _ -> }, onNavigateToBarcode = { _, _, _ -> }, onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})

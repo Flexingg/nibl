@@ -1,7 +1,8 @@
 package com.bytelog.app.data
 
 import com.bytelog.app.data.local.model.FoodEntry
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.Fasting
 import com.bytelog.app.data.repository.FitOption
 import com.bytelog.app.data.repository.Remaining
@@ -121,34 +122,4 @@ class InsightsTest {
     }
 
     // ----- photo estimate -----
-
-    @Test
-    fun photoEstimateReadsEachFood() {
-        val json = """
-            {"meal_summary":"Chicken Rice Bowl","overall_confidence":"high","confidence_reason":"",
-             "items":[
-               {"name":"grilled chicken thigh","canonical_name":"chicken thigh","estimated_grams":150,"portion_description":"1 thigh",
-                "calories_kcal":290,"protein_g":38,"carbs_g":0,"fat_g":15,"fiber_g":0,"item_confidence":"high"},
-               {"name":"white rice","canonical_name":"rice","estimated_grams":180,"portion_description":"1 cup cooked",
-                "calories_kcal":234,"protein_g":4.3,"carbs_g":51,"fat_g":0.5,"item_confidence":"low"}
-             ],
-             "totals":{"calories_kcal":524,"protein_g":42.3,"carbs_g":51,"fat_g":15.5,"fiber_g":0,"sugar_g":0,"total_grams":330},
-             "clarifying_questions":["Was the chicken skin on?"]}
-        """.trimIndent()
-        val est = SparkyApiClient.parsePhotoEstimate(json)!!
-        assertEquals("Chicken Rice Bowl", est.summary)
-        assertEquals(2, est.items.size)
-        assertEquals(150f, est.items[0].grams, 0f)
-        assertEquals("low", est.items[1].confidence)
-        assertNull(est.confidenceReason)
-        assertEquals(listOf("Was the chicken skin on?"), est.questions)
-
-        // older servers: totals only → one item
-        val old = SparkyApiClient.parsePhotoEstimate("""{"meal_summary":"Salad","totals":{"calories_kcal":300,"protein_g":10,"carbs_g":20,"fat_g":18,"total_grams":250}}""")!!
-        assertEquals(listOf("Salad"), old.items.map { it.name })
-        assertEquals(250f, old.items.single().grams, 0f)
-
-        assertNull(SparkyApiClient.parsePhotoEstimate("not json"))
-        assertNull(SparkyApiClient.parsePhotoEstimate("{}"))
-    }
 }

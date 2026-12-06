@@ -97,7 +97,7 @@ fun SaveMealTemplateDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = com.bytelog.app.Brand.pick("Save current $mealName items as a reusable template on Sparky Fitness.", "Save current $mealName items as a reusable template."),
+                    text = "Save current $mealName items as a reusable template.",
                     color = ByteTextSecondary,
                     fontSize = 13.sp
                 )
@@ -152,7 +152,7 @@ fun SaveMealTemplateDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = ByteTomato)
                 ) {
                     Text(
-                        text = com.bytelog.app.Brand.pick("Create Template on Sparky", "Create Template"),
+                        text = "Create Template",
                         color = ByteOnTomato,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold

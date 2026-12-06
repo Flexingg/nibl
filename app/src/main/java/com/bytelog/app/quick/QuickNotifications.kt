@@ -23,22 +23,22 @@ import com.bytelog.app.widget.WidgetDestination
 import com.bytelog.app.widget.WidgetLinks
 import kotlin.math.roundToInt
 
-/** The notifications behind the launcher commands: Sparky's answers, food matches, "Logged ✓" and approvals. */
+/** The notifications behind the launcher commands: the assistant's answers, food matches, "Logged ✓" and approvals. */
 internal object QuickNotifications {
     const val CHANNEL_RESULTS = "quick_results"
     const val CHANNEL_WORKING = "quick_working"
 
     const val ID_WORKING = 4100
-    const val ID_SPARKY = 4101
+    const val ID_ASSISTANT = 4101
     const val ID_FOOD = 4102
     const val ID_APPROVAL = 4104
 
     const val KEY_REPLY = "reply_text"
 
     private val you = Person.Builder().setName("You").build()
-    private val sparky = Person.Builder().setName(com.bytelog.app.Brand.ASSISTANT).setBot(true).build()
+    private val bot = Person.Builder().setName(com.bytelog.app.Brand.ASSISTANT).setBot(true).build()
 
-    /** The conversation shown on Sparky's notification (while Nibl is running), oldest first. */
+    /** The conversation shown on the assistant's notification (while Salt is running), oldest first. */
     private val thread = ArrayDeque<Pair<Boolean, String>>()
     private const val THREAD_KEEP = 8
 
@@ -46,7 +46,7 @@ internal object QuickNotifications {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CHANNEL_RESULTS, "Search bar results", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = com.bytelog.app.Brand.pick("Sparky's answers and food matches for commands from your launcher or search bar", "Answers and food matches for commands from your launcher or search bar")
+            description = "Answers and food matches for commands from your launcher or search bar"
         })
         nm.createNotificationChannel(NotificationChannel(CHANNEL_WORKING, "Search bar progress", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Shown while ${com.bytelog.app.Brand.APP} works on a command in the background"
@@ -89,10 +89,10 @@ internal object QuickNotifications {
         return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    // ----- Sparky -----
+    // ----- the assistant -----
 
-    /** Shows the conversation with Sparky: [question] just asked and [answer] once it's in (null while thinking). */
-    fun sparky(context: Context, question: String?, answer: String?, web: Boolean) {
+    /** Shows the conversation with the assistant: [question] just asked and [answer] once it's in (null while thinking). */
+    fun assistant(context: Context, question: String?, answer: String?, web: Boolean) {
         synchronized(thread) {
             if (question != null) thread.addLast(true to question)
             if (answer != null) thread.addLast(false to answer)
@@ -102,9 +102,9 @@ internal object QuickNotifications {
         val style = NotificationCompat.MessagingStyle(you).setConversationTitle(if (web) "${com.bytelog.app.Brand.ASSISTANT} · web research" else com.bytelog.app.Brand.ASSISTANT)
         val now = System.currentTimeMillis()
         synchronized(thread) { thread.toList() }.forEachIndexed { i, (mine, text) ->
-            style.addMessage(text, now - (thread.size - i), if (mine) null else sparky)
+            style.addMessage(text, now - (thread.size - i), if (mine) null else bot)
         }
-        if (answer == null) style.addMessage("Thinking…", now, sparky)
+        if (answer == null) style.addMessage("Thinking…", now, bot)
 
         val reply = Intent(context, QuickCommandService::class.java).apply {
             action = QuickCommandService.ACTION_REPLY
@@ -129,7 +129,7 @@ internal object QuickNotifications {
             .setContentIntent(openIntent(context, WidgetDestination.Chat(""), 4202))
             .apply { if (answer != null) addAction(replyAction) }
             .build()
-        post(context, ID_SPARKY, n)
+        post(context, ID_ASSISTANT, n)
     }
 
     fun approval(context: Context, summary: String, items: List<String>) {
@@ -229,7 +229,7 @@ internal object QuickNotifications {
 
     private fun shortName(name: String): String = name.trim().let { if (it.length <= 16) it else it.take(15).trimEnd() + "…" }
 
-    /** Sparky's Markdown as plain text for a notification. */
+    /** The assistant's Markdown as plain text for a notification. */
     fun plain(markdown: String): String = markdown
         .replace(Regex("```[a-zA-Z]*\\n?"), "")
         .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")

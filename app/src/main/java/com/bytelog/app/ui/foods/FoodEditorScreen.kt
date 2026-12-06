@@ -84,8 +84,8 @@ import kotlinx.coroutines.launch
 private val COMMON_UNITS = listOf("g", "ml", "oz", "cup", "tbsp", "tsp", "piece", "slice", "serving")
 
 /**
- * Edit a food in the Sparky library: name, brand, barcode, its serving and the nutrition for that serving.
- * Saves go straight to Sparky. A food that isn't the user's (public library, OpenFoodFacts) is saved as their copy.
+ * Edit a food in the library: name, brand, barcode, its serving and the nutrition for that serving.
+ * A product kept from search (Open Food Facts, USDA) is saved as the user's own copy.
  */
 @Composable
 fun FoodEditorScreen(
@@ -142,7 +142,7 @@ fun FoodEditorScreen(
                         { if (s.canSave) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); viewModel.save() } },
                         Modifier.fillMaxWidth().height(56.dp),
                         if (s.canSave) cs.primary else cs.surfaceContainerHighest,
-                        description = if (s.owned) com.bytelog.app.Brand.pick("Save to Sparky", "Save") else "Save as my food"
+                        description = if (s.owned) "Save" else "Save as my food"
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                             if (s.saving) LoadingSpinner(Modifier.size(20.dp), color = cs.onPrimary, strokeWidth = 2.dp)
@@ -150,10 +150,10 @@ fun FoodEditorScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 when {
-                                    s.saving -> com.bytelog.app.Brand.pick("Saving to Sparky…", "Saving…")
+                                    s.saving -> "Saving…"
                                     !s.owned -> "Save as my food"
                                     !s.dirty -> "No changes"
-                                    else -> com.bytelog.app.Brand.pick("Save to Sparky", "Save")
+                                    else -> "Save"
                                 },
                                 color = if (s.canSave) cs.onPrimary else cs.onSurfaceVariant, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
                             )
@@ -183,43 +183,13 @@ fun FoodEditorScreen(
             ) {
                 val f = s.form
                 if (!s.owned) {
-                    Banner(
-                        if (s.food?.sparky == null) com.bytelog.app.Brand.pick("This food came from OpenFoodFacts and isn't in your Sparky library yet. Saving adds your edited version to it.", "This food came from an online database and isn't in your library yet. Saving adds your edited version to it.")
-                        else "This food belongs to the shared library, so Sparky won't let it be changed. Saving makes an edited copy of your own."
-                    )
+                    Banner("This food came from an online database and isn't in your library yet. Saving adds your edited version to it.")
                 }
 
                 Section("Food") {
                     Field("Name", f.name, { v -> viewModel.edit { it.copy(name = v) } }, capitalize = true)
                     Field("Brand", f.brand, { v -> viewModel.edit { it.copy(brand = v) } }, placeholder = "Optional", capitalize = true)
                     Field("Barcode", f.barcode, { v -> viewModel.edit { it.copy(barcode = v.filter(Char::isDigit)) } }, placeholder = "Optional", keyboard = KeyboardType.Number)
-                }
-
-                if (s.owned) {
-                    val pictureStatus by viewModel.pictureStatus.collectAsState()
-                    val context = androidx.compose.ui.platform.LocalContext.current
-                    val scope = androidx.compose.runtime.rememberCoroutineScope()
-                    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
-                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
-                    ) { uri ->
-                        if (uri != null) scope.launch {
-                            viewModel.setPicture(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { jpegFrom(context, uri) })
-                        }
-                    }
-                    Section("Picture") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                pictureStatus ?: com.bytelog.app.Brand.pick("Shown with this food in Sparky. A new one replaces the old.", "Shown with this food. A new one replaces the old."),
-                                color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.weight(1f)
-                            )
-                            TextButton(
-                                onClick = {
-                                    pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                },
-                                enabled = pictureStatus != "Uploading picture…"
-                            ) { Text("Choose photo") }
-                        }
-                    }
                 }
 
                 Section("Serving") {
@@ -288,7 +258,7 @@ fun FoodEditorScreen(
                     Section("Where you buy it") {
                         com.bytelog.app.ui.components.PriceForm(
                             pr.draft, viewModel::editPrice, viewModel.priceUnits,
-                            hint = "Optional. Used for the shopping list's costs" + if (s.owned) com.bytelog.app.Brand.pick(", and saved on this food in Sparky.", ", and saved on this food.") else "."
+                            hint = "Optional. Used for the shopping list's costs" + if (s.owned) ", and saved on this food." else "."
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(pr.status.orEmpty(), color = cs.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -330,7 +300,7 @@ fun FoodEditorScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Remove ${s.form.name.ifBlank { "this food" }}?") },
-            text = { Text(com.bytelog.app.Brand.pick("Hiding keeps it in Sparky but out of search. Deleting removes it from your library and meals. Your diary entries stay either way.", "Hiding keeps it but out of search. Deleting removes it from your library and meals. Your diary entries stay either way.")) },
+            text = { Text("Hiding keeps it but out of search. Deleting removes it from your library and meals. Your diary entries stay either way.") },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; viewModel.delete(hideOnly = false) }) { Text("Delete", color = cs.error) }
             },

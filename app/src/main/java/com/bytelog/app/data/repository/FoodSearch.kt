@@ -200,7 +200,7 @@ object FoodSearch {
             .map { SearchHit(it.first) }
             .toList()
 
-    /** New foods from Sparky or Open Food Facts that aren't already listed, best match first (order kept otherwise). */
+    /** New foods from USDA or Open Food Facts that aren't already listed, best match first (order kept otherwise). */
     fun rankRemote(foods: List<FoodItem>, tokens: List<String>, exclude: Set<String>): List<SearchHit> =
         foods.withIndex()
             .filter { (_, f) -> f.id !in exclude && identity(f.name, f.brand) !in exclude }

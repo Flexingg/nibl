@@ -44,8 +44,7 @@ import com.bytelog.app.health.HealthConnectStore
 import kotlinx.coroutines.launch
 
 /**
- * Settings: write the diary's food and water to Health Connect. What the SparkyFitness app has already written is
- * left alone, so nothing counts twice.
+ * Settings: write the diary's food and water to Health Connect.
  */
 @Composable
 fun HealthConnectCard(settings: SettingsRepository) {
@@ -68,7 +67,7 @@ fun HealthConnectCard(settings: SettingsRepository) {
         if (!on) {
             scope.launch {
                 settings.saveHealthConnectWrite(false)
-                // Takes back what Nibl wrote; the SparkyFitness app's records stay
+                // Takes back what the app wrote
                 app?.healthConnectSync?.removeAll()
             }
         } else if (!available) {
@@ -99,39 +98,14 @@ fun HealthConnectCard(settings: SettingsRepository) {
             Switch(checked = enabled && granted, onCheckedChange = { turn(it) })
         }
         Text(
-            "Meals and drinks the SparkyFitness app has already written there are left as they are, so nothing is counted twice. " +
-                "${com.bytelog.app.Brand.APP} writes while it's open, a few seconds after the diary changes.",
+            "${com.bytelog.app.Brand.APP} writes while it's open, a few seconds after the diary changes.",
             color = cs.onSurfaceVariant, fontSize = 12.sp
         )
-        // The SparkyFitness app does both Health Connect jobs for the Sparky diary; doing them here too counts things twice
-        val sparkyApp = remember { com.bytelog.app.health.SparkyFitnessApp.installed(context) }
-        if (sparkyApp) {
-            val leave by settings.hcLeaveToSparkyApp.collectAsState(initial = true)
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
-                    scope.launch { settings.saveHcLeaveToSparkyApp(!leave); app?.requestHealthSync(0) }
-                }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Leave it to the SparkyFitness app", color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (leave) "The SparkyFitness app is on this phone. It writes your Sparky diary (food logged in ${com.bytelog.app.Brand.APP} too) to Health " +
-                            "Connect and sends steps, sleep and workouts to Sparky, so ${com.bytelog.app.Brand.APP} only reads. Nothing is counted twice."
-                        else "${com.bytelog.app.Brand.APP} writes too. The SparkyFitness app may import ${com.bytelog.app.Brand.APP}'s food back into Sparky (${com.bytelog.app.Brand.APP} hides those copies, " +
-                            "but Sparky's website counts them) and sleep and workouts can reach Sparky twice.",
-                        color = cs.onSurfaceVariant, fontSize = 12.sp
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Switch(checked = leave, onCheckedChange = { on -> scope.launch { settings.saveHcLeaveToSparkyApp(on); app?.requestHealthSync(0) } })
-            }
-        }
         if (enabled && granted && status != null && status.lastRun > 0L) {
             val ago = DateUtils.getRelativeTimeSpanString(status.lastRun, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
             Text(
                 status.error?.let { "Last try $ago: $it" }
-                    ?: ("Written $ago · ${status.written} from ${com.bytelog.app.Brand.APP}" + if (status.leftToSparky > 0) " · ${status.leftToSparky} already from SparkyFitness" else ""),
+                    ?: "Written $ago · ${status.written} from ${com.bytelog.app.Brand.APP}",
                 color = if (status.error != null) cs.error else cs.onSurfaceVariant, fontSize = 12.sp
             )
         }

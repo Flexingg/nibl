@@ -15,7 +15,7 @@ import androidx.health.connect.client.units.Volume
 import java.time.Instant
 import java.time.ZoneId
 
-/** The Health Connect calls Nibl makes, behind an interface so the sync can be tested without the platform. */
+/** The Health Connect calls Salt makes, behind an interface so the sync can be tested without the platform. */
 interface HealthStore {
     suspend fun readNutrition(from: Instant, to: Instant): List<ExistingRecord>
     suspend fun readHydration(from: Instant, to: Instant): List<ExistingRecord>
@@ -27,7 +27,7 @@ interface HealthStore {
 }
 
 /** Health Connect on the phone. */
-class HealthConnectStore(context: Context) : HealthStore {
+class HealthConnectStore(context: Context) : HealthStore, HealthFoodSource {
     private val client by lazy { HealthConnectClient.getOrCreate(context) }
 
     companion object {
@@ -65,6 +65,15 @@ class HealthConnectStore(context: Context) : HealthStore {
 
     override suspend fun readNutrition(from: Instant, to: Instant) = readAll(NutritionRecord::class, from, to).map {
         ExistingRecord(it.metadata.clientRecordId, it.metadata.dataOrigin.packageName, it.name, it.energy?.inKilocalories, start = it.startTime)
+    }
+
+    override suspend fun readFoods(from: Instant, to: Instant) = readAll(NutritionRecord::class, from, to).map {
+        HealthFood(
+            id = it.metadata.id, clientRecordId = it.metadata.clientRecordId, packageName = it.metadata.dataOrigin.packageName,
+            name = it.name, mealType = it.mealType, start = it.startTime, offset = it.startZoneOffset,
+            kcal = it.energy?.inKilocalories, protein = it.protein?.inGrams, carbs = it.totalCarbohydrate?.inGrams,
+            fat = it.totalFat?.inGrams, fiber = it.dietaryFiber?.inGrams
+        )
     }
 
     override suspend fun readHydration(from: Instant, to: Instant) = readAll(HydrationRecord::class, from, to).map {

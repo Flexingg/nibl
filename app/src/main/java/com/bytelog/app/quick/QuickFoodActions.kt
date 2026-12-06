@@ -28,7 +28,7 @@ internal object QuickFoodActions {
 
     /**
      * The best matches for [query], each with the amount a tap would log: foods you've logged first, then your
-     * saved foods, then Sparky and Open Food Facts (asked only when the phone has fewer than [MAX_RESULTS]).
+     * saved foods, then USDA and Open Food Facts (asked only when the phone has fewer than [MAX_RESULTS]).
      */
     suspend fun find(repo: FoodRepository, query: String): Pair<MealType, List<Pair<FoodItem, Portion>>> {
         val meal = mealNow(repo)

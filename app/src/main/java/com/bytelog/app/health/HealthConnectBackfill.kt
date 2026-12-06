@@ -30,7 +30,7 @@ data class BackfillProgress(
     val currentWindowLabel: String = "",
     val completedWindows: Int = 0,
     val totalWindows: Int = 0,
-    val recordsUploaded: Int = 0,
+    val recordsRead: Int = 0,
     val error: String? = null
 ) {
     val fraction: Float
@@ -68,7 +68,7 @@ class HealthConnectBackfill(
         activeJob?.cancel()
         lastRequestedDays = lookbackDays
         resumeStartWindowIndex = 0
-        launchRun(scope, lookbackDays, startWindowIndex = 0, initialUploaded = 0)
+        launchRun(scope, lookbackDays, startWindowIndex = 0, initialRead = 0)
     }
 
     /**
@@ -76,8 +76,8 @@ class HealthConnectBackfill(
      */
     fun retry(scope: CoroutineScope) {
         activeJob?.cancel()
-        val prevUploaded = _progress.value.recordsUploaded
-        launchRun(scope, lastRequestedDays, startWindowIndex = resumeStartWindowIndex, initialUploaded = prevUploaded)
+        val prevRead = _progress.value.recordsRead
+        launchRun(scope, lastRequestedDays, startWindowIndex = resumeStartWindowIndex, initialRead = prevRead)
     }
 
     fun cancel() {
@@ -97,7 +97,7 @@ class HealthConnectBackfill(
         scope: CoroutineScope,
         lookbackDays: Int?,
         startWindowIndex: Int,
-        initialUploaded: Int
+        initialRead: Int
     ) {
         activeJob = scope.launch(Dispatchers.IO) {
             if (!extendedSync.isAvailable()) {
@@ -120,7 +120,7 @@ class HealthConnectBackfill(
             val today = LocalDate.now(zone())
             val windows = buildWindows(today, effectiveDays)
             val total = windows.size
-            var uploaded = initialUploaded
+            var read = initialRead
             var consecutiveEmpty = 0
 
             _progress.value = BackfillProgress(
@@ -132,7 +132,7 @@ class HealthConnectBackfill(
                 },
                 completedWindows = startWindowIndex.coerceIn(0, total),
                 totalWindows = total,
-                recordsUploaded = uploaded,
+                recordsRead = read,
                 error = null
             )
 
@@ -148,25 +148,25 @@ class HealthConnectBackfill(
                         currentWindowLabel = label,
                         completedWindows = index,
                         totalWindows = total,
-                        recordsUploaded = uploaded,
+                        recordsRead = read,
                         error = null
                     )
 
-                    val res = extendedSync.syncRange(winStart, winEnd, uploadToSparky = true)
+                    val res = extendedSync.syncRange(winStart, winEnd)
                     if (res.error != null) {
                         _progress.value = _progress.value.copy(
                             isRunning = false,
                             currentWindowLabel = label,
                             completedWindows = index,
                             totalWindows = total,
-                            recordsUploaded = uploaded,
+                            recordsRead = read,
                             error = res.error
                         )
                         return@launch
                     }
 
-                    uploaded += res.recordsUploaded
-                    if (res.recordsUploaded == 0 && res.weightsImported == 0) {
+                    read += res.recordsRead
+                    if (res.recordsRead == 0 && res.weightsImported == 0) {
                         consecutiveEmpty++
                     } else {
                         consecutiveEmpty = 0
@@ -177,7 +177,7 @@ class HealthConnectBackfill(
                         currentWindowLabel = label,
                         completedWindows = index + 1,
                         totalWindows = total,
-                        recordsUploaded = uploaded,
+                        recordsRead = read,
                         error = null
                     )
 
@@ -194,7 +194,7 @@ class HealthConnectBackfill(
                     currentWindowLabel = "Completed",
                     completedWindows = total,
                     totalWindows = total,
-                    recordsUploaded = uploaded,
+                    recordsRead = read,
                     error = null
                 )
             } catch (_: CancellationException) {

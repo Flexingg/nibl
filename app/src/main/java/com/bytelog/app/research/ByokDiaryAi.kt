@@ -2,7 +2,7 @@ package com.bytelog.app.research
 
 import com.bytelog.app.data.remote.ChatMessageInput
 import com.bytelog.app.data.remote.ChatMessageOutput
-import com.bytelog.app.data.remote.DiaryRemote
+import com.bytelog.app.data.remote.DiaryAi
 import com.bytelog.app.data.remote.FoodPhotoEstimateResult
 import com.bytelog.app.data.remote.LabelScan
 import com.bytelog.app.data.remote.PhotoMealEstimate
@@ -13,14 +13,12 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 
 /**
- * The diary's AI features with the user's own model (Google Play build, no Sparky AI): meal and food photos, label
- * scans and plain questions go to the provider chosen in Settings > Research assistant, with the user's key. Without
- * one set up, each says how to set it up. Everything else is [base].
+ * The diary's AI features with the user's own model: meal and food photos, label scans and plain questions go to the
+ * provider chosen in Settings > Research assistant, with the user's key. Without one set up, each says how to set it up.
  */
 class ByokDiaryAi(
-    private val base: DiaryRemote,
     private val provider: suspend () -> LlmProvider?,
-) : DiaryRemote by base {
+) : DiaryAi {
 
     private suspend fun model(needsImages: Boolean): LlmProvider {
         val p = provider() ?: throw ProviderException(NOT_SET_UP)
@@ -57,7 +55,7 @@ class ByokDiaryAi(
             ?: throw ProviderException("Couldn't read the nutrition facts on that label. Try a sharper, closer photo.")
     }
 
-    override suspend fun sendChatMessage(messages: List<ChatMessageInput>, toolCategories: List<String>?): Result<ChatMessageOutput> = runCatching {
+    override suspend fun sendChatMessage(messages: List<ChatMessageInput>): Result<ChatMessageOutput> = runCatching {
         val p = model(false)
         val last = messages.lastOrNull { it.role == "user" } ?: throw ProviderException("Nothing to ask.")
         val history = messages.dropLast(1).filter { it.content.isNotBlank() }.map { ChatTurn(it.role == "user", it.content) }

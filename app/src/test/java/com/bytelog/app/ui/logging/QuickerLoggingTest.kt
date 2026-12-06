@@ -22,7 +22,8 @@ import com.bytelog.app.data.local.db.ByteLogDatabase
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.FoodItem
 import com.bytelog.app.data.local.model.MealType
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
+import com.bytelog.app.data.remote.NoFoodSearch
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.MealTemplateRepository
 import com.bytelog.app.data.repository.MealPrepRepository
@@ -92,9 +93,8 @@ class QuickerLoggingTest {
     fun setUp() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
-        val api = SparkyApiClient(baseUrl = "http://127.0.0.1:9")
         val settings = SettingsRepository(context)
-        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, settings, scope, db.prepBatchDao())
+        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, settings, scope, db.prepBatchDao())
         db.mealTypeDao().insertMealTypes(MealType.DEFAULT_MEAL_TYPES)
         db.foodDao().insertFoods(listOf(oats, eggs, toast, chicken, rice))
         // Breakfast: eggs and toast on three earlier days (the usual), oats yesterday. Lunch: chicken and rice.
@@ -105,12 +105,12 @@ class QuickerLoggingTest {
         )
         vm = FastSearchViewModel(repo)
         vm.initContext("breakfast", "Breakfast", today.toString())
-        val templates = MealTemplateRepository(db.mealTemplateDao(), api, scope)
-        val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), repo, templates, api)
-        recipesVm = RecipesViewModel(recipes, MealPrepRepository(db.prepBatchDao(), repo, api, scope), templates, repo)
+        val templates = MealTemplateRepository(db.mealTemplateDao(), scope, db.foodEntryDao(), repo)
+        val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), repo, templates, NoAi, NoFoodSearch)
+        recipesVm = RecipesViewModel(recipes, MealPrepRepository(db.prepBatchDao(), repo, scope), templates, repo)
         diaryVm = DiaryViewModel(
-            repo, WaterRepository(db.waterLogDao(), api, settings, scope), settings,
-            WeightRepository(db.weightDao(), api, settings, scope), templates, null
+            repo, WaterRepository(db.waterLogDao(), settings, scope), settings,
+            WeightRepository(db.weightDao(), settings, scope), templates, null
         )
     }
 
@@ -223,7 +223,7 @@ class QuickerLoggingTest {
         var done = false
         vm.commitStagedTray { done = true }
         waitFor { done }
-        val logged = runBlocking { db.foodEntryDao().getEntriesForDate(today.minusDays(1).toString()).first() }.single { it.foodId == eggs.id && it.syncStatus != FoodEntry.SYNC_STATUS_SYNCED }
+        val logged = runBlocking { db.foodEntryDao().getEntriesForDate(today.minusDays(1).toString()).first() }.single { it.foodId == eggs.id && it.entryTime == "19:30:00" }
         assertEquals("19:30:00", logged.entryTime)
     }
 

@@ -57,7 +57,7 @@ object BatchMath {
         Math.round(recipeServings * scale).coerceAtLeast(1)
 }
 
-/** One ingredient row of a template as Sparky returns it in `/api/meals` → `foods`. */
+/** One ingredient row of a meal template (its `foods` JSON). */
 data class TemplateFoodRow(
     val foodId: String?,
     val name: String,

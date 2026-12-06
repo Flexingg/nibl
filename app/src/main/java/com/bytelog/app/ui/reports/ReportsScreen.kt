@@ -210,17 +210,7 @@ fun ReportsScreen(
                                 ReportSectionId.CAFFEINE -> CaffeineReportCard(snap.caffeine)
                                 ReportSectionId.FASTING -> FastingReportCard(snap.fasting)
                                 ReportSectionId.WORKOUTS -> WorkoutsReportCard(snap.workouts, snap.weightTdee.weightUnit)
-                                ReportSectionId.EXERCISE_PROGRESS -> ExerciseProgressCard(
-                                    exercises = state.exercises,
-                                    selected = state.selectedExercise,
-                                    grouping = state.progressGrouping,
-                                    report = state.exerciseProgress,
-                                    loading = state.isProgressLoading,
-                                    error = state.progressError,
-                                    weightUnit = state.weightUnit,
-                                    onSelect = { viewModel.selectExercise(it) },
-                                    onGrouping = { viewModel.selectProgressGrouping(it) }
-                                )
+                                ReportSectionId.EXERCISE_PROGRESS -> Unit // older versions only; never shown
                                 ReportSectionId.ACTIVITY_SLEEP -> ActivitySleepReportCard(snap.activitySleep)
                                 ReportSectionId.COMPARE -> MetricCompareCard(
                                     metricA = state.compareMetricA,
@@ -421,7 +411,7 @@ private fun MicronutrientsCard(
     ) {
         if (pinned.all { it.dailyAvg <= 0.0 }) {
             Text(
-                com.bytelog.app.Brand.pick("Connect to SparkyFitness to view daily micronutrient trends.", "Micronutrient trends need a Sparky Fitness server."),
+                "No micronutrient data for this period yet.",
                 color = ByteTextSecondary,
                 fontSize = 12.sp
             )

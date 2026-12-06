@@ -105,6 +105,7 @@ import kotlin.math.roundToInt
 fun HealthConnectDetailScreen(
     extendedSync: HealthConnectExtendedSync,
     backfill: HealthConnectBackfill,
+    foodImport: com.bytelog.app.health.HealthConnectFoodImport? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -137,9 +138,11 @@ fun HealthConnectDetailScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract()
     ) { granted ->
-        grantedPermissions = granted
-        if (granted.isNotEmpty()) {
-            scope.launch { extendedSync.syncRecent(days = 7, uploadToSparky = true) }
+        grantedPermissions = grantedPermissions + granted
+        scope.launch {
+            // Everything granted now, not only what this request asked for
+            grantedPermissions = extendedSync.getGrantedPermissions()
+            if (granted.isNotEmpty()) extendedSync.syncRecent(days = 7)
         }
     }
 
@@ -222,7 +225,7 @@ fun HealthConnectDetailScreen(
                     )
                 }
 
-                // 4. Historical Backfill Card (needs the history permission: Sparky build only)
+                // 4. Historical Backfill Card (needs the history permission: open-source build only)
                 if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) item(key = "backfill") {
                     HistoricalBackfillCard(
                         selectedPreset = selectedPreset,
@@ -241,6 +244,26 @@ fun HealthConnectDetailScreen(
                     )
                 }
 
+                // 4b. Food history: what other apps (and earlier installs) logged, into the diary and My Foods
+                if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED && foodImport != null) item(key = "food_import") {
+                    val importState by foodImport.state.collectAsState()
+                    FoodHistoryImportCard(
+                        available = available,
+                        hasHistoryPermission = hasHistoryPermission,
+                        state = importState,
+                        onImport = {
+                            val readFood = HealthPermission.getReadPermission(androidx.health.connect.client.records.NutritionRecord::class)
+                            if (readFood !in grantedPermissions) {
+                                // Reading food (and its history) is asked for first; the import runs on the next tap
+                                permissionLauncher.launch(setOf(readFood, HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY))
+                            } else scope.launch {
+                                runCatching { foodImport.run() }
+                                if (available) grantedPermissions = extendedSync.getGrantedPermissions()
+                            }
+                        }
+                    )
+                }
+
                 // 5. Sync Now & Last Sync Summary
                 item(key = "sync_now") {
                     SyncNowCard(
@@ -248,7 +271,7 @@ fun HealthConnectDetailScreen(
                         status = syncStatus,
                         onSyncNow = {
                             scope.launch {
-                                extendedSync.syncRecent(days = 7, uploadToSparky = true)
+                                extendedSync.syncRecent(days = 7)
                                 grantedPermissions = extendedSync.getGrantedPermissions()
                             }
                         }
@@ -477,7 +500,7 @@ private fun MetricTogglesCard(
     ) {
         Text("Sync Metrics", color = ByteCream, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) "Choose which Health Connect data types ${com.bytelog.app.Brand.APP} reads and forwards to SparkyFitness."
+            if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) "Choose which Health Connect data types ${com.bytelog.app.Brand.APP} reads."
             else "Choose what ${androidx.compose.ui.res.stringResource(com.bytelog.app.R.string.app_name)} reads from Health Connect.",
             color = ByteTextSecondary,
             fontSize = 12.sp
@@ -522,17 +545,9 @@ private fun MetricTogglesCard(
         MetricToggleRow(
             icon = Icons.Default.Favorite,
             title = "Heart Rate & Vitals",
-            subtitle = "Heart rate, resting HR, HRV, SpO2, glucose",
+            subtitle = "Heart rate and resting heart rate",
             checked = config.syncHeartRateVitals,
             onCheckedChange = { on -> onUpdate { it.copy(syncHeartRateVitals = on) } }
-        )
-        HorizontalDivider(color = ByteSurfaceVariantDark.copy(alpha = 0.6f))
-        MetricToggleRow(
-            icon = Icons.Default.FitnessCenter,
-            title = "Workouts",
-            subtitle = "Exercise sessions and durations",
-            checked = config.syncExercise,
-            onCheckedChange = { on -> onUpdate { it.copy(syncExercise = on) } }
         )
         HorizontalDivider(color = ByteSurfaceVariantDark.copy(alpha = 0.6f))
         MetricToggleRow(
@@ -684,7 +699,7 @@ private fun HistoricalBackfillCard(
                         fontSize = 12.sp
                     )
                     Text(
-                        text = "${progress.completedWindows}/${progress.totalWindows} · ${progress.recordsUploaded} uploaded",
+                        text = "${progress.completedWindows}/${progress.totalWindows} · ${progress.recordsRead} records read",
                         color = ByteCream,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
@@ -741,6 +756,57 @@ private fun HistoricalBackfillCard(
 }
 
 @Composable
+private fun FoodHistoryImportCard(
+    available: Boolean,
+    hasHistoryPermission: Boolean,
+    state: com.bytelog.app.health.HealthConnectFoodImport.State,
+    onImport: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val running = state is com.bytelog.app.health.HealthConnectFoodImport.State.Running
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(FluidRadius.lg))
+            .background(ByteCardDark)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Import food history", color = ByteCream, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Adds every food logged in Health Connect by other apps to your diary, on the day and meal it was eaten, " +
+                "and saves each food to My Foods with the calories and macros it has. Food already in your diary isn't added twice." +
+                if (hasHistoryPermission) "" else " Without the history permission, only the last 30 days can be read.",
+            color = ByteTextSecondary, fontSize = 12.sp
+        )
+        when (state) {
+            is com.bytelog.app.health.HealthConnectFoodImport.State.Done -> Text(
+                "Imported ${state.result.imported} of ${state.result.read} records · ${state.result.foodsCreated} new foods" +
+                    if (state.result.skipped > 0) " · ${state.result.skipped} already here or from this app" else "",
+                color = ByteTextSecondary, fontSize = 12.sp
+            )
+            is com.bytelog.app.health.HealthConnectFoodImport.State.Failed -> Text(state.message, color = cs.error, fontSize = 12.sp)
+            else -> Unit
+        }
+        Button(
+            onClick = onImport,
+            enabled = available && !running,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(FluidRadius.md),
+            colors = ButtonDefaults.buttonColors(containerColor = ByteTomato, contentColor = ByteOnTomato)
+        ) {
+            if (running) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = ByteOnTomato)
+                Spacer(Modifier.width(8.dp))
+                Text("Importing...")
+            } else {
+                Text("Import food history", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun SyncNowCard(
     available: Boolean,
     status: ExtendedSyncStatus,
@@ -770,10 +836,10 @@ private fun SyncNowCard(
                             System.currentTimeMillis(),
                             DateUtils.MINUTE_IN_MILLIS
                         )
-                        "Last synced $ago · ${status.lastRecordsUploaded} uploaded" +
+                        "Last read $ago · ${status.lastRecordsRead} records" +
                             if (status.lastWeightsImported > 0) " · ${status.lastWeightsImported} weights imported" else ""
                     }
-                    else -> "Sync last 7 days to cache & SparkyFitness"
+                    else -> "Read the last 7 days"
                 }
                 Text(subtitle, color = ByteTextSecondary, fontSize = 12.sp)
             }

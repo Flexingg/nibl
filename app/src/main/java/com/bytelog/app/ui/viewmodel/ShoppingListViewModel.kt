@@ -8,7 +8,7 @@ import com.bytelog.app.data.repository.PriceRepository
 import com.bytelog.app.data.repository.ShoppingItem
 import com.bytelog.app.data.repository.ShoppingList
 import com.bytelog.app.data.repository.ShoppingListResult
-import com.bytelog.app.data.repository.SparkyPrice
+import com.bytelog.app.data.repository.StorePrice
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -77,18 +77,6 @@ class ShoppingListViewModel(
     val message: StateFlow<String?> = _message.asStateFlow()
     fun messageShown() { _message.value = null }
 
-    private val asked = HashSet<String>()
-
-    init {
-        // Prices saved on Sparky (from another device) for planned foods this phone has none for
-        viewModelScope.launch {
-            planned.collect { list ->
-                val refs = list.filter { it.foodId != null && asked.add(it.foodId) }
-                    .map { PriceRepository.FoodRef(it.foodId!!, it.foodName, it.brandName) }
-                if (refs.isNotEmpty()) runCatching { prices.refreshFromSparky(refs) }
-            }
-        }
-    }
 
     fun toggle(item: ShoppingItem) {
         val on = item.key !in state.value.checked
@@ -101,10 +89,11 @@ class ShoppingListViewModel(
     /** Takes an item off the list (bought or already have it), or puts it back. */
     fun remove(item: ShoppingItem, removed: Boolean = true) { viewModelScope.launch { prices.remove(item.key, removed) } }
 
-    fun savePrice(item: ShoppingItem, price: SparkyPrice) {
+    fun savePrice(item: ShoppingItem, price: StorePrice) {
         viewModelScope.launch {
-            val saved = prices.save(item.foodId?.takeIf { PriceRepository.isSparkyId(it) }, item.name, item.brand, price)
-            _message.value = saved.problem ?: if (saved.price == null) "Price cleared" else com.bytelog.app.Brand.pick("Saved to ${item.name} in Sparky", "Saved to ${item.name}")
+            val saved = runCatching { prices.save(item.foodId, item.name, item.brand, price) }
+            _message.value = saved.exceptionOrNull()?.let { it.message ?: "Couldn't save the price" }
+                ?: if (saved.getOrNull() == null) "Price cleared" else "Saved to ${item.name}"
         }
     }
 

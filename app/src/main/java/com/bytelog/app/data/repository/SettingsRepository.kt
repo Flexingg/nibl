@@ -19,10 +19,11 @@ class SettingsRepository(
 ) {
 
     companion object {
-        val KEY_SERVER_URL = stringPreferencesKey("server_url")
-        val KEY_AUTH_TOKEN = stringPreferencesKey("auth_token")
-        val KEY_API_KEY = stringPreferencesKey("api_key")
-        val KEY_USER_EMAIL = stringPreferencesKey("user_email")
+        /** The server sign-in older versions kept; removed by [forgetServerSignIn]. */
+        private val OLD_SERVER_KEYS = listOf(
+            "server_url", "auth_token", "api_key", "user_email", "sparky_tool_categories", "hc_leave_to_sparky_app",
+            "sync_unanswered_creates",
+        )
 
         val KEY_TARGET_CALORIES = floatPreferencesKey("target_calories")
         val KEY_TARGET_PROTEIN = floatPreferencesKey("target_protein")
@@ -43,7 +44,6 @@ class SettingsRepository(
         val KEY_CALORIE_GOAL_MODE = stringPreferencesKey("calorie_goal_mode")
         val KEY_CALORIE_GOAL_OFFSET = floatPreferencesKey("calorie_goal_offset")
         val KEY_LAST_ADAPTIVE_TDEE = floatPreferencesKey("last_adaptive_tdee")
-        val KEY_SPARKY_TOOLS = androidx.datastore.preferences.core.stringSetPreferencesKey("sparky_tool_categories")
 
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_DEVICE_COLORS = androidx.datastore.preferences.core.booleanPreferencesKey("device_colors")
@@ -52,11 +52,9 @@ class SettingsRepository(
         val KEY_PHOTO_UPLOAD_QUALITY = stringPreferencesKey("photo_upload_quality")
         val KEY_HOME_LAYOUT = stringPreferencesKey("home_layout")
         val KEY_HOME_TILES = stringPreferencesKey("home_tiles")
-        val KEY_HC_LEAVE_TO_SPARKY_APP = androidx.datastore.preferences.core.booleanPreferencesKey("hc_leave_to_sparky_app")
-        /** The key launcher commands need to ask Sparky in the background (nibl://ask?…&key=…). */
+        /** The key launcher commands need to ask the assistant in the background (salt://ask?…&key=…). */
         val KEY_QUICK_COMMAND_KEY = stringPreferencesKey("quick_command_key")
         val KEY_FAB_MENU = stringPreferencesKey("fab_menu_layout")
-        val KEY_UNANSWERED_CREATES = stringPreferencesKey("sync_unanswered_creates")
         val KEY_GITHUB_TOKEN = stringPreferencesKey("update_github_token")
         val KEY_UPDATE_AUTO_INSTALL = androidx.datastore.preferences.core.booleanPreferencesKey("update_auto_install")
         val KEY_UPDATE_AUTO = androidx.datastore.preferences.core.booleanPreferencesKey("update_auto_check")
@@ -105,40 +103,11 @@ class SettingsRepository(
         }
     }
 
-    val serverUrl: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[KEY_SERVER_URL] ?: "http://10.0.2.2:3010"
-    }
-
-    /** The Sparky session token. Stored encrypted with a Keystore key; older plain copies are still read (and encrypted on [migrateSecrets]). */
-    val authToken: Flow<String?> = context.dataStore.data.map { prefs -> readSecret(prefs[KEY_AUTH_TOKEN]) }
-
-    /** The Sparky API key, stored encrypted like [authToken]. */
-    val apiKey: Flow<String?> = context.dataStore.data.map { prefs -> readSecret(prefs[KEY_API_KEY]) }
-
-    /** Marks values written encrypted; anything without it is an older plain copy. */
-    private val secretPrefix = "enc1:"
-
-    private fun readSecret(stored: String?): String? = when {
-        stored == null -> null
-        stored.startsWith(secretPrefix) -> cipher.decrypt(stored.removePrefix(secretPrefix))
-        else -> stored
-    }
-
-    // If the Keystore can't be used on this phone, keep the value as before rather than lose the login
-    private fun sealSecret(plain: String): String = runCatching { secretPrefix + cipher.encrypt(plain) }.getOrDefault(plain)
-
-    /** Encrypts a Sparky token or API key saved in plain text by an earlier version. Safe to call any time. */
-    suspend fun migrateSecrets() {
+    /** Removes the server sign-in and settings older versions kept. Safe to call any time. */
+    suspend fun forgetServerSignIn() {
         context.dataStore.edit { prefs ->
-            listOf(KEY_AUTH_TOKEN, KEY_API_KEY).forEach { key ->
-                val v = prefs[key]
-                if (v != null && !v.startsWith(secretPrefix)) prefs[key] = sealSecret(v)
-            }
+            prefs.asMap().keys.filter { it.name in OLD_SERVER_KEYS }.forEach { prefs.remove(it) }
         }
-    }
-
-    val userEmail: Flow<String?> = context.dataStore.data.map { prefs ->
-        prefs[KEY_USER_EMAIL]
     }
 
     val targetCalories: Flow<Float> = context.dataStore.data.map { prefs ->
@@ -199,7 +168,7 @@ class SettingsRepository(
     }
 
     val autoAdjustCalories: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        // Off unless chosen: the goal synced from Sparky is the one shown, not the app's own estimate
+        // Off unless chosen: the goal set by hand is the one shown, not the app's own estimate
         prefs[KEY_AUTO_ADJUST_CALORIES] ?: false
     }
 
@@ -215,13 +184,7 @@ class SettingsRepository(
         prefs[KEY_LAST_ADAPTIVE_TDEE]
     }
 
-    /** Tool categories Sparky AI may use from this app. Default: every category, read and write. */
-    val sparkyToolCategories: Flow<Set<String>> = context.dataStore.data.map { prefs ->
-        prefs[KEY_SPARKY_TOOLS]?.let { stored -> stored.intersect(com.bytelog.app.data.remote.SparkyTools.allSlugs) }
-            ?: com.bytelog.app.data.remote.SparkyTools.allSlugs
-    }
-
-    /** The key a launcher command needs to ask Sparky in the background; null until one is made in Settings. */
+    /** The key a launcher command needs to ask the assistant in the background; null until one is made in Settings. */
     val quickCommandKey: Flow<String?> = context.dataStore.data.map { it[KEY_QUICK_COMMAND_KEY]?.ifBlank { null } }
 
     /** Makes a new key (the old one stops working) and returns it. */
@@ -235,12 +198,6 @@ class SettingsRepository(
 
     suspend fun clearQuickCommandKey() {
         context.dataStore.edit { it.remove(KEY_QUICK_COMMAND_KEY) }
-    }
-
-    suspend fun saveSparkyToolCategories(slugs: Set<String>) {
-        context.dataStore.edit { prefs ->
-            prefs[KEY_SPARKY_TOOLS] = slugs.intersect(com.bytelog.app.data.remote.SparkyTools.allSlugs)
-        }
     }
 
     /**
@@ -317,43 +274,9 @@ class SettingsRepository(
             ?: HomeTiles.DEFAULT
     }
 
-    /**
-     * With the SparkyFitness phone app installed, leave Health Connect to it (it writes the diary there and sends
-     * Health Connect data to Sparky), so nothing is counted twice. On unless turned off.
-     */
-    val hcLeaveToSparkyApp: Flow<Boolean> = context.dataStore.data.map { it[KEY_HC_LEAVE_TO_SPARKY_APP] ?: true }
-
-    suspend fun saveHcLeaveToSparkyApp(on: Boolean) {
-        context.dataStore.edit { it[KEY_HC_LEAVE_TO_SPARKY_APP] = on }
-    }
-
     suspend fun saveHomeTiles(tiles: HomeTiles) {
         context.dataStore.edit { it[KEY_HOME_TILES] = tiles.encode() }
     }
-
-    /**
-     * Diary entries whose upload got no answer (the connection dropped), with when: Sparky may have saved them, so
-     * the next upload looks for them there first instead of sending a second copy.
-     */
-    suspend fun unansweredCreates(): Map<String, Long> = context.dataStore.data.first()[KEY_UNANSWERED_CREATES].orEmpty()
-        .split(';').mapNotNull { part -> part.split('=').takeIf { it.size == 2 }?.let { (id, at) -> at.toLongOrNull()?.let { id to it } } }.toMap()
-
-    suspend fun markUnansweredCreate(id: String, at: Long) {
-        context.dataStore.edit { prefs ->
-            val map = decodeUnanswered(prefs[KEY_UNANSWERED_CREATES]) + (id to at)
-            prefs[KEY_UNANSWERED_CREATES] = map.entries.joinToString(";") { "${it.key}=${it.value}" }
-        }
-    }
-
-    suspend fun clearUnansweredCreate(id: String) {
-        context.dataStore.edit { prefs ->
-            val map = decodeUnanswered(prefs[KEY_UNANSWERED_CREATES])
-            if (id in map) prefs[KEY_UNANSWERED_CREATES] = (map - id).entries.joinToString(";") { "${it.key}=${it.value}" }
-        }
-    }
-
-    private fun decodeUnanswered(raw: String?): Map<String, Long> = raw.orEmpty().split(';')
-        .mapNotNull { part -> part.split('=').takeIf { it.size == 2 }?.let { (id, at) -> at.toLongOrNull()?.let { id to it } } }.toMap()
 
     /** The order of the home screen's + menu, and which actions are hidden. */
     val fabMenuLayout: Flow<FabMenuLayout> = context.dataStore.data.map { FabMenuLayout.parse(it[KEY_FAB_MENU]) }
@@ -452,47 +375,6 @@ class SettingsRepository(
     suspend fun saveWeightUnit(unit: String) {
         context.dataStore.edit { prefs ->
             prefs[KEY_WEIGHT_UNIT] = unit
-        }
-    }
-
-    suspend fun saveAuthToken(token: String?) {
-        context.dataStore.edit { prefs ->
-            if (token != null) prefs[KEY_AUTH_TOKEN] = sealSecret(token) else prefs.remove(KEY_AUTH_TOKEN)
-        }
-    }
-
-    suspend fun saveAuthTokenAndEmail(token: String?, email: String?) {
-        context.dataStore.edit { prefs ->
-            if (token != null) prefs[KEY_AUTH_TOKEN] = sealSecret(token) else prefs.remove(KEY_AUTH_TOKEN)
-            if (email != null) prefs[KEY_USER_EMAIL] = email else prefs.remove(KEY_USER_EMAIL)
-        }
-    }
-
-    suspend fun clearSession() {
-        context.dataStore.edit { prefs ->
-            prefs.remove(KEY_AUTH_TOKEN)
-            prefs.remove(KEY_USER_EMAIL)
-        }
-    }
-
-    suspend fun saveServerConfig(
-        url: String,
-        token: String? = null,
-        apiKey: String? = null,
-        preserveExistingTokenIfNull: Boolean = true
-    ) {
-        context.dataStore.edit { prefs ->
-            prefs[KEY_SERVER_URL] = url
-            if (token != null) {
-                prefs[KEY_AUTH_TOKEN] = sealSecret(token)
-            } else if (!preserveExistingTokenIfNull) {
-                prefs.remove(KEY_AUTH_TOKEN)
-            }
-            if (!apiKey.isNullOrBlank()) {
-                prefs[KEY_API_KEY] = sealSecret(apiKey)
-            } else {
-                prefs.remove(KEY_API_KEY)
-            }
         }
     }
 

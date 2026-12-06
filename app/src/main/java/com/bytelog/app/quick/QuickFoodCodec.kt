@@ -7,7 +7,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
- * A search result carried on a notification's Log button. Results from Sparky and Open Food Facts aren't saved on
+ * A search result carried on a notification's Log button. Results from USDA and Open Food Facts aren't saved on
  * the phone until they're used, so the button carries the food itself rather than an id to look up.
  */
 @Serializable

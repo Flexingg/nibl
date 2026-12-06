@@ -132,7 +132,7 @@ enum class MetabolicZone(
     }
 }
 
-/** Parses ISO-8601 timestamps from Sparky (UTC `Z`, offset, or bare local datetime). */
+/** Parses ISO-8601 timestamps (UTC `Z`, offset, or bare local datetime). */
 fun parseFastingInstant(iso: String?): Instant? {
     if (iso.isNullOrBlank()) return null
     val trimmed = iso.trim()

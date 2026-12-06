@@ -1,4 +1,4 @@
-name: Build & Release Nibl APK
+name: Build & Release Salt
 
 on:
   push:
@@ -46,12 +46,12 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Building Nibl version=$VERSION (code $CODE), tag=$TAG"
+          echo "Building Salt version=$VERSION (code $CODE), tag=$TAG"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # The signing key lives in the repository's secrets, never in the code. Every release must be signed with the
+      # The signing key lives in the repository's secrets (still named NIBL_*), never in the code. Every release must be signed with the
       # same key, or installed copies can't update; so a build that would publish a release fails without it.
       - name: Load Signing Key
         env:
@@ -61,7 +61,7 @@ jobs:
           set -euo pipefail
           if [ -z "${KEYSTORE_BASE64}" ]; then
             if [ "${PUBLISHES}" = "true" ]; then
-              echo "::error::The NIBL_KEYSTORE_BASE64 secret isn't set, so this release can't be signed with Nibl's key."
+              echo "::error::The NIBL_KEYSTORE_BASE64 secret isn't set, so this release can't be signed with the app's key."
               exit 1
             fi
             echo "No signing key here (a pull request from a fork?): building unsigned."
@@ -72,7 +72,7 @@ jobs:
 
       # Every change is tested before anything is built or released: a failing test stops the release
       - name: Run Unit Tests
-        run: ./gradlew testSparkyDebugUnitTest testPlayDebugUnitTest --no-daemon
+        run: ./gradlew testFossDebugUnitTest testPlayDebugUnitTest --no-daemon
 
       - name: Upload Test Reports
         if: failure()
@@ -84,8 +84,8 @@ jobs:
             wear/build/reports/tests/
           retention-days: 7
 
-      # sparky: the sideloaded, self-updating APKs (com.bytelog.app), named as before so installs update in place.
-      # play: the Google Play app bundles for Salt (com.cor925.salt), phone and Wear OS, uploaded to Play Console by hand.
+      # foss: the open source, sideloaded and self-updating APKs (com.bytelog.app, so earlier installs update in place).
+      # play: the Google Play app bundles (com.cor925.salt), phone and Wear OS, uploaded to Play Console by hand.
       - name: Build Signed APKs and Play Bundles
         env:
           NIBL_STORE_PASSWORD: ${{ secrets.NIBL_STORE_PASSWORD }}
@@ -93,7 +93,7 @@ jobs:
           NIBL_KEY_PASSWORD: ${{ secrets.NIBL_KEY_PASSWORD }}
           # Salt's USDA FoodData Central key (repository secret; never committed). Unset: USDA's shared DEMO_KEY.
           USDA_API_KEY: ${{ secrets.USDA_API_KEY }}
-        run: ./gradlew assembleSparkyRelease assembleSparkyDebug :app:bundlePlayRelease :wear:bundlePlayRelease --no-daemon
+        run: ./gradlew assembleFossRelease assembleFossDebug :app:bundlePlayRelease :wear:bundlePlayRelease --no-daemon
 
       - name: Prepare Release Artifacts
         run: |
@@ -101,19 +101,19 @@ jobs:
           mkdir -p dist
           TAG="${{ steps.version.outputs.tag }}"
           # Unsigned (no key, not publishing) is named so; a published release is always the signed one
-          if [ -f app/build/outputs/apk/sparky/release/app-sparky-release.apk ]; then
-            cp app/build/outputs/apk/sparky/release/app-sparky-release.apk "dist/Nibl-${TAG}.apk"
+          if [ -f app/build/outputs/apk/foss/release/app-foss-release.apk ]; then
+            cp app/build/outputs/apk/foss/release/app-foss-release.apk "dist/Salt-${TAG}.apk"
           else
-            cp app/build/outputs/apk/sparky/release/app-sparky-release-unsigned.apk "dist/Nibl-${TAG}-unsigned.apk"
+            cp app/build/outputs/apk/foss/release/app-foss-release-unsigned.apk "dist/Salt-${TAG}-unsigned.apk"
           fi
-          cp app/build/outputs/apk/sparky/debug/app-sparky-debug.apk "dist/Nibl-${TAG}-debug.apk"
-          if [ -f wear/build/outputs/apk/sparky/release/wear-sparky-release.apk ]; then
-            cp wear/build/outputs/apk/sparky/release/wear-sparky-release.apk "dist/Nibl-Wear-${TAG}.apk"
-          elif [ -f wear/build/outputs/apk/sparky/release/wear-sparky-release-unsigned.apk ]; then
-            cp wear/build/outputs/apk/sparky/release/wear-sparky-release-unsigned.apk "dist/Nibl-Wear-${TAG}-unsigned.apk"
+          cp app/build/outputs/apk/foss/debug/app-foss-debug.apk "dist/Salt-${TAG}-debug.apk"
+          if [ -f wear/build/outputs/apk/foss/release/wear-foss-release.apk ]; then
+            cp wear/build/outputs/apk/foss/release/wear-foss-release.apk "dist/Salt-Wear-${TAG}.apk"
+          elif [ -f wear/build/outputs/apk/foss/release/wear-foss-release-unsigned.apk ]; then
+            cp wear/build/outputs/apk/foss/release/wear-foss-release-unsigned.apk "dist/Salt-Wear-${TAG}-unsigned.apk"
           fi
-          if [ -f wear/build/outputs/apk/sparky/debug/wear-sparky-debug.apk ]; then
-            cp wear/build/outputs/apk/sparky/debug/wear-sparky-debug.apk "dist/Nibl-Wear-${TAG}-debug.apk"
+          if [ -f wear/build/outputs/apk/foss/debug/wear-foss-debug.apk ]; then
+            cp wear/build/outputs/apk/foss/debug/wear-foss-debug.apk "dist/Salt-Wear-${TAG}-debug.apk"
           fi
           # Google Play bundles (only meaningful when signed with the upload key)
           if [ -f app/build/outputs/bundle/playRelease/app-play-release.aab ]; then
@@ -134,7 +134,7 @@ jobs:
           # What changed: the description of the pull request this commit merged (up to its sign-off line)
           gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '.[0].body // ""' > pr_body.md 2>/dev/null || : > pr_body.md
           {
-            echo "## Nibl ${TAG}"
+            echo "## Salt ${TAG}"
             echo
             if [ -s pr_body.md ]; then
               sed -e '/^🤖 Generated with/,$d' pr_body.md
@@ -143,10 +143,10 @@ jobs:
             fi
             echo
             echo "### 📱 Install"
-            echo "Download **\`Nibl-${TAG}.apk\`** below to install on your phone, or to update in place without uninstalling."
+            echo "Download **\`Salt-${TAG}.apk\`** below to install on your phone, or to update in place without uninstalling."
             echo
             echo "### ⌚ Pixel Watch / Wear OS"
-            echo "Download **\`Nibl-Wear-${TAG}.apk\`** to install the Nibl Wear OS companion app (signed with the same key as the phone app)."
+            echo "Download **\`Salt-Wear-${TAG}.apk\`** to install the Salt Wear OS app (signed with the same key as the phone app)."
             echo
             echo "### Google Play"
             echo "\`Salt-Play-${TAG}.aab\` and \`Salt-Play-Wear-${TAG}.aab\` are the Google Play bundles of Salt (com.cor925.salt), for Play Console only."
@@ -159,7 +159,7 @@ jobs:
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Nibl ${{ steps.version.outputs.tag }}
+          name: Salt ${{ steps.version.outputs.tag }}
           make_latest: true
           generate_release_notes: true
           body_path: release_notes.md
@@ -173,7 +173,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: Nibl-APKs-${{ steps.version.outputs.tag }}
+          name: Salt-APKs-${{ steps.version.outputs.tag }}
           path: |
             dist/*.apk
             dist/*.aab

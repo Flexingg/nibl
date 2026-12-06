@@ -5,9 +5,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.bytelog.app.data.local.model.RecipeDetails
 import com.bytelog.app.data.local.model.TemplateIngredient
-import com.bytelog.app.data.remote.ExternalProviderInfo
-import com.bytelog.app.data.remote.SparkyApiClient
-import com.bytelog.app.data.remote.SparkyExternalProviders
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.MealPlanDraft
 import com.bytelog.app.data.repository.MealTemplateRepository
@@ -32,17 +29,14 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.time.LocalDate
-import com.bytelog.app.data.remote.createCustomFood
 
 /**
  * Coordinates Direct Mealie instance access (URL + Keystore-encrypted API token in DataStore)
- * with Sparky-proxied Mealie fallback, Nibl's Recipe/Cook Mode library, Meal Planner, and Shopping List.
+ * with the app's Recipe/Cook Mode library, Meal Planner, and Shopping List.
  */
 class MealieRepository(
     private val context: Context,
     private val mealieApi: MealieApiClient,
-    private val sparkyApi: SparkyApiClient,
-    private val externalProviders: SparkyExternalProviders,
     private val recipeRepository: RecipeRepository,
     private val mealTemplateRepository: MealTemplateRepository,
     private val planRepository: PlanRepository,
@@ -92,22 +86,10 @@ class MealieRepository(
     suspend fun testDirectConnection(baseUrl: String, apiToken: String): Result<String> =
         mealieApi.testConnection(baseUrl, apiToken)
 
-    /**
-     * Checks whether the connected Sparky Fitness server has an active Mealie external provider configured.
-     */
-    suspend fun getSparkyMealieProvider(): ExternalProviderInfo? = withContext(Dispatchers.IO) {
-        if (!com.bytelog.app.cloud.CloudFlavor.HAS_SERVER) return@withContext null // no Sparky server in this build
-        runCatching {
-            externalProviders.listActiveFoodProviders()
-                .firstOrNull { it.type.equals("mealie", ignoreCase = true) && it.isActive }
-        }.getOrNull()
-    }
-
     // --- Recipes ---
 
     /**
-     * Browses/searches Mealie recipes using Direct Mealie when configured,
-     * falling back to Sparky's Mealie external provider when Direct Mealie is not set up.
+     * Browses/searches Mealie recipes on the user's own Mealie server.
      */
     suspend fun searchRecipes(query: String = "", page: Int = 1, perPage: Int = 30): Result<List<MealieRecipeSummary>> =
         withContext(Dispatchers.IO) {
@@ -116,80 +98,28 @@ class MealieRepository(
                 return@withContext mealieApi.searchRecipes(cfg.normalizedUrl, cfg.apiToken, query, page, perPage)
             }
 
-            // Fallback to Sparky-configured Mealie provider
-            val sparkyMealie = getSparkyMealieProvider()
-                ?: return@withContext Result.failure(
-                    IOException(com.bytelog.app.Brand.pick("Mealie is not connected. Add your Mealie URL & API token in Connect, or enable Mealie on Sparky.", "Mealie is not connected. Add your Mealie URL & API token in Connect."))
-                )
-            runCatching {
-                val effectiveQuery = query.trim().ifBlank { "a" }
-                val results = externalProviders.searchProvider(
-                    providerType = "mealie",
-                    query = effectiveQuery,
-                    providerId = sparkyMealie.id,
-                    page = page,
-                    pageSize = perPage
-                )
-                results.map { res ->
-                    MealieRecipeSummary(
-                        id = res.externalId,
-                        slug = res.externalId,
-                        name = res.item.name,
-                        servings = res.recipeServings ?: 1f,
-                        imageUrl = res.imageUrl,
-                        calories = res.item.calories.takeIf { it > 0f },
-                        source = MealieSource.SPARKY,
-                        sparkyProviderId = sparkyMealie.id
-                    )
-                }
-            }
+            Result.failure(IOException("Mealie is not connected. Add your Mealie URL & API token in Connect."))
         }
 
-    suspend fun getRecipeDetail(slug: String, sparkyProviderId: String? = null): Result<MealieRecipeDetail> =
+    suspend fun getRecipeDetail(slug: String): Result<MealieRecipeDetail> =
         withContext(Dispatchers.IO) {
             val cfg = currentConfig()
             if (cfg.isDirectConfigured) {
                 return@withContext mealieApi.getRecipe(cfg.normalizedUrl, cfg.apiToken, slug)
             }
 
-            // Fallback: use Sparky Mealie preview + food details
-            runCatching {
-                val preview = mealieApi.sparkyPreviewMealieRecipe(sparkyApi, slug, sparkyProviderId).getOrNull()
-                val detail = externalProviders.fetchFoodDetail("mealie", slug, sparkyProviderId)
-                if (preview == null && detail == null) {
-                    throw IOException("Couldn't fetch Mealie recipe '$slug' via Sparky.")
-                }
-                val item = detail?.item
-                val nutrition = MealieNutrition(
-                    calories = preview?.calories ?: item?.calories?.takeIf { it > 0f },
-                    protein = preview?.protein ?: item?.protein?.takeIf { it > 0f },
-                    carbs = preview?.carbs ?: item?.carbs?.takeIf { it > 0f },
-                    fat = preview?.fat ?: item?.fat?.takeIf { it > 0f },
-                    fiber = item?.fiber?.takeIf { it > 0f }
-                ).takeIf { it.hasAny }
-
-                MealieRecipeDetail(
-                    id = detail?.externalId ?: slug,
-                    slug = preview?.slug ?: slug,
-                    name = preview?.name ?: item?.name ?: slug,
-                    servings = preview?.servings ?: detail?.recipeServings ?: 1f,
-                    imageUrl = detail?.imageUrl,
-                    ingredients = preview?.ingredients.orEmpty().map { MealieIngredient(display = it) },
-                    nutrition = nutrition,
-                    source = MealieSource.SPARKY
-                )
-            }
+            Result.failure(IOException("Mealie is not connected. Add your Mealie URL & API token in Connect."))
         }
 
     /**
-     * Imports a Mealie recipe into Nibl as a [com.bytelog.app.data.local.model.MealTemplate] + [RecipeDetails]
-     * so it opens directly in Nibl's Recipe Detail & Cook Mode.
-     * Returns the created Nibl templateId.
+     * Imports a Mealie recipe into Salt as a [com.bytelog.app.data.local.model.MealTemplate] + [RecipeDetails]
+     * so it opens directly in Salt's Recipe Detail & Cook Mode.
+     * Returns the created Salt templateId.
      */
-    suspend fun importRecipeToNibl(slug: String, sparkyProviderId: String? = null): Result<String> =
+    suspend fun importRecipe(slug: String): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val detail = getRecipeDetail(slug, sparkyProviderId).getOrThrow()
+                val detail = getRecipeDetail(slug).getOrThrow()
                 val rawLines = detail.ingredients.map { it.display }.filter { it.isNotBlank() }
                 val steps = detail.instructions.mapNotNull { inst ->
                     val text = inst.text.trim()
@@ -328,12 +258,6 @@ class MealieRepository(
         )
     }
 
-    /**
-     * Triggers Sparky's Mealie nutrition sync-back endpoint (`POST /api/v2/recipe-imports/{mealId}/sync-nutrition`).
-     */
-    suspend fun syncSparkyRecipeNutrition(mealId: String): Result<Boolean> =
-        mealieApi.sparkySyncRecipeNutrition(sparkyApi, mealId)
-
     // --- Meal Plan ---
 
     suspend fun getMealPlans(startDate: String, endDate: String): Result<List<MealieMealPlanEntry>> =
@@ -359,10 +283,10 @@ class MealieRepository(
     }
 
     /**
-     * Pulls Mealie meal plan entries for [startDate]..[endDate] into Nibl's [PlanRepository],
+     * Pulls Mealie meal plan entries for [startDate]..[endDate] into Salt's [PlanRepository],
      * skipping entries already planned for the same day/meal/name.
      */
-    suspend fun pullMealPlanToNibl(startDate: String, endDate: String): Result<MealieSyncResult> =
+    suspend fun pullMealPlan(startDate: String, endDate: String): Result<MealieSyncResult> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val cfg = requireDirectConfig().getOrThrow()
@@ -432,7 +356,7 @@ class MealieRepository(
         }
 
     /**
-     * Pushes Nibl's planned meals for [startDate]..[endDate] to Mealie's household meal plan.
+     * Pushes Salt's planned meals for [startDate]..[endDate] to Mealie's household meal plan.
      */
     suspend fun pushNiblPlanToMealie(startDate: String, endDate: String): Result<MealieSyncResult> =
         withContext(Dispatchers.IO) {
@@ -527,7 +451,7 @@ class MealieRepository(
         }
 
     /**
-     * Builds Nibl's upcoming shopping list for the next [days] days and pushes missing items to a Mealie shopping list.
+     * Builds Salt's upcoming shopping list for the next [days] days and pushes missing items to a Mealie shopping list.
      */
     suspend fun pushNiblShoppingToMealie(
         listId: String,

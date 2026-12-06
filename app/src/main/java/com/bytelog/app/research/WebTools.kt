@@ -157,7 +157,7 @@ class DuckDuckGoSearch(
 
 /**
  * Reads a web page for the model (`fetch_url`). Only public web addresses are allowed: the model must not be
- * talked into reading the user's home network or their Sparky server. Nothing from the app (no Sparky login)
+ * talked into reading the user's home network or other local servers. Nothing from the app (no login)
  * is sent.
  */
 class WebFetcher(

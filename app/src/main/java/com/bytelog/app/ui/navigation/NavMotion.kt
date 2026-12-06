@@ -37,7 +37,7 @@ import com.bytelog.app.ui.theme.LocalReduceMotion
 /**
  * Page transitions. Pages arrive on springs with a slight overshoot, matching the Diary's motion:
  *  - most pages slide in from the right while the page underneath recedes;
- *  - Sparky chat grows out of the sparkle button in the top bar;
+ *  - the chat grows out of the sparkle button in the top bar;
  *  - recent meals rises from the bottom.
  * With "Remove animations" on, every transition is instant.
  *

@@ -13,7 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Where `nibl://` links and launcher intents land. It has no window: it hands the command to
+ * Where `salt://` (and older `nibl://`) links and launcher intents land. It has no window: it hands the command to
  * [QuickCommandService] (or opens the right screen) and closes, so you stay in your launcher.
  */
 class QuickCommandActivity : Activity() {

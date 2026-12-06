@@ -19,7 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Runs a launcher command in the background (asking Sparky, finding a food) while Nibl stays closed, and shows
+ * Runs a launcher command in the background (asking the assistant, finding a food) while Salt stays closed, and shows
  * the result as a notification. A short foreground service keeps Android from stopping it mid-answer.
  */
 class QuickCommandService : Service() {
@@ -122,18 +122,18 @@ class QuickCommandService : Service() {
         val repo = app.chatRepository
         val ctx = applicationContext
         if (repo.isLoading.value) {
-            QuickNotifications.simple(ctx, QuickNotifications.ID_SPARKY, "${com.bytelog.app.Brand.ASSISTANT} is still answering", "Try again in a moment.", timeoutMs = 10_000)
+            QuickNotifications.simple(ctx, QuickNotifications.ID_ASSISTANT, "${com.bytelog.app.Brand.ASSISTANT} is still answering", "Try again in a moment.", timeoutMs = 10_000)
             return
         }
         if (web) {
             val config = app.settingsRepository.researchConfig.first()
             if (com.bytelog.app.research.ResearchFactory.provider(config, com.bytelog.app.research.ProviderHttp()) == null) {
-                QuickNotifications.simple(ctx, QuickNotifications.ID_SPARKY, "Web research needs an API key",
+                QuickNotifications.simple(ctx, QuickNotifications.ID_ASSISTANT, "Web research needs an API key",
                     "Add one in ${com.bytelog.app.Brand.APP} → Settings → Web research assistant, or ask without web=1.")
                 return
             }
         }
-        QuickNotifications.sparky(ctx, question = text, answer = null, web = web)
+        QuickNotifications.assistant(ctx, question = text, answer = null, web = web)
         // The chat loads its history when it starts; wait for that so the history doesn't replace this question
         withTimeoutOrNull(10_000) { repo.messages.first { it.isNotEmpty() } }
         val before = repo.messages.value.map { it.id }.toSet()
@@ -155,7 +155,7 @@ class QuickCommandService : Service() {
         val body = answer?.content?.let { QuickNotifications.plain(it) }?.ifBlank { null }
             ?: answer?.askUserPrompt?.let { p -> listOfNotNull(p.question, p.options.takeIf { it.isNotEmpty() }?.joinToString(" / ")).joinToString("\n") }?.ifBlank { null }
             ?: "${com.bytelog.app.Brand.ASSISTANT} didn't answer. Open the chat to try again."
-        QuickNotifications.sparky(ctx, question = null, answer = body, web = web)
+        QuickNotifications.assistant(ctx, question = null, answer = body, web = web)
     }
 
     private suspend fun findFood(app: ByteLogApplication, query: String) {

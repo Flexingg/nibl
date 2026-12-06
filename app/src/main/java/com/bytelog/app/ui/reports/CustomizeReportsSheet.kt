@@ -57,7 +57,7 @@ import com.bytelog.app.ui.theme.GlassLevel
 import com.bytelog.app.ui.theme.glass
 
 /**
- * Bottom-sheet content for customizing Nibl's Reports screen:
+ * Bottom-sheet content for customizing Salt's Reports screen:
  * default range, section visibility & ordering, and pinned micronutrients.
  */
 @OptIn(ExperimentalLayoutApi::class)

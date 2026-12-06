@@ -8,7 +8,7 @@ data class ResearchConfig(
     /** Optional Tavily key, used for web search when the provider has none (DeepSeek). */
     val tavilyKey: String? = null,
     val askBeforeWriting: Boolean = true,
-    /** Estimate meal photos with this model (when it can read photos) instead of Sparky's AI. */
+    /** Estimate meal photos with this model (when it can read photos) (off: one quick estimate per photo). */
     val photosWithOwnModel: Boolean = true
 ) {
     fun keyFor(p: ProviderId): String? = apiKeys[p]?.trim()?.takeIf { it.isNotEmpty() }

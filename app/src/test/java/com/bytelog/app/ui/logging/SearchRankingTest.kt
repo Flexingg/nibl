@@ -11,7 +11,7 @@ import com.bytelog.app.data.local.db.ByteLogDatabase
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.FoodItem
 import com.bytelog.app.data.local.model.MealType
-import com.bytelog.app.data.remote.SparkyApiClient
+import com.bytelog.app.testing.NoAi
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.SettingsRepository
 import com.bytelog.app.ui.screens.FastSearchScreen
@@ -22,10 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,19 +35,35 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Search: foods you've logged first, then saved ones, then new ones from Sparky and Open Food Facts as they arrive. */
+/** Search: foods you've logged first, then saved ones, then new ones from USDA and Open Food Facts as they arrive. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi")
 class SearchRankingTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private lateinit var server: MockWebServer
     private lateinit var db: ByteLogDatabase
     private lateinit var repo: FoodRepository
     private lateinit var vm: FastSearchViewModel
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var sparkyDelayMs = 0L
+    @Volatile private var usdaDelayMs = 0L
+
+    /** USDA also has the yogurt you log (same id), and one you never have; Open Food Facts answers straight away. */
+    private val search = object : com.bytelog.app.data.remote.FoodSearchRemote {
+        override suspend fun searchServerFoods(query: String): Result<List<FoodItem>> {
+            kotlinx.coroutines.delay(usdaDelayMs)
+            return Result.success(listOf(
+                FoodItem("f-yogurt", "Greek Yogurt", brand = "Fage", servingSize = 170f, calories = 150f, protein = 20f, carbs = 6f, fat = 4f),
+                FoodItem("s-skyr", "Yogurt Skyr", brand = "Siggi's", servingSize = 150f, calories = 110f, protein = 15f, carbs = 8f, fat = 0f)
+            ).filter { f -> query.lowercase().split(" ").all { f.name.lowercase().contains(it) } })
+        }
+        override suspend fun searchOpenFoodFacts(query: String, page: Int): Result<List<FoodItem>> = Result.success(listOf(
+            FoodItem("off_111", "Yogurt", brand = "Generic", calories = 61f, protein = 3.5f, carbs = 4.7f, fat = 3.3f),
+            FoodItem("off_222", "Strawberry Yogurt Drink", brand = "Brand", calories = 80f),
+            FoodItem("off_cup", "Yogurt cup", brand = "Store", calories = 90f)
+        ).filter { f -> query.lowercase().split(" ").all { f.name.lowercase().contains(it) } })
+        override suspend fun getFoodByBarcode(barcode: String): Result<FoodItem?> = Result.success(null)
+    }
 
     /** A recipe for two: a serving is half of each ingredient. */
     private val parfait = com.bytelog.app.data.local.model.MealTemplate(
@@ -67,34 +79,9 @@ class SearchRankingTest {
 
     @Before
     fun setUp() = runBlocking {
-        server = MockWebServer()
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                val path = request.path.orEmpty()
-                return when {
-                    path.startsWith("/api/foods/foods-paginated") -> MockResponse().setBodyDelay(sparkyDelayMs, TimeUnit.MILLISECONDS).setBody(
-                        // Sparky also has the yogurt you log (same id), and one you never have
-                        """{"foods":[
-                            {"id":"f-yogurt","name":"Greek Yogurt","brand":"Fage","default_variant":{"calories":150,"protein":20,"carbs":6,"fat":4,"serving_size":170,"serving_unit":"g"}},
-                            {"id":"s-skyr","name":"Yogurt Skyr","brand":"Siggi's","default_variant":{"calories":110,"protein":15,"carbs":8,"fat":0,"serving_size":150,"serving_unit":"g"}}
-                        ]}"""
-                    )
-                    path.startsWith("/api/foods/openfoodfacts/search") -> MockResponse().setBody(
-                        """{"products":[
-                            {"code":"111","product_name":"Yogurt","brands":"Generic","nutriments":{"energy-kcal_100g":61,"proteins_100g":3.5,"carbohydrates_100g":4.7,"fat_100g":3.3}},
-                            {"code":"222","product_name":"Strawberry Yogurt Drink","brands":"Brand","nutriments":{"energy-kcal_100g":80}},
-                            {"product_name":"Yogurt cup","brands":"Store","nutriments":{"energy-kcal_100g":90}}
-                        ]}"""
-                    )
-                    else -> MockResponse().setResponseCode(404)
-                }
-            }
-        }
-        server.start()
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
-        val api = SparkyApiClient(baseUrl = server.url("").toString().trimEnd('/'))
-        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), api, SettingsRepository(context), scope, db.prepBatchDao())
+        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, search, SettingsRepository(context), scope, db.prepBatchDao())
         db.mealTypeDao().insertMealTypes(MealType.DEFAULT_MEAL_TYPES)
         db.foodDao().insertFoods(listOf(yogurt, FoodItem("f-tub", "Yogurt tub (saved)", calories = 90f)))
         var t = 1_000L
@@ -109,7 +96,7 @@ class SearchRankingTest {
         vm.initContext("breakfast", "Breakfast", "2026-10-29")
     }
 
-    @After fun tearDown() { server.shutdown(); db.close(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    @After fun tearDown() { db.close(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
 
     private fun waitFor(timeoutMs: Long = 20_000, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs
@@ -135,7 +122,7 @@ class SearchRankingTest {
 
     @Test
     fun loggedFoodsAlwaysComeFirstAndServerResultsArriveAsTheyAnswer() {
-        sparkyDelayMs = 1_500    // Sparky is slow; Open Food Facts answers straight away
+        usdaDelayMs = 1_500    // USDA is slow; Open Food Facts answers straight away
         val job = collectResults()
         vm.setSearchQuery("yog")
 
@@ -145,12 +132,12 @@ class SearchRankingTest {
         assertEquals(2, vm.searchResults.value.logged[0].timesLogged)
         assertTrue(ids().contains("f-tub"))
 
-        // Open Food Facts doesn't wait for Sparky
+        // Open Food Facts doesn't wait for USDA
         waitFor { ids().contains("off_111") }
-        assertTrue("Sparky still loading", !ids().contains("s-skyr"))
+        assertTrue("USDA still loading", !ids().contains("s-skyr"))
         waitFor { ids().contains("s-skyr") }
 
-        // Logged foods stay on top, and Sparky's copy of the yogurt isn't listed twice
+        // Logged foods stay on top, and USDA's copy of the yogurt isn't listed twice
         assertEquals(listOf("f-yogurt", "web-froyo"), ids().take(2))
         assertEquals(1, ids().count { it == "f-yogurt" })
 
@@ -171,7 +158,7 @@ class SearchRankingTest {
         waitFor { ids().contains("off_222") }
         vm.setSearchQuery("")
         waitFor { vm.searchResults.value.isEmpty }
-        sparkyDelayMs = 3_000
+        usdaDelayMs = 3_000
         val start = System.currentTimeMillis()
         vm.setSearchQuery("drink")
         waitFor { ids().contains("off_222") }

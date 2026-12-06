@@ -32,7 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bytelog.app.data.repository.ShoppingAmount
-import com.bytelog.app.data.repository.SparkyPrice
+import com.bytelog.app.data.repository.StorePrice
 
 /** What's typed into the price form. Numbers are text until saved; blank means "not set". */
 data class PriceDraft(
@@ -60,7 +60,7 @@ data class PriceDraft(
         else -> null
     }
 
-    fun toPrice(): SparkyPrice = SparkyPrice(
+    fun toPrice(): StorePrice = StorePrice(
         store = store.trim().ifBlank { null }, price = num(price),
         quantity = num(quantity), unit = unit.trim().ifBlank { null }, packageName = packageName.trim().ifBlank { null }
     )
@@ -71,7 +71,7 @@ data class PriceDraft(
             return units.any { key(it) == key(unit) }
         }
 
-        fun from(p: SparkyPrice?) = PriceDraft(
+        fun from(p: StorePrice?) = PriceDraft(
             store = p?.store.orEmpty(),
             price = p?.price?.let { String.format(java.util.Locale.US, "%.2f", it) }.orEmpty(),
             quantity = p?.quantity?.let { ShoppingAmount.trim(it.toDouble()) }.orEmpty(),
@@ -155,11 +155,11 @@ private fun UnitChip(label: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 fun PriceDialog(
     title: String,
-    initial: SparkyPrice?,
+    initial: StorePrice?,
     units: List<String>,
-    onSave: (SparkyPrice) -> Unit,
+    onSave: (StorePrice) -> Unit,
     onDismiss: () -> Unit,
-    hint: String? = com.bytelog.app.Brand.pick("Saved on the food in Sparky when it's one of yours. Leave anything blank you don't know.", "Saved on the food when it's one of yours. Leave anything blank you don't know.")
+    hint: String? = "Saved on the food when it's one of yours. Leave anything blank you don't know."
 ) {
     var draft by remember { mutableStateOf(PriceDraft.from(initial)) }
     AlertDialog(
@@ -169,7 +169,7 @@ fun PriceDialog(
         confirmButton = { TextButton(onClick = { onSave(draft.toPrice()) }, enabled = draft.problem(units) == null) { Text("Save") } },
         dismissButton = {
             Row {
-                if (initial != null && !initial.isEmpty) TextButton(onClick = { onSave(SparkyPrice()) }) { Text("Clear") }
+                if (initial != null && !initial.isEmpty) TextButton(onClick = { onSave(StorePrice()) }) { Text("Clear") }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         }

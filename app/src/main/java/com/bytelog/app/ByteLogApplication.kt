@@ -2,14 +2,11 @@ package com.bytelog.app
 
 import android.app.Application
 import com.bytelog.app.data.local.db.ByteLogDatabase
-import com.bytelog.app.data.remote.SparkyApiClient
 import com.bytelog.app.data.repository.FoodRepository
 import com.bytelog.app.data.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -19,25 +16,28 @@ class ByteLogApplication : Application() {
 
     val database by lazy {
         ByteLogDatabase.getDatabase(
-            this, applicationScope, purgeDemoFoods = com.bytelog.app.cloud.CloudFlavor.HAS_SERVER, syncTriggers = com.bytelog.app.cloud.CloudFlavor.SYNC_TRIGGERS
+            this, applicationScope, syncTriggers = com.bytelog.app.cloud.CloudFlavor.SYNC_TRIGGERS
         )
     }
-    val sparkyApiClient by lazy { SparkyApiClient() }
     val settingsRepository by lazy { SettingsRepository(this) }
 
-    /** Each area's server: the user's Sparky server (sparky build), or none (Google Play build). See Remotes. */
-    val remotes: com.bytelog.app.data.remote.Remotes by lazy { com.bytelog.app.cloud.CloudFlavor.remotes(this, sparkyApiClient, { database }) {
-            com.bytelog.app.research.ResearchFactory.provider(settingsRepository.researchConfig.first())
-        }
+    /** What reaches beyond Room (the user's own AI, food databases) or is worked out from it. See Remotes. */
+    val remotes: com.bytelog.app.data.remote.Remotes by lazy {
+        com.bytelog.app.data.remote.Remotes(
+            // The AI features use the user's own model and key (Settings > Research assistant)
+            ai = com.bytelog.app.research.ByokDiaryAi { com.bytelog.app.research.ResearchFactory.provider(settingsRepository.researchConfig.first()) },
+            search = com.bytelog.app.data.remote.DirectFoodSearch(
+                BuildConfig.USDA_API_KEY, userAgent = "Salt/${BuildConfig.VERSION_NAME} (Android; https://cor925.com)"
+            ),
+            fasting = com.bytelog.app.data.fasting.LocalFasting(database.fastDao(), database.userPrefDao()),
+            caffeine = com.bytelog.app.data.caffeine.LocalCaffeine(database.foodEntryDao(), database.userPrefDao()),
+        )
     }
 
-    /** The Sparky client, when this build talks to a Sparky server; null in the Google Play build. */
-    val sparkyOrNull: SparkyApiClient? get() = if (remotes.hasServer) sparkyApiClient else null
-
-    /** The Cor925 account (Google Play build); a no-op in the self-hosted Sparky build. */
+    /** The Cor925 account (Google Play build); a no-op in the open-source build. */
     val accountManager: com.bytelog.app.cloud.AccountManager by lazy { com.bytelog.app.cloud.CloudFlavor.accountManager(this) }
 
-    /** Mirrors Room to Firestore under the Cor925 account (Google Play build); a no-op in the Sparky build. */
+    /** Mirrors Room to Firestore under the Cor925 account (Google Play build); a no-op in the open-source build. */
     val syncBackend: com.bytelog.app.cloud.sync.SyncBackend by lazy {
         com.bytelog.app.cloud.CloudFlavor.syncBackend(this, accountManager, { database }) {
             com.bytelog.app.cloud.sync.AccountSettingsSync(
@@ -58,40 +58,34 @@ class ByteLogApplication : Application() {
             foodDao = database.foodDao(),
             foodEntryDao = database.foodEntryDao(),
             mealTypeDao = database.mealTypeDao(),
-            remote = remotes.diary,
+            ai = remotes.ai,
             search = remotes.search,
-            settingsRemote = remotes.settings,
             settingsRepository = settingsRepository,
             appScope = applicationScope,
             prepBatchDao = database.prepBatchDao()
         ).also { repo ->
-            // A drink with caffeine reached Sparky: bring the caffeine card up to date
+            // A drink with caffeine was logged: bring the caffeine card up to date
             repo.afterCaffeineLogged = { date -> runCatching { caffeineRepository.refresh(date) } }
         }
     }
 
     val planRepository by lazy { com.bytelog.app.data.repository.PlanRepository(database.plannedEntryDao(), foodRepository) }
-    val priceRepository by lazy { com.bytelog.app.data.repository.PriceRepository(database.foodPriceDao(), sparkyOrNull) }
+    val priceRepository by lazy { com.bytelog.app.data.repository.PriceRepository(database.foodPriceDao()) }
 
     val healthConnectSync by lazy {
         com.bytelog.app.health.HealthConnectSync(
-            this, com.bytelog.app.health.HealthConnectStore(this), database.foodEntryDao(), database.waterLogDao(),
-            leaveToSparkyApp = { leaveHealthToSparkyApp() }
+            this, com.bytelog.app.health.HealthConnectStore(this), database.foodEntryDao(), database.waterLogDao()
         )
     }
 
-    /** The SparkyFitness app is installed and the setting to leave Health Connect writing and uploading to it is on. */
-    suspend fun leaveHealthToSparkyApp(): Boolean =
-        settingsRepository.hcLeaveToSparkyApp.first() && com.bytelog.app.health.SparkyFitnessApp.installed(this)
-
-    /** True while Nibl is on screen: Health Connect is only read and written then. */
+    /** True while Salt is on screen: Health Connect is only read and written then. */
     @Volatile var inForeground = false
     private var healthJob: kotlinx.coroutines.Job? = null
     @Volatile private var lastHealthRead = 0L
 
     /**
      * Writes recent days to Health Connect a few seconds after the diary settles (when it's turned on, permitted
-     * and Nibl is open).
+     * and Salt is open).
      */
     fun requestHealthSync(delayMs: Long = 3_000) {
         healthJob?.cancel()
@@ -102,7 +96,7 @@ class ByteLogApplication : Application() {
             val now = System.currentTimeMillis()
             if (now - lastHealthRead > 15 * 60_000L) {
                 lastHealthRead = now
-                runCatching { if (healthConnectExtendedSync.isAvailable()) healthConnectExtendedSync.syncRecent(days = 1, uploadToSparky = false) }
+                runCatching { if (healthConnectExtendedSync.isAvailable()) healthConnectExtendedSync.syncRecent(days = 1) }
             }
             if (!settingsRepository.healthConnectWrite.first()) return@launch
             if (!com.bytelog.app.health.HealthConnectStore.hasPermissions(this@ByteLogApplication)) return@launch
@@ -113,7 +107,6 @@ class ByteLogApplication : Application() {
     val waterRepository by lazy {
         com.bytelog.app.data.repository.WaterRepository(
             waterLogDao = database.waterLogDao(),
-            remote = remotes.water,
             settingsRepository = settingsRepository,
             appScope = applicationScope
         )
@@ -122,7 +115,6 @@ class ByteLogApplication : Application() {
     val weightRepository: com.bytelog.app.data.repository.WeightRepository by lazy {
         com.bytelog.app.data.repository.WeightRepository(
             weightDao = database.weightDao(),
-            remote = remotes.weight,
             settingsRepository = settingsRepository,
             appScope = applicationScope
         ).also { repo ->
@@ -134,27 +126,9 @@ class ByteLogApplication : Application() {
     val mealTemplateRepository by lazy {
         com.bytelog.app.data.repository.MealTemplateRepository(
             mealTemplateDao = database.mealTemplateDao(),
-            remote = remotes.meals,
             appScope = applicationScope,
-            localDiary = object : com.bytelog.app.data.repository.MealTemplateRepository.LocalMealDiary {
-                override suspend fun mealEntries(date: String, mealName: String) =
-                    database.foodEntryDao().getEntriesForDateOnce(date).filter {
-                        it.syncStatus != com.bytelog.app.data.local.model.FoodEntry.SYNC_STATUS_PENDING_DELETE &&
-                            it.mealName.trim().equals(mealName.trim(), ignoreCase = true)
-                    }
-
-                override suspend fun logFoods(
-                    foods: List<com.bytelog.app.data.local.model.TemplateIngredient>, scale: Float, date: String, mealTypeId: String?, mealName: String
-                ) = foodRepository.commitMultiAdd(foods.map { f ->
-                    com.bytelog.app.data.local.model.FoodEntry(
-                        id = java.util.UUID.randomUUID().toString(), foodId = f.foodId, foodName = f.foodName,
-                        mealTypeId = mealTypeId ?: mealName.lowercase(), mealName = mealName,
-                        quantity = f.quantity * scale, unit = f.unit,
-                        calories = f.calories * scale, protein = f.protein * scale, carbs = f.carbs * scale, fat = f.fat * scale,
-                        entryDate = date.substringBefore("T")
-                    )
-                })
-            }
+            foodEntryDao = database.foodEntryDao(),
+            foodRepository = foodRepository
         )
     }
 
@@ -165,7 +139,7 @@ class ByteLogApplication : Application() {
             foodDao = database.foodDao(),
             foodRepository = foodRepository,
             mealTemplateRepository = mealTemplateRepository,
-            remote = remotes.diary,
+            ai = remotes.ai,
             search = remotes.search
         )
     }
@@ -174,38 +148,29 @@ class ByteLogApplication : Application() {
         com.bytelog.app.data.repository.MealPrepRepository(
             prepBatchDao = database.prepBatchDao(),
             foodRepository = foodRepository,
-            remote = remotes.diary,
             appScope = applicationScope
         )
     }
 
     val familyRepository by lazy {
         com.bytelog.app.data.family.FamilyRepository(
-            com.bytelog.app.cloud.CloudFlavor.familyBackend(accountManager, sparkyApiClient, foodRepository), foodRepository
+            com.bytelog.app.cloud.CloudFlavor.familyBackend(accountManager), foodRepository
         )
     }
 
     val chatRepository by lazy {
-        com.bytelog.app.data.repository.SparkyChatRepository(
-            sparkyApiClient = sparkyApiClient,
+        com.bytelog.app.data.repository.ChatRepository(
             foodRepository = foodRepository,
-            weightRepository = weightRepository,
             appScope = applicationScope,
             settingsRepository = settingsRepository,
             planRepository = planRepository,
-            recipeRepository = recipeRepository,
-            toolBackend = if (remotes.hasServer) null else com.bytelog.app.research.LocalToolBackend(
+            toolBackend = com.bytelog.app.research.LocalToolBackend(
                 foodRepository, database.foodDao(), database.foodEntryDao(), remotes.search, waterRepository,
                 weightRepository, database.weightDao(), settingsRepository
             ),
-            localOnly = !remotes.hasServer,
             appName = getString(R.string.app_name),
             historyFile = java.io.File(filesDir, "assistant_chat.json")
         )
-    }
-
-    val sparkyExternalProviders by lazy {
-        com.bytelog.app.data.remote.SparkyExternalProviders(sparkyApiClient)
     }
 
     val mealieApiClient by lazy {
@@ -216,8 +181,6 @@ class ByteLogApplication : Application() {
         com.bytelog.app.data.mealie.MealieRepository(
             context = this,
             mealieApi = mealieApiClient,
-            sparkyApi = sparkyApiClient,
-            externalProviders = sparkyExternalProviders,
             recipeRepository = recipeRepository,
             mealTemplateRepository = mealTemplateRepository,
             planRepository = planRepository,
@@ -226,21 +189,15 @@ class ByteLogApplication : Application() {
     }
 
     val entryPhotos by lazy {
-        com.bytelog.app.data.remote.SparkyEntryPhotos(
-            sparkyApiClient, localDir = if (remotes.hasServer) null else java.io.File(filesDir, "entry_photos_local")
-        )
+        com.bytelog.app.data.remote.EntryPhotos(java.io.File(filesDir, "entry_photos_local"))
     }
 
     val caffeineRepository by lazy {
         com.bytelog.app.data.caffeine.CaffeineRepository(this, remotes.caffeine)
     }
 
-    val progressPhotoApi by lazy {
-        com.bytelog.app.data.photos.ProgressPhotoApi(sparkyApiClient)
-    }
-
     val progressPhotoRepository by lazy {
-        com.bytelog.app.data.photos.ProgressPhotoRepository(this, progressPhotoApi.takeIf { remotes.hasServer })
+        com.bytelog.app.data.photos.ProgressPhotoRepository(this)
     }
 
     val fastingRepository by lazy {
@@ -252,11 +209,18 @@ class ByteLogApplication : Application() {
     }
 
     val healthConnectExtendedSync: com.bytelog.app.health.HealthConnectExtendedSync by lazy {
-        com.bytelog.app.health.HealthConnectExtendedSync(this, sparkyOrNull, weightRepository, leaveToSparkyApp = { leaveHealthToSparkyApp() })
+        com.bytelog.app.health.HealthConnectExtendedSync(this, weightRepository)
     }
 
     val healthConnectBackfill by lazy {
         com.bytelog.app.health.HealthConnectBackfill(healthConnectExtendedSync)
+    }
+
+    /** Imports the food other apps (and earlier installs) wrote to Health Connect into the diary and My Foods. */
+    val healthConnectFoodImport by lazy {
+        com.bytelog.app.health.HealthConnectFoodImport(
+            com.bytelog.app.health.HealthConnectStore(this), database.foodDao(), database.foodEntryDao(), packageName
+        )
     }
 
     val reportConfigStore by lazy {
@@ -265,13 +229,12 @@ class ByteLogApplication : Application() {
 
     val reportsRepository by lazy {
         com.bytelog.app.data.reports.ReportsRepository(
-            reportsApi = if (remotes.hasServer) com.bytelog.app.data.reports.ReportsApi(sparkyApiClient) else null,
             foodEntryDao = database.foodEntryDao(),
             waterLogDao = database.waterLogDao(),
             weightDao = database.weightDao(),
             settingsRepository = settingsRepository,
             healthExtendedSync = healthConnectExtendedSync,
-            localFasting = remotes.fasting.takeIf { !remotes.hasServer }
+            localFasting = remotes.fasting
         )
     }
 
@@ -279,7 +242,7 @@ class ByteLogApplication : Application() {
         super.onCreate()
 
         // Follow the Cor925 sign-in and mirror Room to Firestore while signed in (Google Play build; does nothing
-        // in the Sparky build). Live listeners run only while an activity is visible.
+        // in the open-source build). Live listeners run only while an activity is visible.
         accountManager.start()
         syncBackend.start()
         if (syncBackend.isAvailable) registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -293,32 +256,16 @@ class ByteLogApplication : Application() {
             override fun onActivityDestroyed(activity: android.app.Activity) = Unit
         })
 
-        // Sparky credentials saved in plain text by older versions are encrypted now
-        applicationScope.launch(Dispatchers.IO) { runCatching { settingsRepository.migrateSecrets() } }
+        // Server sign-ins older versions kept are no longer needed
+        applicationScope.launch(Dispatchers.IO) { runCatching { settingsRepository.forgetServerSignIn() } }
 
         // Photos sent to the AI are sized and compressed to the chosen quality
         applicationScope.launch {
             settingsRepository.photoUploadQuality.collect { com.bytelog.app.util.ImageUtils.uploadQuality = it }
         }
 
-        // 1. Purge any leftover demo starter foods (only old Sparky installs ever had them; in the Google Play build
-        //    the same names can be the user's own foods)
-        if (remotes.hasServer) applicationScope.launch(Dispatchers.IO) {
-            database.foodDao().deleteDemoFoods()
-        }
 
-        // 2. Dynamically keep API client configuration in sync with Settings in real-time
-        if (remotes.hasServer) applicationScope.launch {
-            combine(
-                settingsRepository.serverUrl,
-                settingsRepository.authToken,
-                settingsRepository.apiKey
-            ) { url, token, key ->
-                sparkyApiClient.updateConfig(url, token, key)
-            }.collect()
-        }
-
-        // 2a. Health Connect: what Nibl wrote (to spot it coming back through Sparky), and rewriting days as they change
+        // 2a. Health Connect: what Salt wrote (so it isn't read back as another app's), and rewriting days as they change
         com.bytelog.app.health.HealthConnectEcho.init(this)
         com.bytelog.app.health.HealthConnectWorker.extendedSyncProvider = {
             (it.applicationContext as ByteLogApplication).healthConnectExtendedSync

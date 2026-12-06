@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class AskSparkyUiState(
+data class AskAssistantUiState(
     val prompt: String = "",
     val isLoading: Boolean = false,
     val answer: String? = null,
@@ -52,8 +52,8 @@ class WearViewModel(application: Application) : AndroidViewModel(application) {
     val phoneConnected: StateFlow<Boolean> = PhoneBridgeClient.phoneConnected
     val pendingApproval: StateFlow<WearPendingApproval?> = PhoneBridgeClient.pendingApproval
 
-    private val _sparky = MutableStateFlow(AskSparkyUiState())
-    val sparky: StateFlow<AskSparkyUiState> = _sparky.asStateFlow()
+    private val _assistant = MutableStateFlow(AskAssistantUiState())
+    val assistant: StateFlow<AskAssistantUiState> = _assistant.asStateFlow()
 
     private val _search = MutableStateFlow(FoodSearchUiState())
     val search: StateFlow<FoodSearchUiState> = _search.asStateFlow()
@@ -75,13 +75,13 @@ class WearViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun askSparky(prompt: String, web: Boolean = false) {
+    fun askAssistant(prompt: String, web: Boolean = false) {
         val clean = prompt.trim()
         if (clean.isEmpty()) return
-        _sparky.value = AskSparkyUiState(prompt = clean, isLoading = true)
+        _assistant.value = AskAssistantUiState(prompt = clean, isLoading = true)
         viewModelScope.launch {
-            val reply = PhoneBridgeClient.askSparky(getApplication(), clean, web = web)
-            _sparky.value = AskSparkyUiState(
+            val reply = PhoneBridgeClient.askAssistant(getApplication(), clean, web = web)
+            _assistant.value = AskAssistantUiState(
                 prompt = clean,
                 isLoading = false,
                 answer = reply.answer.ifBlank { null },

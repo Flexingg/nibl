@@ -24,12 +24,12 @@ enum class ReportSectionId(val title: String, val description: String) {
 
     companion object {
         /**
-         * Sections with data in this build. The Google Play build has no Sparky server (no micronutrients, workouts
-         * or exercise logs) and reads only nutrition, hydration, weight and body fat from Health Connect.
+         * Sections with data in this build. Everything is on the phone, so there are no micronutrient or workout
+         * reports; activity and sleep need the Health Connect reads only the open-source build has.
          */
         val AVAILABLE: List<ReportSectionId>
-            get() = if (com.bytelog.app.Brand.SERVER) entries
-            else entries - setOf(MICRONUTRIENTS, WORKOUTS, EXERCISE_PROGRESS, ACTIVITY_SLEEP)
+            get() = entries - setOf(MICRONUTRIENTS, WORKOUTS, EXERCISE_PROGRESS) -
+                (if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) emptySet() else setOf(ACTIVITY_SLEEP))
     }
 }
 

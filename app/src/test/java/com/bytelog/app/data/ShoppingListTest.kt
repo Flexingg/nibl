@@ -2,9 +2,8 @@ package com.bytelog.app.data
 
 import com.bytelog.app.data.local.model.FoodPrice
 import com.bytelog.app.data.local.model.PlannedEntry
-import com.bytelog.app.data.repository.PriceCodec
 import com.bytelog.app.data.repository.ShoppingList
-import com.bytelog.app.data.repository.SparkyPrice
+import com.bytelog.app.data.repository.StorePrice
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -99,24 +98,5 @@ class ShoppingListTest {
         assertTrue(text, text.contains("☑ Greek Yogurt"))
         assertTrue(text, text.contains("☐ Eggs — 14 each · buy 2 × 1 dozen"))
         assertTrue(text, text.contains("Anywhere"))
-    }
-
-    @Test fun storeAndPriceSitBesideOtherCustomNutrients() {
-        val existing = Json.parseToJsonElement("""{"Omega 3":"1.2","nibl_store":"Old","nibl_price":"9"}""") as JsonObject
-        val written = PriceCodec.write(existing, SparkyPrice("Costco", 4.99f, 32f, "oz"), "2026-11-14")
-        assertEquals(JsonPrimitive("1.2"), written["Omega 3"])
-        assertEquals(SparkyPrice("Costco", 4.99f, 32f, "oz"), PriceCodec.read(written))
-        assertEquals(JsonPrimitive("2026-11-14"), written[PriceCodec.UPDATED])
-
-        // Clearing takes Nibl's keys off and leaves the rest
-        val cleared = PriceCodec.write(written, SparkyPrice(), "2026-11-14")
-        assertEquals(setOf("Omega 3"), cleared.keys)
-        assertTrue(PriceCodec.read(cleared).isEmpty)
-
-        // Absent, null, blank and junk read as not set
-        assertTrue(PriceCodec.read(null).isEmpty)
-        val junk = Json.parseToJsonElement("""{"nibl_store":"  ","nibl_price":"abc","nibl_price_qty":0,"nibl_price_unit":null}""") as JsonObject
-        assertTrue(PriceCodec.read(junk).isEmpty)
-        assertFalse(PriceCodec.read(Json.parseToJsonElement("""{"nibl_price":"3.5"}""") as JsonObject).isEmpty)
     }
 }

@@ -184,7 +184,7 @@ fun PhotoEstimateContent(
             ) {
                 LoadingSpinner(modifier = Modifier.size(22.dp), color = cs.primary, strokeWidth = 2.5.dp)
                 Spacer(Modifier.width(12.dp))
-                Text("Sparky is looking at your plate…", color = cs.onSurfaceVariant, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("${com.bytelog.app.Brand.ASSISTANT} is looking at your plate…", color = cs.onSurfaceVariant, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             is PhotoState.Failed -> {
                 Text(state.message, color = cs.error, fontSize = 14.sp)
@@ -223,7 +223,7 @@ private fun ReadyEstimate(
     estimate.fallbackNote?.let { Text(it, color = cs.tertiary, fontSize = 12.sp) }
     if (guesses.any { it.size > 1 }) {
         Text(
-            "${estimate.estimatedBy ?: "Sparky"} gave a few guesses for some foods. Tap the closest one, or the pencil to fix it.",
+            "${estimate.estimatedBy ?: com.bytelog.app.Brand.ASSISTANT} gave a few guesses for some foods. Tap the closest one, or the pencil to fix it.",
             color = cs.onSurfaceVariant, fontSize = 12.5.sp
         )
     }

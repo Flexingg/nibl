@@ -8,7 +8,6 @@ import com.bytelog.app.data.mealie.MealieRecipeSummary
 import com.bytelog.app.data.mealie.MealieRepository
 import com.bytelog.app.data.mealie.MealieShoppingItem
 import com.bytelog.app.data.mealie.MealieShoppingList
-import com.bytelog.app.data.remote.ExternalProviderInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,8 +32,6 @@ data class MealieUiState(
     val connectionStatus: String? = null,
     val connectionSuccess: Boolean? = null,
     val testingConnection: Boolean = false,
-    val sparkyMealieProvider: ExternalProviderInfo? = null,
-    val checkingSparkyProvider: Boolean = false,
 
     // Recipes
     val recipeQuery: String = "",
@@ -63,7 +60,7 @@ data class MealieUiState(
     val lastImportedTemplateId: String? = null
 ) {
     val isConnected: Boolean
-        get() = config.isDirectConfigured || sparkyMealieProvider != null
+        get() = config.isDirectConfigured
 }
 
 class MealieViewModel(
@@ -89,7 +86,6 @@ class MealieViewModel(
                 }
                 if (!initialLoaded) {
                     initialLoaded = true
-                    refreshSparkyStatus()
                     if (cfg.isDirectConfigured) {
                         loadRecipes("")
                         loadMealPlan()
@@ -107,7 +103,7 @@ class MealieViewModel(
             MealieTab.RECIPES -> if (s.recipes.isEmpty() && s.isConnected) loadRecipes(s.recipeQuery)
             MealieTab.MEAL_PLAN -> if (s.mealPlanEntries.isEmpty() && s.config.isDirectConfigured) loadMealPlan()
             MealieTab.SHOPPING -> if (s.shoppingLists.isEmpty() && s.config.isDirectConfigured) loadShoppingLists()
-            MealieTab.CONNECT -> refreshSparkyStatus()
+            MealieTab.CONNECT -> Unit
         }
     }
 
@@ -127,17 +123,6 @@ class MealieViewModel(
 
     fun updateTokenInput(value: String) {
         _state.update { it.copy(tokenInput = value) }
-    }
-
-    fun refreshSparkyStatus() {
-        viewModelScope.launch {
-            _state.update { it.copy(checkingSparkyProvider = true) }
-            val provider = repository.getSparkyMealieProvider()
-            _state.update { it.copy(sparkyMealieProvider = provider, checkingSparkyProvider = false) }
-            if (provider != null && !_state.value.config.isDirectConfigured && _state.value.recipes.isEmpty()) {
-                loadRecipes("")
-            }
-        }
     }
 
     fun saveAndTestConnection() {
@@ -214,10 +199,10 @@ class MealieViewModel(
         }
     }
 
-    fun importRecipeToNibl(recipe: MealieRecipeSummary) {
+    fun importRecipe(recipe: MealieRecipeSummary) {
         viewModelScope.launch {
             _state.update { it.copy(importingSlug = recipe.slug, error = null) }
-            val res = repository.importRecipeToNibl(recipe.slug, recipe.sparkyProviderId)
+            val res = repository.importRecipe(recipe.slug)
             res.onSuccess { templateId ->
                 _state.update {
                     it.copy(
@@ -336,12 +321,12 @@ class MealieViewModel(
         }
     }
 
-    fun pullMealPlanToNibl() {
+    fun pullMealPlan() {
         val start = _state.value.planStartDate
         val end = _state.value.planEndDate
         viewModelScope.launch {
             _state.update { it.copy(syncingMealPlan = true, error = null) }
-            val res = repository.pullMealPlanToNibl(start, end)
+            val res = repository.pullMealPlan(start, end)
             res.onSuccess { sync ->
                 _state.update { it.copy(syncingMealPlan = false, message = sync.message) }
             }.onFailure { err ->

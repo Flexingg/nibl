@@ -34,7 +34,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Companion transport between the Wear OS watch and the Nibl phone app via Wearable Data Layer.
+ * Companion transport between the Wear OS watch and the Salt phone app via Wearable Data Layer.
  */
 object PhoneBridgeClient {
     private const val SEARCH_TIMEOUT_MS = 18_000L
@@ -97,17 +97,17 @@ object PhoneBridgeClient {
         }
     }
 
-    suspend fun askSparky(context: Context, prompt: String, web: Boolean = false): WearAskReply {
+    suspend fun askAssistant(context: Context, prompt: String, web: Boolean = false): WearAskReply {
         val requestId = UUID.randomUUID().toString()
         val nodeId = findPhoneNodeId(context)
-            ?: return WearAskReply(requestId, "", error = "Phone not connected. Open Nibl on your phone.")
+            ?: return WearAskReply(requestId, "", error = "Phone not connected. Open Salt on your phone.")
 
         val deferred = CompletableDeferred<WearAskReply>()
         pendingAsk[requestId] = deferred
         _pendingApproval.value = null
         try {
             val payload = WearJson.encodeToString(WearAskRequest(requestId, prompt, web))
-            Wearable.getMessageClient(context).sendMessage(nodeId, WearPaths.MSG_ASK_SPARKY, payload.encodeToByteArray()).await()
+            Wearable.getMessageClient(context).sendMessage(nodeId, WearPaths.MSG_ASK_ASSISTANT, payload.encodeToByteArray()).await()
             return withTimeoutOrNull(ASK_TIMEOUT_MS) { deferred.await() }
                 ?: WearAskReply(requestId, "", error = context.getString(com.bytelog.wear.R.string.assistant_timeout))
         } catch (e: Exception) {
@@ -123,7 +123,7 @@ object PhoneBridgeClient {
         val nodeId = findPhoneNodeId(context) ?: return
         val payload = WearJson.encodeToString(WearApprovalDecision(requestId, approved))
         runCatching {
-            Wearable.getMessageClient(context).sendMessage(nodeId, WearPaths.MSG_SPARKY_APPROVAL, payload.encodeToByteArray()).await()
+            Wearable.getMessageClient(context).sendMessage(nodeId, WearPaths.MSG_ASSISTANT_APPROVAL, payload.encodeToByteArray()).await()
         }
     }
 
@@ -201,7 +201,7 @@ object PhoneBridgeClient {
         }.getOrDefault(false)
     }
 
-    internal fun onSparkyReply(context: Context, reply: WearAskReply) {
+    internal fun onAssistantReply(context: Context, reply: WearAskReply) {
         reply.summary?.let {
             WearSummaryStore.save(context, it)
             refreshSurfaces(context)

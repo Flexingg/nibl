@@ -89,7 +89,7 @@ object EatenAtText {
 
 /**
  * Picks when food was eaten: quick days (yesterday, today, tomorrow), any day from a calendar, and a time typed
- * in or set to now. "No time" leaves the time off, which is how most of Sparky's older entries are.
+ * in or set to now. "No time" leaves the time off, which is how most older entries are.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
