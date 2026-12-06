@@ -169,7 +169,12 @@ class ByteLogApplication : Application() {
                 weightRepository, database.weightDao(), settingsRepository
             ),
             appName = getString(R.string.app_name),
-            historyFile = java.io.File(filesDir, "assistant_chat.json")
+            historyFile = java.io.File(filesDir, "assistant_chat.json"),
+            quickLog = com.bytelog.app.assistant.QuickLogRouter(candidates = { words ->
+                if (words.isEmpty()) emptyList()
+                else database.foodDao().searchFoodsByToken(words[0], words.getOrElse(1) { words[0] },
+                    words.getOrElse(2) { words[0] }, 300).first()
+            })
         )
     }
 
