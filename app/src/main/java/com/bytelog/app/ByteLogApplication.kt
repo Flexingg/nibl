@@ -238,23 +238,36 @@ class ByteLogApplication : Application() {
         )
     }
 
+    private var startedActivities = 0
+    @Volatile private var cloudStarted = false
+
+    /** Starts the account and cloud sync (once). */
+    fun startCloud() {
+        if (cloudStarted) return
+        cloudStarted = true
+        runCatching { accountManager.start() }
+        runCatching { syncBackend.start() }
+        if (startedActivities > 0 && syncBackend.isAvailable) runCatching { syncBackend.onForeground() }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        // First, so a crash anywhere after this is kept and shown on the next launch
+        com.bytelog.app.util.CrashLog.install(this)
 
         // Follow the Cor925 sign-in and mirror Room to Firestore while signed in (Google Play build; does nothing
-        // in the open-source build). Live listeners run only while an activity is visible.
-        accountManager.start()
-        syncBackend.start()
-        if (syncBackend.isAvailable) registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            private var started = 0
-            override fun onActivityStarted(activity: android.app.Activity) { if (started++ == 0) syncBackend.onForeground() }
-            override fun onActivityStopped(activity: android.app.Activity) { if (--started == 0) syncBackend.onBackground() }
+        // in the open-source build). Live listeners run only while an activity is visible. After a crash, this
+        // waits until the crash report has been seen, so a crash in syncing can't stop the app from opening.
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: android.app.Activity) { if (startedActivities++ == 0 && cloudStarted) syncBackend.onForeground() }
+            override fun onActivityStopped(activity: android.app.Activity) { if (--startedActivities == 0 && cloudStarted) syncBackend.onBackground() }
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
             override fun onActivityResumed(activity: android.app.Activity) = Unit
             override fun onActivityPaused(activity: android.app.Activity) = Unit
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
             override fun onActivityDestroyed(activity: android.app.Activity) = Unit
         })
+        if (com.bytelog.app.util.CrashLog.pending(this) == null) startCloud()
 
         // Server sign-ins older versions kept are no longer needed
         applicationScope.launch(Dispatchers.IO) { runCatching { settingsRepository.forgetServerSignIn() } }

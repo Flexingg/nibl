@@ -481,7 +481,7 @@ fun DiaryScreen(
     val fastingShown = com.bytelog.app.data.repository.HomeTile.FASTING in tilesOnScreen
     val caffeineShown = com.bytelog.app.data.repository.HomeTile.CAFFEINE in tilesOnScreen
     LaunchedEffect(fastingRepository, fastingShown) { if (fastingShown) fastingRepository?.refresh() }
-    LaunchedEffect(caffeineRepository, selectedDate, caffeineShown) { if (caffeineShown) caffeineRepository?.refresh(selectedDate) }
+    LaunchedEffect(caffeineRepository, selectedDate, caffeineShown) { if (caffeineShown) runCatching { caffeineRepository?.refresh(selectedDate) } }
     val logFoodNow: () -> Unit = {
         val m = quickLogMeal ?: mealTypes.firstOrNull() ?: com.bytelog.app.data.local.model.MealType.DEFAULT_MEAL_TYPES.first()
         onNavigateToSearch(m.id, m.name.trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }, selectedDate)
@@ -610,8 +610,10 @@ fun DiaryScreen(
                                                 val nowHHmm = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
                                                 val mealId = mealTypes.firstOrNull()?.id.orEmpty()
                                                 scope.launch {
-                                                    caffeineRepository.logCaffeine(itemName, itemMg, nowHHmm, selectedDate, mealId)
-                                                    snackbarHostState.showSnackbar("Logged $itemName (${itemMg.roundToInt()} mg caffeine)")
+                                                    val logged = runCatching { caffeineRepository.logCaffeine(itemName, itemMg, nowHHmm, selectedDate, mealId).getOrThrow() }
+                                                    snackbarHostState.showSnackbar(
+                                                        if (logged.isSuccess) "Logged $itemName (${itemMg.roundToInt()} mg caffeine)" else "Couldn't log $itemName"
+                                                    )
                                                 }
                                             },
                                             onOpenDetail = onOpenCaffeine

@@ -181,6 +181,18 @@ class MainActivity : ComponentActivity() {
 
                     // The app starts underneath the splash, so the diary loads and syncs while it plays rather
                     // than after it; the splash's last frames grow into the app's background and reveal it ready.
+                    // After a crash: the report first, before anything that might crash again
+                    var crashReport by androidx.compose.runtime.remember { mutableStateOf(com.bytelog.app.util.CrashLog.pending(this@MainActivity)) }
+                    val report = crashReport
+                    if (report != null) {
+                        com.bytelog.app.ui.screens.CrashReportScreen(report, onContinue = {
+                            com.bytelog.app.util.CrashLog.clear(this@MainActivity)
+                            crashReport = null
+                            app.startCloud()
+                        })
+                        return@Surface
+                    }
+
                     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                         androidx.compose.foundation.layout.Box(
                             if (showAnimatedSplash) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()
