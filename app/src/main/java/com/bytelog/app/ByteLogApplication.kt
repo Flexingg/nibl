@@ -87,6 +87,21 @@ class ByteLogApplication : Application() {
      * Writes recent days to Health Connect a few seconds after the diary settles (when it's turned on, permitted
      * and Salt is open).
      */
+    @Volatile private var lastFoodRead = 0L
+
+    /**
+     * Brings in what other apps (MyFitnessPal, a watch app…) logged to Health Connect this past week, when that's on
+     * and permitted. At most once a minute unless [force]d.
+     */
+    suspend fun readOtherAppsFood(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastFoodRead < 60_000L) return
+        if (!settingsRepository.healthConnectReadFood.first()) return
+        if (!com.bytelog.app.health.HealthConnectStore.canReadFood(this)) return
+        lastFoodRead = now
+        runCatching { healthConnectFoodImport.syncRecent(days = 7) }
+    }
+
     fun requestHealthSync(delayMs: Long = 3_000) {
         healthJob?.cancel()
         healthJob = applicationScope.launch(Dispatchers.IO) {
@@ -98,6 +113,7 @@ class ByteLogApplication : Application() {
                 lastHealthRead = now
                 runCatching { if (healthConnectExtendedSync.isAvailable()) healthConnectExtendedSync.syncRecent(days = 1) }
             }
+            readOtherAppsFood()
             if (!settingsRepository.healthConnectWrite.first()) return@launch
             if (!com.bytelog.app.health.HealthConnectStore.hasPermissions(this@ByteLogApplication)) return@launch
             healthConnectSync.syncDays()
@@ -216,7 +232,12 @@ class ByteLogApplication : Application() {
     /** Imports the food other apps (and earlier installs) wrote to Health Connect into the diary and My Foods. */
     val healthConnectFoodImport by lazy {
         com.bytelog.app.health.HealthConnectFoodImport(
-            com.bytelog.app.health.HealthConnectStore(this), database.foodDao(), database.foodEntryDao(), packageName
+            com.bytelog.app.health.HealthConnectStore(this), database.foodDao(), database.foodEntryDao(), packageName,
+            imported = com.bytelog.app.health.PrefsImportedRecords(this),
+            appName = { pkg ->
+                com.bytelog.app.health.HealthConnectFoodImport.KNOWN_APPS[pkg] ?: runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+            },
+            deleteEntries = { foodRepository.deleteEntries(it) },
         )
     }
 

@@ -38,6 +38,13 @@ class HealthConnectStore(context: Context) : HealthStore, HealthFoodSource {
             HealthPermission.getReadPermission(HydrationRecord::class)
         )
 
+        val READ_FOOD = HealthPermission.getReadPermission(NutritionRecord::class)
+
+        /** True when Health Connect is there and lets this app read food records. */
+        suspend fun canReadFood(context: Context): Boolean = runCatching {
+            isAvailable(context) && READ_FOOD in HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
+        }.getOrDefault(false)
+
         fun isAvailable(context: Context) = HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
 
         suspend fun hasPermissions(context: Context): Boolean =

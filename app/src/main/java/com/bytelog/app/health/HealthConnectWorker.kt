@@ -90,6 +90,9 @@ class HealthConnectWorker(
             }
         }
 
+        // 1b. Meals other apps logged -> the diary (last week)
+        runCatching { app.readOtherAppsFood(force = true) }
+
         // 2. Extended Health Connect -> local snapshot cache + WeightRepository (last 3 days)
         val extResult = runCatching {
             extendedSync.syncRecent(days = RECENT_SYNC_DAYS)

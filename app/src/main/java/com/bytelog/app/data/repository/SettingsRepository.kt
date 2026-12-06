@@ -62,6 +62,7 @@ class SettingsRepository(
         val KEY_UPDATE_DISMISSED = stringPreferencesKey("update_dismissed_version")
         val KEY_PLANNER = stringPreferencesKey("planner_config")
         val KEY_HEALTH_CONNECT_WRITE = androidx.datastore.preferences.core.booleanPreferencesKey("health_connect_write")
+        val KEY_HEALTH_CONNECT_READ_FOOD = androidx.datastore.preferences.core.booleanPreferencesKey("health_connect_read_food")
         val KEY_RESEARCH_PROVIDER = stringPreferencesKey("research_provider")
         val KEY_RESEARCH_TAVILY = stringPreferencesKey("research_tavily_key")
         val KEY_RESEARCH_ASK_WRITES = androidx.datastore.preferences.core.booleanPreferencesKey("research_ask_before_writing")
@@ -252,6 +253,13 @@ class SettingsRepository(
 
     /** Write the diary's food and water to Health Connect. */
     val healthConnectWrite: Flow<Boolean> = context.dataStore.data.map { it[KEY_HEALTH_CONNECT_WRITE] ?: false }
+
+    /** Add the meals other apps log in Health Connect to the diary (on unless turned off; needs the read permission). */
+    val healthConnectReadFood: Flow<Boolean> = context.dataStore.data.map { it[KEY_HEALTH_CONNECT_READ_FOOD] ?: true }
+
+    suspend fun saveHealthConnectReadFood(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_HEALTH_CONNECT_READ_FOOD] = enabled }
+    }
 
     suspend fun saveHealthConnectWrite(enabled: Boolean) {
         context.dataStore.edit { it[KEY_HEALTH_CONNECT_WRITE] = enabled }

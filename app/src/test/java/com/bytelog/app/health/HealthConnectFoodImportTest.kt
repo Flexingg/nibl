@@ -86,7 +86,7 @@ class HealthConnectFoodImportTest {
         assertEquals(1, db.foodEntryDao().getEntriesForDateOnce("2024-03-02").count { it.foodName == "Banana" })
 
         val unnamed = db.foodEntryDao().getEntriesForDateOnce("2024-03-03").single()
-        assertEquals("Dinner (Health Connect)", unnamed.foodName)
+        assertEquals("Dinner · Health Connect", unnamed.foodName)
         assertNull(unnamed.foodId)
 
         // Running it again adds nothing
