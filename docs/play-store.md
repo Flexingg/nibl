@@ -130,7 +130,8 @@ Same as Word, and the same tester group can be reused:
 ## 5. Before production
 
 - [x] Diary on Firestore, no Sparky server in the play build
-- [ ] Android app `com.cor925.salt` registered in Firebase, `FirebaseConfig.APP_ID` set, all fingerprints added
+- [x] Android app `com.cor925.salt` registered in Firebase, `FirebaseConfig.APP_ID` set
+- [ ] Fingerprints added in Firebase: upload key, debug key, Play App Signing key
 - [ ] Firestore rules and index for `users/{uid}/apps/salt` deployed from the `cor925` repo (`npm run deploy:rules`)
 - [ ] cor925.com privacy policy covers Salt, Health Connect, family sharing and the BYOK AI; delete-account page
       deployed (it removes Salt data)
