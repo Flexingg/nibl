@@ -1,10 +1,10 @@
 # Salt on Google Play: console runbook
 
-Everything to paste into Play Console for **Salt** (Nibl's Google Play build) (`com.cor925.salt`, the `play` flavor), under the same Cor925
+Everything to paste into Play Console for **Salt**'s Google Play build (`com.cor925.salt`, the `play` flavor), under the same Cor925
 developer account as Word. Listing text lives in `fastlane/metadata/android/en-US/`. Modeled on Word's
 `docs/play-store.md`; the differences are health data, Health Connect and the Wear OS app.
 
-The play build has no Sparky server. Everything is kept on the phone (Room) and mirrored to Firestore under the
+The play build has no server of its own. Everything is kept on the phone (Room) and mirrored to Firestore under the
 Cor925 account when signed in (`docs/cor925.md`). Food search uses Open Food Facts and USDA FoodData Central.
 The AI features (photo logging, label scanning, the assistant) use the provider and API key the user enters.
 
@@ -18,7 +18,7 @@ Never commit it. Without one the build uses USDA's shared, rate-limited `DEMO_KE
 |---|---|
 | App bundle (.aab) | `./gradlew :app:bundlePlayRelease` -> `app/build/outputs/bundle/playRelease/app-play-release.aab` (CI attaches it to releases) |
 | Wear OS bundle | `./gradlew :wear:bundlePlayRelease`. Upload it to the same app, on the **Wear OS** form factor track |
-| Signing | Upload key = the Nibl release key (`NIBL_KEYSTORE_*` secrets / `keystore.properties`). Enroll in **Play App Signing** |
+| Signing | Upload key = the app's release key (`NIBL_KEYSTORE_*` secrets / `keystore.properties`). Enroll in **Play App Signing** |
 | Version code | `versionCode` in `app/build.gradle.kts` (and `wear/`). Must go up with every upload |
 
 After the first upload, copy **Setup > App signing > App signing key certificate** SHA-1 and SHA-256 into Firebase
@@ -69,7 +69,7 @@ Not a medical device.
 **Health Connect** (Policy > App content > Health Connect permissions): the play build asks for **nutrition,
 hydration, weight and body fat** only, read and write. Every other read permission, plus
 `READ_HEALTH_DATA_IN_BACKGROUND` and `READ_HEALTH_DATA_HISTORY`, is removed from the play manifest
-(`tools:node="remove"`, `app/src/play/AndroidManifest.xml`). The Sparky build keeps them. Justifications:
+(`tools:node="remove"`, `app/src/play/AndroidManifest.xml`). The open source (foss) build keeps them. Justifications:
 
 | Permission | Justification |
 |---|---|
@@ -129,7 +129,7 @@ Same as Word, and the same tester group can be reused:
 
 ## 5. Before production
 
-- [x] Diary on Firestore, no Sparky server in the play build
+- [x] Diary on Firestore, no server of its own in the play build
 - [x] Android app `com.cor925.salt` registered in Firebase, `FirebaseConfig.APP_ID` set
 - [ ] Fingerprints added in Firebase: upload key, debug key, Play App Signing key
 - [x] Firestore rules and index for `users/{uid}/apps/salt` deployed from the `cor925` repo (`npm run deploy:rules`)
