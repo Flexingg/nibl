@@ -105,8 +105,16 @@ fun VoiceLogSheet(
         errorMsg = null
         scope.launch {
             val day = runCatching { LocalDate.parse(selectedDate.take(10)) }.getOrElse { LocalDate.now() }
-            plan = runCatching { app.quickLogRouter.plan(clean, day, LocalTime.now()) }.getOrNull()
+            val result = runCatching { app.quickLogRouter.plan(clean, day, LocalTime.now()) }.getOrNull()
             parsing = false
+            if (result != null && result.complete) {
+                plan = result
+            } else {
+                // No exact / very close local match: immediately hand off to Claude with all its tools
+                plan = null
+                app.applicationScope.launch { app.chatRepository.sendMessage(clean) }
+                onAskDonkey(clean)
+            }
         }
     }
 

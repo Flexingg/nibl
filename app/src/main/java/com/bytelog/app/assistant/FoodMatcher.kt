@@ -57,7 +57,7 @@ object FoodMatcher {
 
     private fun fits(q: String, n: String) = q == n || (q.length >= 4 && n.startsWith(q)) || (n.length >= 4 && q.startsWith(n))
 
-    data class Scored(val food: FoodItem, val score: Double)
+    data class Scored(val food: FoodItem, val score: Double, val extras: Int)
 
     /** [candidates] that contain every word of [query], best first. */
     fun rank(query: String, candidates: List<FoodItem>): List<Scored> {
@@ -71,19 +71,26 @@ object FoodMatcher {
             val extras = name.count { n -> n !in neutral && q.none { fits(it, n) } }
             var score = 1.0 - 0.12 * extras + 0.08 * ln(1.0 + food.useCount) + (if (food.isFavorite) 0.1 else 0.0)
             if (name.joinToString(" ") == qJoined) score += 0.5
-            Scored(food, score)
+            Scored(food, score, extras)
         }.sortedByDescending { it.score }
     }
 
-    /** The one food that [query] means, or null when none or several fit. */
+    /**
+     * Returns the food only when it is an exact or very close match (at most [MAX_EXTRAS] extra
+     * non-neutral word, score >= [MIN_SCORE], and clearly ahead of the runner-up by [MARGIN]).
+     * Otherwise returns null so the request is immediately passed to Claude with all its tools.
+     */
     fun best(query: String, candidates: List<FoodItem>): FoodItem? {
         val ranked = rank(query, candidates)
         val top = ranked.firstOrNull() ?: return null
+        if (top.extras > MAX_EXTRAS || top.score < MIN_SCORE) return null
         val second = ranked.getOrNull(1) ?: return top.food
         return top.food.takeIf { top.score - second.score >= MARGIN }
     }
 
-    const val MARGIN = 0.15
+    const val MAX_EXTRAS = 1
+    const val MIN_SCORE = 0.85
+    const val MARGIN = 0.20
 
     /**
      * How many of [food]'s servings "[quantity] [unit] [named]" is, or null when the amount can't be worked out

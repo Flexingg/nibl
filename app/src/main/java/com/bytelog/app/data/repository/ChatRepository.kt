@@ -147,8 +147,9 @@ class ChatRepository(
         // "yes, add them all" can still use it.
         val photo = imageBase64?.takeIf { it.isNotBlank() }
             ?: currentList.dropLast(1).takeLast(RECENT_PHOTO_MESSAGES).lastOrNull { it.role == "user" && !it.imageBase64.isNullOrBlank() }?.imageBase64
-        // A plain request to log saved foods is done on the phone; the rest goes to the AI with what was found
-        val plan = if (imageBase64.isNullOrBlank() && trimmed.isNotBlank()) {
+        // Balaam's Donkey only does a quick local search for exact / very close saved-food matches.
+        // Anything else (or when Web search is on) goes straight to Claude with all its tools and no partial guesses.
+        val plan = if (!webResearch && imageBase64.isNullOrBlank() && trimmed.isNotBlank()) {
             runCatching { quickLog?.plan(trimmed, today(), clock()) }.getOrNull()
         } else null
         if (plan != null && plan.complete) {
@@ -164,8 +165,7 @@ class ChatRepository(
                 "next time I can log it here. To look up new foods from chat, add an AI key in Settings → Balaam's Donkey.")
             return
         }
-        runWebResearch(if (plan != null) question + "\n\n" + plan.noteForAssistant() else question,
-            priorMessages = currentList.dropLast(1), images = listOfNotNull(photo?.let { it to "image/jpeg" }))
+        runWebResearch(question, priorMessages = currentList.dropLast(1), images = listOfNotNull(photo?.let { it to "image/jpeg" }))
     }
 
     /** Logs [plan] from saved foods, asking first when the user wants that. No AI is involved. */

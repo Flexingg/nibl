@@ -127,7 +127,7 @@ class QuickLogChatTest {
         chat.sendMessage("log 2 eggs and a salmon fillet")
         assertEquals(1, requests.size)
         val body = requests.first()
-        assertTrue(body, body.contains("food_id egg") && body.contains("No saved food for"))
+        assertTrue(body, body.contains("log 2 eggs and a salmon fillet") && !body.contains("Found on the phone"))
         assertEquals("nothing logged on the phone", 0, entries().size)
         // Questions skip the phone entirely
         chat.sendMessage("how much protein is in an egg?")
