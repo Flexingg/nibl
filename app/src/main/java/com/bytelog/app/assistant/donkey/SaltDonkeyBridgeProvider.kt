@@ -36,6 +36,11 @@ class SaltDonkeyBridgeProvider : ContentProvider() {
             out.putString(EXTRA_ERROR, "Salt application context unavailable.")
             return out
         }
+        val caller = callingPackage
+        if (caller != null && caller !in ALLOWED_CALLERS) {
+            out.putString(EXTRA_ERROR, "Unauthorized caller: $caller")
+            return out
+        }
         val sharingEnabled = DonkeyBridgePrefs.isSharingEnabled(ctx)
         val app = ctx as? ByteLogApplication ?: run {
             out.putString(EXTRA_ERROR, "Salt application not initialized.")
@@ -179,6 +184,15 @@ class SaltDonkeyBridgeProvider : ContentProvider() {
         const val EXTRA_ARGS_JSON = "args_json"
         const val EXTRA_RESULT_JSON = "result_json"
         const val EXTRA_ERROR = "error"
+
+        private val ALLOWED_CALLERS = setOf(
+            "app.word",
+            "com.cor925.word",
+            "com.cor925.salt",
+            "com.bytelog.app",
+            "com.cor925.centsible",
+            "com.cor925.gauntlet",
+        )
     }
 }
 

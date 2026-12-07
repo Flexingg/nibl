@@ -251,6 +251,8 @@ class HomeLayoutUiTest {
         diary()
         waitFor { compose.onAllNodesWithText("BODYWEIGHT").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("BODYWEIGHT").performTouchInput { longClick() }
+        waitFor { compose.onAllNodesWithText("Customize home layout").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Customize home layout").performClick()
         waitFor { compose.onAllNodesWithText("Edit home").fetchSemanticsNodes().isNotEmpty() }
         shot("home_tiles_6_edit_mode")
         compose.onNodeWithContentDescription("Weight, Full width").performClick()

@@ -160,7 +160,7 @@ data class DailyHealthSnapshot(
 data class HealthSyncConfig(
     val syncActivitySteps: Boolean = true,
     val syncWeightBodyComp: Boolean = true,
-    val writeWeightToHealthConnect: Boolean = false,
+    val writeWeightToHealthConnect: Boolean = true,
     val syncSleep: Boolean = true,
     val syncHeartRateVitals: Boolean = true,
     val backgroundSyncEnabled: Boolean = false
@@ -508,6 +508,28 @@ class HealthConnectExtendedSync(
                             )
                             weightsImported++
                         }
+                    }
+                }
+
+                // 6b. Push local Salt weights in this range that aren't yet in Health Connect
+                if (cfg.writeWeightToHealthConnect && HealthPermission.getWritePermission(WeightRecord::class) in granted) {
+                    val startDate = from.atZone(z).toLocalDate()
+                    val endDate = to.atZone(z).toLocalDate()
+                    var d = startDate
+                    while (!d.isAfter(endDate)) {
+                        val dateStr = d.toString()
+                        if (dateStr !in latestWeightByDay) {
+                            val local = weightRepository.getWeightForDate(dateStr).first()
+                            if (local != null && local.weight > 0f) {
+                                val kg: Double = if (local.unit.equals("lbs", ignoreCase = true)) {
+                                    (local.weight / WeightRepository.KG_TO_LBS).toDouble()
+                                } else {
+                                    local.weight.toDouble()
+                                }
+                                writeWeightToHealthConnect(dateStr, kg, local.bodyFatPercentage?.toDouble())
+                            }
+                        }
+                        d = d.plusDays(1)
                     }
                 }
 

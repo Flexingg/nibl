@@ -717,9 +717,17 @@ private fun ToolbarIcon(icon: ImageVector, description: String, onClick: () -> U
 data class FabMenuItem(val label: String, val icon: ImageVector, val onClick: () -> Unit)
 
 /** FAB that opens a menu of actions springing out of it; the FAB turns into a round close button. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun DiaryFabMenu(expanded: Boolean, onExpandedChange: (Boolean) -> Unit, items: List<FabMenuItem>, modifier: Modifier = Modifier) {
+fun DiaryFabMenu(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    items: List<FabMenuItem>,
+    modifier: Modifier = Modifier,
+    onLongPress: (() -> Unit)? = null
+) {
     val cs = MaterialTheme.colorScheme
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val reduce = LocalReduceMotion.current
     val spec = if (reduce) spring<Float>(stiffness = 10_000f) else spatial()
     Box(modifier.fillMaxSize()) {
@@ -768,7 +776,7 @@ fun DiaryFabMenu(expanded: Boolean, onExpandedChange: (Boolean) -> Unit, items: 
             }
         }
         val open by animateFloatAsState(if (expanded) 1f else 0f, spec, label = "fab")
-        // The add button: its own round accent island beside the toolbar, glowing softly in the accent colour
+        // The add button: tap opens the menu, hold opens on-device voice logging with Balaam's Donkey
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
@@ -780,7 +788,16 @@ fun DiaryFabMenu(expanded: Boolean, onExpandedChange: (Boolean) -> Unit, items: 
                 .background(Brush.verticalGradient(listOf(lerp(cs.primary, Color.White, 0.12f), cs.primary)))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.05f))), CircleShape)
                 .touchGlow()
-                .clickable { onExpandedChange(!expanded) }
+                .combinedClickable(
+                    onClick = { onExpandedChange(!expanded) },
+                    onLongClick = onLongPress?.let { cb ->
+                        {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            onExpandedChange(false)
+                            cb()
+                        }
+                    }
+                )
                 .semantics { contentDescription = if (expanded) "Close menu" else "Add food" },
             contentAlignment = Alignment.Center
         ) {
@@ -797,7 +814,7 @@ fun DiaryFabMenu(expanded: Boolean, onExpandedChange: (Boolean) -> Unit, items: 
 fun fabActionIcon(action: com.bytelog.app.data.repository.FabAction): ImageVector = when (action) {
     com.bytelog.app.data.repository.FabAction.SETTINGS -> Icons.Default.Settings
     com.bytelog.app.data.repository.FabAction.FAMILY -> Icons.Default.Groups
-    com.bytelog.app.data.repository.FabAction.ASK -> Icons.Default.AutoAwesome
+    com.bytelog.app.data.repository.FabAction.ASK -> com.bytelog.app.ui.components.DonkeyIcons.Donkey
     com.bytelog.app.data.repository.FabAction.IMPORT -> Icons.AutoMirrored.Filled.MenuBook
     com.bytelog.app.data.repository.FabAction.PHOTO -> Icons.Default.PhotoCamera
     com.bytelog.app.data.repository.FabAction.SCAN -> Icons.Default.QrCodeScanner

@@ -64,6 +64,29 @@ class FamilyRepository(
     suspend fun share(email: String, canWrite: Boolean): Result<Unit> = backend.share(email, canWrite)
     suspend fun unshare(email: String): Result<Unit> = backend.unshare(email)
 
+    // ---- Shared Cor925 Friends ----
+    suspend fun myFriendCode(): Result<String?> = backend.myFriendCode()
+    suspend fun friends(): Result<List<Cor925Friend>> = backend.friends()
+    suspend fun incomingRequests(): Result<List<Cor925FriendRequest>> = backend.incomingRequests()
+    suspend fun sendFriendRequest(code: String): Result<Unit> = backend.sendFriendRequest(code)
+    suspend fun acceptFriendRequest(request: Cor925FriendRequest): Result<Unit> = backend.acceptFriendRequest(request)
+    suspend fun declineFriendRequest(request: Cor925FriendRequest): Result<Unit> = backend.declineFriendRequest(request)
+    suspend fun updateSaltGrants(friendUid: String, grants: SaltFriendGrants): Result<Unit> = backend.updateSaltGrants(friendUid, grants)
+    suspend fun removeFriend(friendUid: String): Result<Unit> = backend.removeFriend(friendUid)
+    suspend fun deleteMemberEntry(member: FamilyMember, entryId: String): Result<Unit> = backend.deleteMemberEntry(member, entryId)
+
+    /** Imports a family member's custom foods into the signed-in user's local food library (when they granted `foods`). */
+    suspend fun importMemberFoods(member: FamilyMember): Result<Int> = withContext(Dispatchers.IO) {
+        backend.sharedFoods(member).map { foods ->
+            var imported = 0
+            for (f in foods) {
+                foodRepository.rememberFood(f)
+                imported++
+            }
+            imported
+        }
+    }
+
     /**
      * Sends [entries] (one meal of the signed-in user) to people. Each person with a share gets every item scaled to
      * their percent in their own diary, on the same day and meal. In SPLIT mode the user's own items shrink to their

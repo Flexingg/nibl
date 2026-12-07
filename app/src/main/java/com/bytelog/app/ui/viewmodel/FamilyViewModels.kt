@@ -34,6 +34,12 @@ data class FamilyState(
     val myShares: List<com.bytelog.app.data.family.FamilyShare> = emptyList(),
     val shareError: String? = null,
     val sharing: Boolean = false,
+    // Shared Cor925 Friends (same friends as Word & Gauntlet)
+    val friendCode: String? = null,
+    val friends: List<com.bytelog.app.data.family.Cor925Friend> = emptyList(),
+    val incomingRequests: List<com.bytelog.app.data.family.Cor925FriendRequest> = emptyList(),
+    val friendMessage: String? = null,
+    val friendBusy: Boolean = false,
 )
 
 /** Everyone who shares their diary with the signed-in user, and today's numbers for each. Shared by all pages. */
@@ -49,6 +55,15 @@ class FamilyViewModel(private val repo: FamilyRepository) : ViewModel() {
             repo.myShares()
                 .onSuccess { list -> _state.update { it.copy(myShares = list, shareError = null) } }
                 .onFailure { e -> _state.update { it.copy(shareError = e.message) } }
+        }
+        viewModelScope.launch {
+            repo.myFriendCode().onSuccess { code -> _state.update { it.copy(friendCode = code) } }
+        }
+        viewModelScope.launch {
+            repo.friends().onSuccess { list -> _state.update { it.copy(friends = list) } }
+        }
+        viewModelScope.launch {
+            repo.incomingRequests().onSuccess { list -> _state.update { it.copy(incomingRequests = list) } }
         }
     }
 
@@ -67,6 +82,54 @@ class FamilyViewModel(private val repo: FamilyRepository) : ViewModel() {
         viewModelScope.launch {
             repo.unshare(email).onFailure { e -> _state.update { it.copy(shareError = e.message) } }
             loadShares()
+        }
+    }
+
+    fun sendFriendRequest(code: String, onDone: (Boolean) -> Unit = {}) {
+        _state.update { it.copy(friendBusy = true, friendMessage = null) }
+        viewModelScope.launch {
+            val r = repo.sendFriendRequest(code)
+            _state.update {
+                it.copy(
+                    friendBusy = false,
+                    friendMessage = r.fold({ "Friend request sent!" }, { e -> e.message ?: "Couldn't send request" }),
+                )
+            }
+            onDone(r.isSuccess)
+        }
+    }
+
+    fun acceptFriendRequest(req: com.bytelog.app.data.family.Cor925FriendRequest) {
+        viewModelScope.launch {
+            repo.acceptFriendRequest(req).onFailure { e -> _state.update { it.copy(friendMessage = e.message) } }
+            refresh()
+        }
+    }
+
+    fun declineFriendRequest(req: com.bytelog.app.data.family.Cor925FriendRequest) {
+        viewModelScope.launch {
+            repo.declineFriendRequest(req).onFailure { e -> _state.update { it.copy(friendMessage = e.message) } }
+            loadShares()
+        }
+    }
+
+    fun updateSaltGrants(friendUid: String, grants: com.bytelog.app.data.family.SaltFriendGrants) {
+        // Optimistic update so switches feel instant
+        _state.update { st ->
+            st.copy(friends = st.friends.map { if (it.uid == friendUid) it.copy(myGrants = grants) else it })
+        }
+        viewModelScope.launch {
+            repo.updateSaltGrants(friendUid, grants).onFailure { e ->
+                _state.update { it.copy(friendMessage = e.message ?: "Couldn't update permissions") }
+                loadShares()
+            }
+        }
+    }
+
+    fun removeFriend(friendUid: String) {
+        viewModelScope.launch {
+            repo.removeFriend(friendUid).onFailure { e -> _state.update { it.copy(friendMessage = e.message) } }
+            refresh()
         }
     }
 
@@ -90,7 +153,7 @@ class FamilyViewModel(private val repo: FamilyRepository) : ViewModel() {
         }.mapNotNull { it.await() }.toMap().let { map -> _state.update { it.copy(today = map) } }
     }
 
-    /** Shares one meal with family members; [onDone] gets what happened for each of them. */
+    /** Shares one meal with family & friends; [onDone] gets what happened for each of them. */
     fun share(entries: List<FoodEntry>, shares: List<Share>, mode: ShareMode, onDone: (List<ShareOutcome>) -> Unit) {
         viewModelScope.launch {
             val outcomes = repo.shareMeal(entries, shares, mode)
@@ -151,6 +214,31 @@ class MemberViewModel(
             val name = type?.name ?: mealName
             repo.copyToMe(entries, LocalDate.now().toString(), type?.id ?: mealName.lowercase(), name)
             onDone("Copied ${entries.size} item${if (entries.size == 1) "" else "s"} to your $name today")
+        }
+    }
+
+    /** Imports their custom foods into the user's library when they've opted into sharing foods & recipes. */
+    fun importTheirFoods(onDone: (String) -> Unit) {
+        val member = _state.value.member ?: return
+        viewModelScope.launch {
+            repo.importMemberFoods(member).fold(
+                onSuccess = { n -> onDone(if (n == 0) "No custom foods to import yet" else "Imported $n food${if (n == 1) "" else "s"} from ${member.displayName}") },
+                onFailure = { e -> onDone(e.message ?: "Couldn't import foods") },
+            )
+        }
+    }
+
+    /** Removes an entry from a family member's diary when they've opted into `editDiary`. */
+    fun deleteEntryForMember(entry: FoodEntry, onDone: (String) -> Unit) {
+        val member = _state.value.member ?: return
+        viewModelScope.launch {
+            repo.deleteMemberEntry(member, entry.id).fold(
+                onSuccess = {
+                    onDone("Removed ${entry.foodName} from ${member.displayName}'s diary")
+                    load()
+                },
+                onFailure = { e -> onDone(e.message ?: "Couldn't edit their diary") },
+            )
         }
     }
 }

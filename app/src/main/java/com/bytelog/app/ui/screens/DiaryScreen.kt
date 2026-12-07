@@ -323,6 +323,8 @@ fun DiaryScreen(
     }
     val toolbarScroll = remember { com.bytelog.app.ui.diary.ToolbarScrollState() }
     var fabMenuOpen by remember { mutableStateOf(false) }
+    var showVoiceLog by remember { mutableStateOf(false) }
+    var heldTile by remember { mutableStateOf<com.bytelog.app.data.repository.HomeTile?>(null) }
     androidx.activity.compose.BackHandler(enabled = fabMenuOpen) { fabMenuOpen = false }
     val allWeights by viewModel.allWeights.collectAsState()
     val recentWeights = remember(allWeights, selectedDate, weightUnit) {
@@ -844,10 +846,10 @@ fun DiaryScreen(
             ownCard = !bare,
             stripHeight = if (isHero && foldedSpan == 4) 64.dp else 54.dp,
             // Half and small tiles take a long press themselves; water's drink button has its own
-            onLongPress = if (!full || tile == com.bytelog.app.data.repository.HomeTile.WATER) null else startEditing,
+            onLongPress = if (!full || tile == com.bytelog.app.data.repository.HomeTile.WATER) null else ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); heldTile = tile }),
             expanded = {
                 when {
-                    !full -> com.bytelog.app.ui.dashboard.SummaryTile(tileFaceFor(placed), placed.size, onLongClick = startEditing, height = tileHeight, selected = tile == expandedTile)
+                    !full -> com.bytelog.app.ui.dashboard.SummaryTile(tileFaceFor(placed), placed.size, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); heldTile = tile }, height = tileHeight, selected = tile == expandedTile)
                     tile == com.bytelog.app.data.repository.HomeTile.CALORIES -> com.bytelog.app.ui.diary.HeroMacros(dailySummary)
                     tile == com.bytelog.app.data.repository.HomeTile.WATER -> waterExpanded()
                     tile == com.bytelog.app.data.repository.HomeTile.WEIGHT -> weightExpanded()
@@ -1031,7 +1033,10 @@ fun DiaryScreen(
                             item(key = first.tile.key) {
                                 Box(
                                     Modifier.homeItem(this, listState, first.tile.key)
-                                        .longPressToEdit(first.tile != com.bytelog.app.data.repository.HomeTile.WATER, startEditing)
+                                        .longPressToEdit(first.tile != com.bytelog.app.data.repository.HomeTile.WATER) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            heldTile = first.tile
+                                        }
                                 ) { fullTile(first.tile) }
                             }
                         }
@@ -1042,7 +1047,10 @@ fun DiaryScreen(
                                 com.bytelog.app.ui.dashboard.TileRow(row.map { it.size.span }, Modifier.homeItem(this, listState, rowKey)) {
                                     val h = com.bytelog.app.ui.dashboard.rowHeight(row.map { it.size })
                                     row.forEach { t ->
-                                        com.bytelog.app.ui.dashboard.SummaryTile(tileFaceFor(t), t.size, onLongClick = startEditing, height = h, selected = t.tile == expandedTile)
+                                        com.bytelog.app.ui.dashboard.SummaryTile(tileFaceFor(t), t.size, onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            heldTile = t.tile
+                                        }, height = h, selected = t.tile == expandedTile)
                                     }
                                 }
                             }
@@ -1121,6 +1129,7 @@ fun DiaryScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 fabMenuOpen = it
             },
+            onLongPress = { showVoiceLog = true },
             items = com.bytelog.app.ui.diary.diaryMenuItems(
                 layout = fabMenuLayout,
                 handlers = buildMap {
@@ -1145,6 +1154,187 @@ fun DiaryScreen(
         snackbarHostState = snackbarHostState, scope = scope, entryPhotos = entryPhotos, onEditFood = onEditFood,
         onOpenRecipe = onOpenRecipe, onImportRecipe = onImportRecipe
     )
+
+    if (showVoiceLog) {
+        com.bytelog.app.ui.components.VoiceLogSheet(
+            selectedDate = selectedDate,
+            onDismiss = { showVoiceLog = false },
+            onLogged = { msg ->
+                showVoiceLog = false
+                scope.launch { snackbarHostState.showSnackbar(msg) }
+            },
+            onAskDonkey = {
+                showVoiceLog = false
+                onNavigateToChat()
+            }
+        )
+    }
+
+    heldTile?.let { tile ->
+        val currentMeal = quickLogMeal ?: mealTypes.firstOrNull() ?: com.bytelog.app.data.local.model.MealType.DEFAULT_MEAL_TYPES.first()
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val actions: List<com.bytelog.app.ui.dashboard.TileHoldAction> = when (tile) {
+            com.bytelog.app.data.repository.HomeTile.CALORIES -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Add food to ${currentMeal.name}", "Jump straight to search", Icons.Default.Add, ByteTomato) {
+                    onNavigateToSearch(currentMeal.id, currentMeal.name, selectedDate)
+                },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Adjust daily goals", "Calories & macro targets", Icons.Default.Tune, MacroProtein) {
+                    showGoalAdjustDialog = true
+                },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Ask ${com.bytelog.app.Brand.ASSISTANT} what fits", "Suggestions for remaining macros", com.bytelog.app.ui.components.DonkeyIcons.Donkey, MacroCarbs) {
+                    com.bytelog.app.quick.ChatDraft.pending.value = "What should I eat to hit my remaining calories and protein today?"
+                    onNavigateToChat()
+                }
+            )
+            com.bytelog.app.data.repository.HomeTile.WEIGHT -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Log weight now", "Record today's scale reading", Icons.Default.Add, ByteTomato) {
+                    showWeightDialog = true
+                },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open weight reports", "Trends & adaptive TDEE", Icons.Default.Star, MacroProtein) {
+                    onOpenReports()
+                }
+            )
+            com.bytelog.app.data.repository.HomeTile.WEEKLY_REVIEW -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Ask ${com.bytelog.app.Brand.ASSISTANT} to review my week", "Get a coaching recap", com.bytelog.app.ui.components.DonkeyIcons.Donkey, MacroProtein) {
+                    com.bytelog.app.quick.ChatDraft.pending.value = "Review my last 7 days of calories, protein, and weight."
+                    onNavigateToChat()
+                },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Dismiss for this week", "Hide until next Sunday", Icons.Default.Delete, ByteCreamMuted) {
+                    weeklyReview?.let { viewModel.dismissWeeklyReview(it) }
+                }
+            )
+            com.bytelog.app.data.repository.HomeTile.FASTING -> {
+                val activeFast = fastingRepository?.activeFast?.value
+                val fastPrefs = fastingRepository?.preferences?.value
+                buildList {
+                    if (fastingRepository != null) {
+                        if (activeFast == null) {
+                            add(com.bytelog.app.ui.dashboard.TileHoldAction("Start fast now", "Begins your default fasting protocol", Icons.Default.Add, ByteTomato) {
+                                val proto = com.bytelog.app.data.fasting.FastingProtocol.fromCode(fastPrefs?.defaultProtocol ?: "16:8")
+                                val now = java.time.Instant.now()
+                                val target = now.plusSeconds(((fastPrefs?.targetFastingHours ?: 16f) * 3600f).toLong())
+                                scope.launch {
+                                    fastingRepository.startFast(now.toString(), target.toString(), proto.code)
+                                    snackbarHostState.showSnackbar("Started ${proto.code} fast")
+                                }
+                            })
+                        } else {
+                            add(com.bytelog.app.ui.dashboard.TileHoldAction("End fast now", "Finish current fast", Icons.Default.Check, MacroProtein) {
+                                scope.launch {
+                                    fastingRepository.endFast(activeFast.id, java.time.Instant.now().toString(), activeFast.startTime, activeFast.targetEndTime, activeFast.fastingType)
+                                    snackbarHostState.showSnackbar("Fast completed")
+                                }
+                            })
+                        }
+                    }
+                    add(com.bytelog.app.ui.dashboard.TileHoldAction("Open Fasting", "Timer, history & presets", Icons.Default.History, MacroCarbs) { onOpenFasting() })
+                }
+            }
+            com.bytelog.app.data.repository.HomeTile.CAFFEINE -> buildList {
+                if (caffeineRepository != null) {
+                    val latest = caffeineRepository.latestItem.value
+                    val drinkName = latest?.name ?: "Drip Coffee"
+                    val drinkMg = latest?.mg ?: 95f
+                    add(com.bytelog.app.ui.dashboard.TileHoldAction("Quick-log $drinkName", "${drinkMg.roundToInt()} mg caffeine", Icons.Default.Add, ByteTomato) {
+                        val nowHHmm = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                        scope.launch {
+                            caffeineRepository.logCaffeine(drinkName, drinkMg, nowHHmm, selectedDate, currentMeal.id)
+                            snackbarHostState.showSnackbar("Logged $drinkName (${drinkMg.roundToInt()} mg)")
+                        }
+                    })
+                }
+                add(com.bytelog.app.ui.dashboard.TileHoldAction("Open Caffeine", "Decay curve & bedtime target", Icons.Default.Star, MacroCarbs) { onOpenCaffeine() })
+            }
+            com.bytelog.app.data.repository.HomeTile.REPORTS -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Reports", "Nutrition, exercise & body charts", Icons.Default.Star, ByteTomato) { onOpenReports() },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Ask ${com.bytelog.app.Brand.ASSISTANT} for insights", "Summarize recent trends", com.bytelog.app.ui.components.DonkeyIcons.Donkey, MacroProtein) {
+                    com.bytelog.app.quick.ChatDraft.pending.value = "Summarize my nutrition and weight trends over the last 2 weeks."
+                    onNavigateToChat()
+                }
+            )
+            com.bytelog.app.data.repository.HomeTile.PROGRESS_PHOTOS -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Progress Photos", "Take or compare photos", Icons.Default.Add, ByteTomato) { onOpenProgressPhotos() }
+            )
+            com.bytelog.app.data.repository.HomeTile.HEALTH_CONNECT -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Sync Health Connect now", "Pull & push nutrition, water & weight", Icons.Default.Sync, MacroProtein) {
+                    val app = ctx.applicationContext as? com.bytelog.app.ByteLogApplication
+                    scope.launch {
+                        app?.healthConnectExtendedSync?.syncRecent(days = 7)
+                        snackbarHostState.showSnackbar("Health Connect synced")
+                    }
+                },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Health Connect", "Permissions & metric toggles", Icons.Default.Settings, ByteCreamMuted) { onOpenHealthConnect() }
+            )
+            com.bytelog.app.data.repository.HomeTile.LEFTOVERS -> buildList {
+                activeBatches.firstOrNull()?.let { firstBatch ->
+                    add(com.bytelog.app.ui.dashboard.TileHoldAction("Open ${firstBatch.batch.name}", "Log a portion from the fridge", Icons.Default.RestaurantMenu, ByteTomato) {
+                        overlays.openBatch = firstBatch
+                    })
+                }
+                add(com.bytelog.app.ui.dashboard.TileHoldAction("Create recipe / batch", "Build a new meal prep batch", Icons.Default.Add, MacroProtein) {
+                    showRecipeBuilderSheet = true
+                })
+            }
+            com.bytelog.app.data.repository.HomeTile.FAMILY -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Friends & Family", "Manage Cor925 friends & sharing", Icons.Default.Groups, ByteTomato) { onOpenFamily() },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Refresh family diaries", "Fetch latest shared entries", Icons.Default.Sync, MacroProtein) {
+                    familyViewModel?.refresh()
+                    scope.launch { snackbarHostState.showSnackbar("Refreshing Friends & Family…") }
+                }
+            )
+            com.bytelog.app.data.repository.HomeTile.PLANNED -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Meal Planner", "Edit planned foods for today", Icons.Default.Edit, ByteTomato) { onOpenPlanner() },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Shopping List", "Groceries for your planned meals", Icons.Default.CheckCircle, MacroProtein) { onOpenShoppingList() }
+            )
+            com.bytelog.app.data.repository.HomeTile.MEAL_PLAN -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Meal Planner", "View & edit the week ahead", Icons.Default.Edit, ByteTomato) { onOpenPlanner() },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Plan week with ${com.bytelog.app.Brand.ASSISTANT}", "Generate a macro-fitted meal plan", com.bytelog.app.ui.components.DonkeyIcons.Donkey, MacroProtein) {
+                    com.bytelog.app.quick.ChatDraft.pending.value = "Build me a 5-day high-protein meal plan matching my goals."
+                    onNavigateToChat()
+                },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Shopping List", "See ingredients to buy", Icons.Default.CheckCircle, MacroCarbs) { onOpenShoppingList() }
+            )
+            com.bytelog.app.data.repository.HomeTile.SHOPPING -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Shopping List", "Add or check off groceries", Icons.Default.CheckCircle, ByteTomato) { onOpenShoppingList() },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Meal Planner", "Update meals feeding this list", Icons.Default.Edit, MacroProtein) { onOpenPlanner() }
+            )
+            com.bytelog.app.data.repository.HomeTile.WHAT_FITS -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Ask ${com.bytelog.app.Brand.ASSISTANT} for ideas", "Custom snack or meal for remaining macros", com.bytelog.app.ui.components.DonkeyIcons.Donkey, MacroProtein) {
+                    com.bytelog.app.quick.ChatDraft.pending.value = "Give me 3 quick high-protein ideas that fit my remaining macros today."
+                    onNavigateToChat()
+                },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Search foods", "Log to ${currentMeal.name}", Icons.Default.Search, ByteTomato) {
+                    onNavigateToSearch(currentMeal.id, currentMeal.name, selectedDate)
+                }
+            )
+            com.bytelog.app.data.repository.HomeTile.QUICK_LOG -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Copy yesterday's ${currentMeal.name}", "One-tap repeat from yesterday", Icons.Default.History, ByteTomato) {
+                    viewModel.copyMealFromYesterday(currentMeal.name)
+                },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Open Meal Templates", "Log or manage saved meals", Icons.Default.BookmarkAdd, MacroProtein) {
+                    templateTargetMeal = DisplayMealGroup(currentMeal.id, currentMeal.name, 0f, emptyList(), currentMeal.defaultHour)
+                    showTemplatesSheet = true
+                }
+            )
+            com.bytelog.app.data.repository.HomeTile.TRENDS -> listOf(
+                com.bytelog.app.ui.dashboard.TileHoldAction("Switch to 7 / 30 / 90 days", "Cycle chart window", Icons.Default.History, MacroCarbs) {
+                    val next = when (viewModel.selectedChartRangeDays.value) { 7 -> 30; 30 -> 90; else -> 7 }
+                    viewModel.setChartRange(next)
+                    scope.launch { snackbarHostState.showSnackbar("Trends range: $next days") }
+                },
+                com.bytelog.app.ui.dashboard.TileHoldAction("Adjust calorie goals", "Review adaptive TDEE & target", Icons.Default.Tune, MacroProtein) {
+                    showGoalAdjustDialog = true
+                }
+            )
+            else -> emptyList()
+        }
+        com.bytelog.app.ui.dashboard.HomeTileHoldSheet(
+            tile = tile,
+            actions = actions,
+            onCustomizeHome = startEditing,
+            onDismiss = { heldTile = null }
+        )
+    }
 
     // A widget asked to share a meal: open the sheet for it once that meal shows up in the day
     LaunchedEffect(openShareFor, loggedMealGroups) {

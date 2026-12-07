@@ -90,8 +90,8 @@ fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (
         containerColor = Color.Transparent,
         topBar = {
             ScreenHeader(
-                title = "Family",
-                subtitle = if (s.members.isEmpty()) "Share diaries with the people you cook for" else "${s.members.size} ${if (s.members.size == 1) "person shares" else "people share"} their diary with you",
+                title = "Friends & Family",
+                subtitle = if (s.members.isEmpty()) "Shared with Word & Cor925 apps" else "${s.members.size} ${if (s.members.size == 1) "person shares" else "people share"} with you",
                 onBack = onBack,
                 fraction = rememberScrollFraction(list),
                 actions = {
@@ -127,6 +127,7 @@ fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (
                         MemberCard(m, s.today[m.userId], Modifier.popIn(m.userId, popped, (i.coerceAtMost(6) * 40).toLong())) { onOpenMember(m.userId) }
                     }
                 }
+                item("cor925-friends") { Cor925FriendsCard(s, viewModel) }
                 item("share-mine") { ShareMyDiaryCard(s, viewModel) }
             }
             return@Scaffold
@@ -269,16 +270,30 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit) {
                 }
                 day != null -> {
                     item(key = "totals") { DayTotals(day, x.protein, x.carbs, x.fat) }
+                    if (member?.permissions?.get("can_use_foods") == true) {
+                        item(key = "import-foods") {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { viewModel.importTheirFoods { msg -> scope.launch { snackbar.showSnackbar(msg) } } },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Sync ${member.displayName}'s foods & recipes to my library")
+                            }
+                        }
+                    }
                     if (s.week.isNotEmpty()) item(key = "week") { WeekBars(s.week, day.goals?.calories) }
                     val groups = day.entries.groupBy { it.mealName }.toList()
                     if (groups.isEmpty()) item(key = "empty") {
                         Text("Nothing logged on ${describe(s.date).lowercase()}.", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
                     }
+                    val canEditDiary = member?.permissions?.get("can_edit_diary") == true
                     items(groups.size, key = { "meal_${groups[it].first}" }) { i ->
                         val (mealName, entries) = groups[i]
-                        MealBlock(mealName, entries) {
-                            viewModel.copyMealToMe(mealName, entries) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
-                        }
+                        MealBlock(
+                            mealName = mealName,
+                            entries = entries,
+                            onCopyToMe = { viewModel.copyMealToMe(mealName, entries) { msg -> scope.launch { snackbar.showSnackbar(msg) } } },
+                            onDeleteEntry = if (canEditDiary) ({ e -> viewModel.deleteEntryForMember(e) { msg -> scope.launch { snackbar.showSnackbar(msg) } } }) else null
+                        )
                     }
                 }
             }
@@ -345,7 +360,12 @@ private fun WeekBars(week: List<Pair<String, Float?>>, goal: Float?) {
 }
 
 @Composable
-private fun MealBlock(mealName: String, entries: List<FoodEntry>, onCopyToMe: () -> Unit) {
+private fun MealBlock(
+    mealName: String,
+    entries: List<FoodEntry>,
+    onCopyToMe: () -> Unit,
+    onDeleteEntry: ((FoodEntry) -> Unit)? = null
+) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -368,6 +388,9 @@ private fun MealBlock(mealName: String, entries: List<FoodEntry>, onCopyToMe: ()
                     Text("${com.bytelog.app.ui.logging.Portion(e.quantity, e.unit).label} • P ${e.protein.roundToInt()} C ${e.carbs.roundToInt()} F ${e.fat.roundToInt()}", color = cs.onSurfaceVariant, fontSize = 12.sp)
                 }
                 Text("${e.calories.roundToInt()} kcal", color = cs.primary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                if (onDeleteEntry != null) {
+                    TextButton(onClick = { onDeleteEntry(e) }) { Text("Remove", color = cs.error, fontSize = 12.sp) }
+                }
             }
         }
     }
@@ -383,6 +406,100 @@ private fun describe(date: String): String {
     }
 }
 
+/** Shared Cor925 Friends (same friends & friend codes as Word): add friends, add to family, and set opt-in Salt grants. */
+@Composable
+private fun Cor925FriendsCard(s: com.bytelog.app.ui.viewmodel.FamilyState, viewModel: FamilyViewModel) {
+    val cs = MaterialTheme.colorScheme
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var codeInput by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainer).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Cor925 Friends", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Friends you add here are shared with Word and other Cor925 apps. Toggle which friends are Family and what they can access in Salt.",
+            color = cs.onSurfaceVariant, fontSize = 13.sp
+        )
+
+        s.friendCode?.let { code ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("YOUR FRIEND CODE", color = cs.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Text(code, color = cs.primary, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                }
+                TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(code)) }) { Text("Copy") }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedTextField(
+                value = codeInput,
+                onValueChange = { codeInput = it.uppercase().take(8) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                label = { Text("Add friend by 8-char code") }
+            )
+            androidx.compose.material3.Button(
+                onClick = { viewModel.sendFriendRequest(codeInput) { ok -> if (ok) codeInput = "" } },
+                enabled = codeInput.trim().length == 8 && !s.friendBusy
+            ) { Text(if (s.friendBusy) "…" else "Add") }
+        }
+        s.friendMessage?.let { Text(it, color = cs.primary, fontSize = 12.5.sp) }
+
+        if (s.incomingRequests.isNotEmpty()) {
+            Text("PENDING REQUESTS", color = cs.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            s.incomingRequests.forEach { req ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(req.fromName, color = cs.onSurface, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { viewModel.declineFriendRequest(req) }) { Text("Decline", color = cs.onSurfaceVariant) }
+                    TextButton(onClick = { viewModel.acceptFriendRequest(req) }) { Text("Accept") }
+                }
+            }
+        }
+
+        if (s.friends.isNotEmpty()) {
+            Text("YOUR FRIENDS (${s.friends.size})", color = cs.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            s.friends.forEach { friend ->
+                val g = friend.myGrants
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainerHigh).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(friend.displayName, color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            if (g.family) Text("In your Salt Family", color = cs.primary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(onClick = {
+                            val next = if (g.family) com.bytelog.app.data.family.SaltFriendGrants() else com.bytelog.app.data.family.SaltFriendGrants.ALL_FAMILY
+                            viewModel.updateSaltGrants(friend.uid, next)
+                        }) {
+                            Text(if (g.family) "Remove from Family" else "Add to Family", fontSize = 12.sp)
+                        }
+                    }
+                    GrantToggle("See all my diary", g.viewDiary) { viewModel.updateSaltGrants(friend.uid, g.copy(viewDiary = it)) }
+                    GrantToggle("Edit my diary", g.editDiary) { viewModel.updateSaltGrants(friend.uid, g.copy(editDiary = it, viewDiary = if (it) true else g.viewDiary)) }
+                    GrantToggle("Split meals with me", g.splitMeals) { viewModel.updateSaltGrants(friend.uid, g.copy(splitMeals = it)) }
+                    GrantToggle("Use my foods, meals & recipes", g.foods) { viewModel.updateSaltGrants(friend.uid, g.copy(foods = it)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GrantToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
 /** Google Play build: who sees the user's own diary, and adding someone by email. */
 @Composable
 private fun ShareMyDiaryCard(s: com.bytelog.app.ui.viewmodel.FamilyState, viewModel: FamilyViewModel) {
@@ -393,10 +510,9 @@ private fun ShareMyDiaryCard(s: com.bytelog.app.ui.viewmodel.FamilyState, viewMo
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainer).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("Share my diary", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text("Share by email (legacy)", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Text(
-            "People you add see your day in their Family page (they need Salt and a Cor925 account with this email). " +
-                "With \"Can add food\" on, they can also send you meals.",
+            "You can also share your diary directly with a Cor925 email address.",
             color = cs.onSurfaceVariant, fontSize = 13.sp
         )
         s.myShares.forEach { share ->

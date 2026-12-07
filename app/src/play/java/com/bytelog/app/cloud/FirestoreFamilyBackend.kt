@@ -1,11 +1,15 @@
 package com.bytelog.app.cloud
 
+import com.bytelog.app.data.family.Cor925Friend
+import com.bytelog.app.data.family.Cor925FriendRequest
 import com.bytelog.app.data.family.FamilyBackend
 import com.bytelog.app.data.family.FamilyShare
 import com.bytelog.app.data.family.FamilySplit
+import com.bytelog.app.data.family.SaltFriendGrants
 import com.bytelog.app.data.family.Share
 import com.bytelog.app.data.family.ShareOutcome
 import com.bytelog.app.data.local.model.FoodEntry
+import com.bytelog.app.data.local.model.FoodItem
 import com.bytelog.app.data.remote.FamilyMember
 import com.bytelog.app.data.remote.UserMacroGoals
 import com.google.firebase.Timestamp
@@ -15,28 +19,36 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
+import java.security.SecureRandom
 import java.util.Date
 import java.util.UUID
 
 /**
- * Family sharing over the Cor925 account (Google Play build). The owner of a diary lists who may see it:
- * `users/{owner}/apps/salt/family/{email}` = `{ email, canWrite, ownerUid, ownerName, ownerEmail, updated }`, the
- * document id being the person's email in lower case. The people it is shared with find those documents with a
- * collection-group query on `email`, and the Firestore rules (cor925 repo) let them read the owner's `entries` and
- * settings document, and add entries when `canWrite` is true. What they add reaches the owner through the normal sync.
+ * Family & shared Cor925 Friends over Firestore (Google Play build).
+ *
+ * Uses the exact same Cor925 Friends collections as Word & Gauntlet:
+ * - `profiles/{uid}` (`displayName`, `photoURL`, `friendCode`, `updated`)
+ * - `friendCodes/{code}` (`uid`, `created`)
+ * - `friendRequests/{from}_{to}` (`from`, `to`, `fromName`, `fromPhoto`, `created`)
+ * - `users/{uid}/friends/{fid}` (`since`, `name`, `photoURL`, `grants: { word?, gauntlet?, salt? }`)
+ *
+ * Also stays backwards-compatible with legacy email-based `users/{owner}/apps/salt/family/{email}` shares.
  */
 internal class FirestoreFamilyBackend(
     private val accounts: AccountManager,
     private val firestore: () -> FirebaseFirestore = { PlayFirebase.firestore },
 ) : FamilyBackend {
     override val managesShares = true
-    override val howToJoin = "Family members appear here once they share their Salt diary with your email " +
-        "(Family › Share my diary). Share yours the same way: they then see your day and can send you meals."
+    override val howToJoin = "Add friends with their Cor925 Friend Code (shared with Word!) or share by email below. " +
+        "Each friend chooses what to share: view diary, edit diary, split meals, or use foods & recipes."
 
-    private fun me() = accounts.account.value ?: throw IllegalStateException("Sign in to your Cor925 account (Settings) to use Family")
+    private fun me() = accounts.account.value ?: throw IllegalStateException("Sign in to your Cor925 account (Settings) to use Friends & Family")
 
     private fun appDoc(uid: String): DocumentReference =
         firestore().collection("users").document(uid).collection("apps").document(Cor925.APP_KEY)
+
+    private fun friendsCol(uid: String) =
+        firestore().collection("users").document(uid).collection("friends")
 
     private suspend fun <T> io(block: suspend () -> T): Result<T> = runCatching {
         if (!accounts.isAvailable) throw IllegalStateException("Cor925 accounts aren't set up in this build yet")
@@ -44,21 +56,63 @@ internal class FirestoreFamilyBackend(
     }
 
     override suspend fun members(): Result<List<FamilyMember>> = io {
-        val email = me().email?.lowercase() ?: throw IllegalStateException("Your account has no email address")
-        firestore().collectionGroup(FAMILY).whereEqualTo("email", email).get().await().documents
-            .filter { it.getBoolean("deleted") != true }
-            .mapNotNull { d ->
-                val owner = d.getString("ownerUid") ?: d.reference.parent.parent?.parent?.parent?.id ?: return@mapNotNull null
-                val canWrite = d.getBoolean("canWrite") == true
-                FamilyMember(
-                    userId = owner,
-                    name = d.getString("ownerName").orEmpty(),
-                    email = d.getString("ownerEmail"),
-                    permissions = mapOf("can_manage_diary" to canWrite, "can_view_reports" to true),
-                )
+        val current = me()
+        val byUid = linkedMapOf<String, FamilyMember>()
+
+        // 1. Legacy email-based family shares
+        current.email?.lowercase()?.let { email ->
+            runCatching {
+                firestore().collectionGroup(FAMILY).whereEqualTo("email", email).get().await().documents
+                    .filter { it.getBoolean("deleted") != true }
+                    .forEach { d ->
+                        val owner = d.getString("ownerUid") ?: d.reference.parent.parent?.parent?.parent?.id ?: return@forEach
+                        val canWrite = d.getBoolean("canWrite") == true
+                        byUid[owner] = FamilyMember(
+                            userId = owner,
+                            name = d.getString("ownerName").orEmpty(),
+                            email = d.getString("ownerEmail"),
+                            permissions = mapOf(
+                                "can_manage_diary" to canWrite,
+                                "can_view_reports" to true,
+                                "is_family" to true,
+                            ),
+                        )
+                    }
             }
-            .distinctBy { it.userId }
-            .sortedBy { it.displayName.lowercase() }
+        }
+
+        // 2. Shared Cor925 Friends who granted Salt permissions (family, viewDiary, editDiary, splitMeals, foods)
+        runCatching {
+            val myFriends = friendsCol(current.uid).get().await().documents
+            for (doc in myFriends) {
+                val fid = doc.id
+                val theirSide = runCatching { friendsCol(fid).document(current.uid).get().await() }.getOrNull()
+                val theirGrants = theirSide?.saltGrants() ?: SaltFriendGrants()
+                if (theirGrants.family || theirGrants.viewDiary || theirGrants.editDiary || theirGrants.splitMeals || theirGrants.foods) {
+                    val name = doc.getString("name").orEmpty().ifBlank {
+                        runCatching { firestore().collection("profiles").document(fid).get().await().getString("displayName") }.getOrNull().orEmpty()
+                    }
+                    val existing = byUid[fid]
+                    val canWrite = theirGrants.editDiary || theirGrants.splitMeals || (existing?.canWriteDiary == true)
+                    val canView = theirGrants.viewDiary || theirGrants.editDiary || (existing?.canViewDiary == true)
+                    byUid[fid] = FamilyMember(
+                        userId = fid,
+                        name = name.ifBlank { existing?.name.orEmpty() },
+                        email = existing?.email,
+                        permissions = mapOf(
+                            "can_manage_diary" to canWrite,
+                            "can_view_reports" to canView,
+                            "can_edit_diary" to theirGrants.editDiary,
+                            "can_use_foods" to theirGrants.foods,
+                            "is_family" to (theirGrants.family || (existing?.permissions?.get("is_family") == true)),
+                            "can_split_meals" to (theirGrants.splitMeals || theirGrants.editDiary),
+                        ),
+                    )
+                }
+            }
+        }
+
+        byUid.values.sortedBy { it.displayName.lowercase() }
     }
 
     override suspend fun entries(member: FamilyMember, date: String): Result<List<FoodEntry>> = io {
@@ -82,7 +136,7 @@ internal class FirestoreFamilyBackend(
 
     override suspend fun sendMeal(entries: List<FoodEntry>, shares: List<Share>): List<ShareOutcome> = shares.mapNotNull { share ->
         val member = share.member ?: return@mapNotNull null
-        if (!member.canWriteDiary) return@mapNotNull ShareOutcome(member, share.percent, 0, "${member.displayName} hasn't allowed you to add to their diary")
+        if (!member.canWriteDiary) return@mapNotNull ShareOutcome(member, share.percent, 0, "${member.displayName} hasn't allowed you to split or add meals")
         val sent = io {
             val col = appDoc(member.userId).collection("entries")
             val batch = firestore().batch()
@@ -124,10 +178,170 @@ internal class FirestoreFamilyBackend(
         Unit
     }
 
+    // ---- Shared Cor925 Friends (same collections & rules as Word) ----
+
+    override suspend fun myFriendCode(): Result<String?> = io {
+        val u = me()
+        val profileRef = firestore().collection("profiles").document(u.uid)
+        val snap = profileRef.get().await()
+        val existing = snap.getString("friendCode")
+        if (!existing.isNullOrBlank() && existing.length == 8) return@io existing
+
+        // Generate an 8-character unambiguous code and publish profile + friendCodes/{code} atomically
+        val code = generateFriendCode()
+        val batch = firestore().batch()
+        batch.set(
+            profileRef,
+            mapOf(
+                "displayName" to (u.displayName ?: u.email?.substringBefore('@') ?: "Salt user"),
+                "photoURL" to "",
+                "friendCode" to code,
+                "updated" to FieldValue.serverTimestamp(),
+            ),
+        )
+        batch.set(
+            firestore().collection("friendCodes").document(code),
+            mapOf("uid" to u.uid, "created" to FieldValue.serverTimestamp()),
+        )
+        batch.commit().await()
+        code
+    }
+
+    override suspend fun friends(): Result<List<Cor925Friend>> = io {
+        val u = me()
+        val docs = friendsCol(u.uid).get().await().documents
+        docs.map { doc ->
+            val fid = doc.id
+            val theirSide = runCatching { friendsCol(fid).document(u.uid).get().await() }.getOrNull()
+            Cor925Friend(
+                uid = fid,
+                displayName = doc.getString("name").orEmpty().ifBlank { fid.take(8) },
+                myGrants = doc.saltGrants(),
+                theirGrants = theirSide?.saltGrants() ?: SaltFriendGrants(),
+            )
+        }.sortedBy { it.displayName.lowercase() }
+    }
+
+    override suspend fun incomingRequests(): Result<List<Cor925FriendRequest>> = io {
+        val u = me()
+        firestore().collection("friendRequests")
+            .whereEqualTo("to", u.uid)
+            .get().await().documents
+            .mapNotNull { d ->
+                val from = d.getString("from") ?: return@mapNotNull null
+                Cor925FriendRequest(
+                    id = d.id,
+                    fromUid = from,
+                    fromName = d.getString("fromName").orEmpty().ifBlank { from.take(8) },
+                )
+            }
+    }
+
+    override suspend fun sendFriendRequest(code: String): Result<Unit> = io {
+        val u = me()
+        val clean = code.trim().uppercase()
+        require(clean.length == 8) { "Friend codes are 8 characters (e.g. from Word or Salt)" }
+        val codeDoc = firestore().collection("friendCodes").document(clean).get().await()
+        val targetUid = codeDoc.getString("uid") ?: error("No Cor925 user found for code $clean")
+        require(targetUid != u.uid) { "That's your own friend code" }
+        val reqId = "${u.uid}_$targetUid"
+        firestore().collection("friendRequests").document(reqId).set(
+            mapOf(
+                "from" to u.uid,
+                "to" to targetUid,
+                "fromName" to (u.displayName ?: u.email?.substringBefore('@') ?: "Friend"),
+                "fromPhoto" to "",
+                "created" to FieldValue.serverTimestamp(),
+            ),
+        ).await()
+        Unit
+    }
+
+    override suspend fun acceptFriendRequest(request: Cor925FriendRequest): Result<Unit> = io {
+        val u = me()
+        val myName = u.displayName ?: u.email?.substringBefore('@') ?: "Friend"
+        val now = Timestamp(Date())
+        val emptyGrants = emptyMap<String, Any>()
+        val batch = firestore().batch()
+        batch.set(
+            friendsCol(u.uid).document(request.fromUid),
+            mapOf("since" to now, "name" to request.fromName, "photoURL" to "", "grants" to emptyGrants),
+        )
+        batch.set(
+            friendsCol(request.fromUid).document(u.uid),
+            mapOf("since" to now, "name" to myName, "photoURL" to "", "grants" to emptyGrants),
+        )
+        batch.delete(firestore().collection("friendRequests").document(request.id))
+        batch.commit().await()
+        Unit
+    }
+
+    override suspend fun declineFriendRequest(request: Cor925FriendRequest): Result<Unit> = io {
+        firestore().collection("friendRequests").document(request.id).delete().await()
+        Unit
+    }
+
+    override suspend fun updateSaltGrants(friendUid: String, grants: SaltFriendGrants): Result<Unit> = io {
+        val u = me()
+        val docRef = friendsCol(u.uid).document(friendUid)
+        val snap = docRef.get().await()
+        @Suppress("UNCHECKED_CAST")
+        val existingGrants = (snap.get("grants") as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf()
+        existingGrants["salt"] = mapOf(
+            "family" to grants.family,
+            "viewDiary" to grants.viewDiary,
+            "editDiary" to grants.editDiary,
+            "foods" to grants.foods,
+            "splitMeals" to grants.splitMeals,
+        )
+        docRef.update("grants", existingGrants).await()
+        Unit
+    }
+
+    override suspend fun removeFriend(friendUid: String): Result<Unit> = io {
+        val u = me()
+        val batch = firestore().batch()
+        batch.delete(friendsCol(u.uid).document(friendUid))
+        batch.delete(friendsCol(friendUid).document(u.uid))
+        batch.commit().await()
+        Unit
+    }
+
+    override suspend fun sharedFoods(member: FamilyMember): Result<List<FoodItem>> = io {
+        appDoc(member.userId).collection("foods").get().await().documents
+            .filter { it.getBoolean("deleted") != true }
+            .mapNotNull { it.toFoodItem() }
+    }
+
+    override suspend fun deleteMemberEntry(member: FamilyMember, entryId: String): Result<Unit> = io {
+        appDoc(member.userId).collection("entries").document(entryId).update(
+            mapOf("deleted" to true, "updated" to FieldValue.serverTimestamp()),
+        ).await()
+        Unit
+    }
+
     companion object {
         const val FAMILY = "family"
         private const val TIMEOUT_MS = 20_000L
         private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+        private const val CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        private val rng = SecureRandom()
+
+        private fun generateFriendCode(): String =
+            (1..8).map { CODE_ALPHABET[rng.nextInt(CODE_ALPHABET.length)] }.joinToString("")
+
+        @Suppress("UNCHECKED_CAST")
+        private fun DocumentSnapshot.saltGrants(): SaltFriendGrants {
+            val grants = get("grants") as? Map<String, Any?> ?: return SaltFriendGrants()
+            val s = grants["salt"] as? Map<String, Any?> ?: return SaltFriendGrants()
+            return SaltFriendGrants(
+                family = s["family"] == true,
+                viewDiary = s["viewDiary"] == true,
+                editDiary = s["editDiary"] == true,
+                foods = s["foods"] == true,
+                splitMeals = s["splitMeals"] == true,
+            )
+        }
 
         /** A diary entry as a document (the synced `entries` shape: Room column names, no local-only `syncStatus`). */
         fun FoodEntry.toFields(): Map<String, Any?> = mapOf(
@@ -149,6 +363,24 @@ internal class FirestoreFamilyBackend(
                 entryDate = getString("entryDate") ?: return null, entryTime = getString("entryTime"),
                 syncStatus = FoodEntry.SYNC_STATUS_SYNCED, createdAt = getLong("createdAt") ?: 0L,
                 source = getString("source"), sourceId = getString("sourceId"), caffeineMg = f("caffeineMg"),
+            )
+        }
+
+        private fun DocumentSnapshot.toFoodItem(): FoodItem? {
+            fun f(k: String) = (get(k) as? Number)?.toFloat()
+            val name = getString("name") ?: return null
+            return FoodItem(
+                id = id,
+                name = name,
+                brand = getString("brand"),
+                barcode = getString("barcode"),
+                servingSize = f("servingSize") ?: 100f,
+                servingUnit = getString("servingUnit") ?: "g",
+                calories = f("calories") ?: 0f,
+                protein = f("protein") ?: 0f,
+                carbs = f("carbs") ?: 0f,
+                fat = f("fat") ?: 0f,
+                fiber = f("fiber"),
             )
         }
     }

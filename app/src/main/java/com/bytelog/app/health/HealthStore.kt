@@ -6,6 +6,7 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HydrationRecord
 import androidx.health.connect.client.records.MealType
 import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -35,7 +36,9 @@ class HealthConnectStore(context: Context) : HealthStore, HealthFoodSource {
             HealthPermission.getWritePermission(NutritionRecord::class),
             HealthPermission.getReadPermission(NutritionRecord::class),
             HealthPermission.getWritePermission(HydrationRecord::class),
-            HealthPermission.getReadPermission(HydrationRecord::class)
+            HealthPermission.getReadPermission(HydrationRecord::class),
+            HealthPermission.getReadPermission(WeightRecord::class),
+            HealthPermission.getWritePermission(WeightRecord::class)
         )
 
         val READ_FOOD = HealthPermission.getReadPermission(NutritionRecord::class)
