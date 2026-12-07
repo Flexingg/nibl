@@ -29,10 +29,34 @@ class GeminiProvider(
 
     private fun headers() = mapOf("x-goog-api-key" to apiKey, "content-type" to "application/json")
 
-    override fun newSession(system: String, history: List<ChatTurn>, userText: String, tools: List<ToolSpec>): LlmSession {
+    override fun newSession(
+        system: String,
+        history: List<ChatTurn>,
+        userText: String,
+        tools: List<ToolSpec>,
+        images: List<Pair<String, String>>
+    ): LlmSession {
         val contents = mutableListOf<JsonObject>()
         history.forEach { contents += content(if (it.fromUser) "user" else "model", it.text) }
-        contents += content("user", userText)
+        contents += if (images.isEmpty()) {
+            content("user", userText)
+        } else {
+            buildJsonObject {
+                put("role", JsonPrimitive("user"))
+                put("parts", buildJsonArray {
+                    images.forEach { (raw, mediaType) ->
+                        val clean = if (raw.contains(",")) raw.substringAfter(",") else raw
+                        add(buildJsonObject {
+                            put("inlineData", buildJsonObject {
+                                put("mimeType", JsonPrimitive(mediaType))
+                                put("data", JsonPrimitive(clean))
+                            })
+                        })
+                    }
+                    add(buildJsonObject { put("text", JsonPrimitive(userText)) })
+                })
+            }
+        }
         val declarations = buildJsonArray {
             tools.forEach { t ->
                 add(buildJsonObject {

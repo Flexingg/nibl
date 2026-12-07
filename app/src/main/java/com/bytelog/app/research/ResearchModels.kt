@@ -55,7 +55,13 @@ interface LlmProvider {
     /** True when the provider searches the web by itself (no `web_search` function needed). */
     val searchesWebNatively: Boolean
 
-    fun newSession(system: String, history: List<ChatTurn>, userText: String, tools: List<ToolSpec>): LlmSession
+    fun newSession(
+        system: String,
+        history: List<ChatTurn>,
+        userText: String,
+        tools: List<ToolSpec>,
+        images: List<Pair<String, String>> = emptyList()
+    ): LlmSession
 
     /** Model ids this key can use (also validates the key). */
     suspend fun listModels(): Result<List<String>>

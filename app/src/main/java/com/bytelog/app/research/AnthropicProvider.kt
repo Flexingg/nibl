@@ -29,10 +29,39 @@ class AnthropicProvider(
     override val id = ProviderId.ANTHROPIC
     override val searchesWebNatively = true
 
-    override fun newSession(system: String, history: List<ChatTurn>, userText: String, tools: List<ToolSpec>): LlmSession {
+    override fun newSession(
+        system: String,
+        history: List<ChatTurn>,
+        userText: String,
+        tools: List<ToolSpec>,
+        images: List<Pair<String, String>>
+    ): LlmSession {
         val messages = mutableListOf<JsonObject>()
         history.forEach { messages += message(if (it.fromUser) "user" else "assistant", it.text) }
-        messages += message("user", userText)
+        messages += if (images.isEmpty()) {
+            message("user", userText)
+        } else {
+            buildJsonObject {
+                put("role", JsonPrimitive("user"))
+                put("content", buildJsonArray {
+                    images.forEach { (raw, mediaType) ->
+                        val clean = if (raw.contains(",")) raw.substringAfter(",") else raw
+                        add(buildJsonObject {
+                            put("type", JsonPrimitive("image"))
+                            put("source", buildJsonObject {
+                                put("type", JsonPrimitive("base64"))
+                                put("media_type", JsonPrimitive(mediaType))
+                                put("data", JsonPrimitive(clean))
+                            })
+                        })
+                    }
+                    add(buildJsonObject {
+                        put("type", JsonPrimitive("text"))
+                        put("text", JsonPrimitive(userText))
+                    })
+                })
+            }
+        }
         val toolDefs = buildJsonArray {
             add(buildJsonObject {
                 put("type", JsonPrimitive("web_search_20260209"))

@@ -66,7 +66,7 @@ class MealPhotoGuesserTest {
             override val id = ProviderId.GEMINI
             override val searchesWebNatively = false
             override val readsImages = true
-            override fun newSession(system: String, history: List<ChatTurn>, userText: String, tools: List<ToolSpec>) = error("unused")
+            override fun newSession(system: String, history: List<ChatTurn>, userText: String, tools: List<ToolSpec>, images: List<Pair<String, String>>) = error("unused")
             override suspend fun listModels() = Result.success(emptyList<String>())
             override suspend fun lookAt(instructions: String, images: List<Pair<String, String>>, schema: JsonObject, ask: String, maxTokens: Int): String {
                 seen = images

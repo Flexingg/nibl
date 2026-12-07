@@ -16,10 +16,10 @@ private class ScriptedProvider(
     private val script: (step: Int, results: List<ToolResult>) -> LlmTurn
 ) : LlmProvider {
     override val id = ProviderId.DEEPSEEK
-    var system = ""; var tools: List<ToolSpec> = emptyList(); var history: List<ChatTurn> = emptyList(); var question = ""
+    var system = ""; var tools: List<ToolSpec> = emptyList(); var history: List<ChatTurn> = emptyList(); var question = ""; var images: List<Pair<String, String>> = emptyList()
     val sentResults = mutableListOf<List<ToolResult>>()
-    override fun newSession(system: String, history: List<ChatTurn>, userText: String, tools: List<ToolSpec>): LlmSession {
-        this.system = system; this.tools = tools; this.history = history; this.question = userText
+    override fun newSession(system: String, history: List<ChatTurn>, userText: String, tools: List<ToolSpec>, images: List<Pair<String, String>>): LlmSession {
+        this.system = system; this.tools = tools; this.history = history; this.question = userText; this.images = images
         var step = 0
         return object : LlmSession {
             override suspend fun next(toolResults: List<ToolResult>): LlmTurn { sentResults += toolResults; return script(step++, toolResults) }
@@ -367,7 +367,7 @@ class ResearchAgentTest {
         val provider = object : LlmProvider {
             override val id = ProviderId.ANTHROPIC
             override val searchesWebNatively = true
-            override fun newSession(system: String, history: List<ChatTurn>, userText: String, tools: List<ToolSpec>) = object : LlmSession {
+            override fun newSession(system: String, history: List<ChatTurn>, userText: String, tools: List<ToolSpec>, images: List<Pair<String, String>>) = object : LlmSession {
                 var step = 0
                 override suspend fun next(toolResults: List<ToolResult>) = next(toolResults) {}
                 override suspend fun next(toolResults: List<ToolResult>, onText: (String) -> Unit): LlmTurn =
@@ -381,5 +381,14 @@ class ResearchAgentTest {
             onText = { seen += it }).run(emptyList(), "q").getOrThrow()
         assertEquals("Rice is 130 kcal.", r.text)
         assertEquals(listOf("", "Let me ", "Let me check.", "", "", "Rice is ", "Rice is 130 kcal."), seen)
+    }
+
+    @Test fun attachedImagesAreForwardedToTheProvider() = runBlocking {
+        val provider = ScriptedProvider { _, _ -> LlmTurn("Looks like oats.") }
+        val imgs = listOf("QUJD" to "image/jpeg")
+        val r = ResearchAgent(provider, FakeData(allTools), null, WebFetcher(), true, { true }, {}, { LocalDate.of(2026, 10, 5) })
+            .run(emptyList(), "What is this?", imgs).getOrThrow()
+        assertEquals("Looks like oats.", r.text)
+        assertEquals(imgs, provider.images)
     }
 }

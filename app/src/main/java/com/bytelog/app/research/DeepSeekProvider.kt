@@ -27,7 +27,13 @@ class DeepSeekProvider(
 
     private fun headers() = mapOf("Authorization" to "Bearer $apiKey", "content-type" to "application/json")
 
-    override fun newSession(system: String, history: List<ChatTurn>, userText: String, tools: List<ToolSpec>): LlmSession {
+    override fun newSession(
+        system: String,
+        history: List<ChatTurn>,
+        userText: String,
+        tools: List<ToolSpec>,
+        images: List<Pair<String, String>>
+    ): LlmSession {
         val messages = mutableListOf<JsonObject>()
         messages += msg("system", system)
         history.forEach { messages += msg(if (it.fromUser) "user" else "assistant", it.text) }

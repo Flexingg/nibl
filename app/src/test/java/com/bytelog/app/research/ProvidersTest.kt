@@ -255,6 +255,19 @@ class AnthropicProviderTest {
         assertEquals("json_schema", body["output_config"]!!.jsonObject["format"]!!.jsonObject["type"]!!.jsonPrimitive.content)
     }
 
+    @Test fun chatSessionSendsAttachedImagesAsImageBlocks() = runBlocking {
+        reply("""{"content":[{"type":"text","text":"That looks like a banana."}],"stop_reason":"end_turn"}""")
+        val turn = provider().newSession("S", emptyList(), "What is this?", emptyList(), listOf("data:image/jpeg;base64,QUJD" to "image/jpeg")).next()
+        assertEquals("That looks like a banana.", turn.text)
+        val content = server.takeRequest().json()["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonArray
+        assertEquals(2, content.size)
+        val img = content[0].jsonObject
+        assertEquals("image", img["type"]!!.jsonPrimitive.content)
+        assertEquals("image/jpeg", img["source"]!!.jsonObject["media_type"]!!.jsonPrimitive.content)
+        assertEquals("QUJD", img["source"]!!.jsonObject["data"]!!.jsonPrimitive.content)
+        assertEquals("What is this?", content[1].jsonObject["text"]!!.jsonPrimitive.content)
+    }
+
     @Test fun photosFallBackToPlainJsonWhenTheSchemaIsRejected() = runBlocking {
         reply("""{"type":"error","error":{"type":"invalid_request_error","message":"output_config.format: structured outputs are not supported"}}""", 400)
         reply("""{"content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn"}""")
@@ -350,6 +363,18 @@ class GeminiProviderTest {
         reply("""{"models":[{"name":"models/gemini-3.8-flash","supportedGenerationMethods":["generateContent"]},
             {"name":"models/gemini-embedding","supportedGenerationMethods":["embedContent"]},{"name":"models/other","supportedGenerationMethods":["generateContent"]}]}""")
         assertEquals(listOf("gemini-3.8-flash"), provider().listModels().getOrThrow())
+    }
+
+    @Test fun chatSessionSendsAttachedImagesAsInlineData() = runBlocking {
+        reply("""{"candidates":[{"content":{"role":"model","parts":[{"text":"Looks like toast."}]}}]}""")
+        val turn = provider().newSession("S", emptyList(), "Log this", emptyList(), listOf("QUJD" to "image/jpeg")).next()
+        assertEquals("Looks like toast.", turn.text)
+        val parts = server.takeRequest().json()["contents"]!!.jsonArray.last().jsonObject["parts"]!!.jsonArray
+        assertEquals(2, parts.size)
+        val inline = parts[0].jsonObject["inlineData"]!!.jsonObject
+        assertEquals("image/jpeg", inline["mimeType"]!!.jsonPrimitive.content)
+        assertEquals("QUJD", inline["data"]!!.jsonPrimitive.content)
+        assertEquals("Log this", parts[1].jsonObject["text"]!!.jsonPrimitive.content)
     }
 }
 

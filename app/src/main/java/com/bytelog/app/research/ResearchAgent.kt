@@ -84,7 +84,7 @@ class ResearchAgent(
     /** Readable lines for changes that went through, for the partial-failure message. */
     private val doneChanges = mutableListOf<String>()
 
-    suspend fun run(history: List<ChatTurn>, userText: String): Result<ResearchResult> {
+    suspend fun run(history: List<ChatTurn>, userText: String, images: List<Pair<String, String>> = emptyList()): Result<ResearchResult> {
         wroteData = false; mealPlan = null; planEdit = null
         touched.clear(); actionLog.clear(); doneChanges.clear()
         var notice: String? = null
@@ -102,7 +102,7 @@ class ResearchAgent(
         val tools = dataTools + clientTools
 
         val context = userContext?.let { runCatching { it() }.getOrNull() }?.trim()?.takeIf { it.isNotEmpty() }
-        val session = provider.newSession(systemPrompt(dataTools.isNotEmpty(), context), history, userText, tools)
+        val session = provider.newSession(systemPrompt(dataTools.isNotEmpty(), context), history, userText, tools, images)
         val sources = linkedMapOf<String, WebSource>()
         val toolsRun = mutableListOf<String>()
         val text = StringBuilder()

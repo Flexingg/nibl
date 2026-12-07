@@ -243,7 +243,7 @@ class ChatRepository(
 
         _researchStatus.value = "Thinking…"
         val result = try {
-            agent.run(history, question)
+            agent.run(history, question, images)
         } finally {
             _researchStatus.value = null
             _streamingText.value = null
