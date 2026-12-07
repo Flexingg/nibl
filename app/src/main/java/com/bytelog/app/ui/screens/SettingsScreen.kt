@@ -279,7 +279,6 @@ fun SettingsScreen(
 
             // 3. Health Connect & Tools
             sectionHeader("HEALTH & TOOLS")
-            com.bytelog.app.ui.components.HealthConnectCard(settingsRepository)
             if (onOpenHealthConnectDetail != null) {
                 val cs = MaterialTheme.colorScheme
                 Row(
@@ -297,10 +296,81 @@ fun SettingsScreen(
                     ) { Icon(Icons.Default.MonitorHeart, contentDescription = null, tint = cs.onPrimaryContainer) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Health Connect & History", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("Weight, body fat, nutrition & backfill", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                        Text("Health Connect", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Permissions, meals, weight, activity, sleep, backfill & background sync", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                     }
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
+                }
+            }
+
+            // Full data Export / Import for transferring between FOSS and Play builds
+            run {
+                var backupBusy by remember { mutableStateOf(false) }
+                val exportLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("application/json")
+                ) { uri ->
+                    if (uri != null) {
+                        backupBusy = true
+                        scope.launch {
+                            val res = com.bytelog.app.data.backup.SaltBackupManager.exportToUri(context, uri)
+                            backupBusy = false
+                            snackbarHostState.showSnackbar(
+                                res.fold(
+                                    onSuccess = { "Exported ${it.totalRows} records across ${it.tables} tables" },
+                                    onFailure = { "Export failed: ${it.message}" }
+                                )
+                            )
+                        }
+                    }
+                }
+                val importLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) {
+                        backupBusy = true
+                        scope.launch {
+                            val res = com.bytelog.app.data.backup.SaltBackupManager.importFromUri(context, uri)
+                            backupBusy = false
+                            snackbarHostState.showSnackbar(
+                                res.fold(
+                                    onSuccess = { "Imported ${it.totalRows} records across ${it.tables} tables" },
+                                    onFailure = { "Import failed: ${it.message}" }
+                                )
+                            )
+                        }
+                    }
+                }
+                com.bytelog.app.ui.components.CollapsibleCard(
+                    "Backup & transfer",
+                    Icons.Default.Sync,
+                    summary = "Export or import all data (FOSS ↔ Play)",
+                    spacing = 10.dp
+                ) {
+                    Text(
+                        "Exports all foods, diary entries, water, weight, recipes, meal plans, fasting history, and goals into one .json file so you can move freely between FOSS and Play builds.",
+                        color = ByteCreamMuted,
+                        fontSize = 12.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { exportLauncher.launch("salt-backup-${java.time.LocalDate.now()}.json") },
+                            enabled = !backupBusy,
+                            colors = ButtonDefaults.buttonColors(containerColor = ByteTomato),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (backupBusy) "Working…" else "Export all data", color = ByteOnTomato, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                            enabled = !backupBusy,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Import all data", color = ByteCream, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                    }
                 }
             }
 

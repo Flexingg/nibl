@@ -500,12 +500,30 @@ private fun MetricTogglesCard(
     ) {
         Text("Sync Metrics", color = ByteCream, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) "Choose which Health Connect data types ${com.bytelog.app.Brand.APP} reads."
-            else "Choose what ${androidx.compose.ui.res.stringResource(com.bytelog.app.R.string.app_name)} reads from Health Connect.",
+            "Choose which Health Connect data types ${com.bytelog.app.Brand.APP} reads and writes.",
             color = ByteTextSecondary,
             fontSize = 12.sp
         )
         Spacer(Modifier.height(6.dp))
+
+        val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.bytelog.app.ByteLogApplication
+        if (appCtx != null) {
+            val writeFoodWater by appCtx.settingsRepository.healthConnectWrite.collectAsState(initial = false)
+            val toggleScope = rememberCoroutineScope()
+            MetricToggleRow(
+                icon = Icons.Default.Favorite,
+                title = "Write Meals & Water to Health Connect",
+                subtitle = "Automatically write logged food and hydration to Health Connect",
+                checked = writeFoodWater,
+                onCheckedChange = { on ->
+                    toggleScope.launch {
+                        appCtx.settingsRepository.saveHealthConnectWrite(on)
+                        if (on) appCtx.requestHealthSync(0)
+                    }
+                }
+            )
+            HorizontalDivider(color = ByteSurfaceVariantDark.copy(alpha = 0.6f))
+        }
 
         if (com.bytelog.app.BuildConfig.HEALTH_EXTENDED) {
         MetricToggleRow(

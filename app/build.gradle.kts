@@ -27,8 +27,8 @@ android {
         applicationId = "com.bytelog.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 91
-        versionName = "1.55.3"
+        versionCode = 92
+        versionName = "1.56.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -83,8 +83,8 @@ android {
             applicationId = "com.cor925.salt"
             buildConfigField("boolean", "SELF_UPDATE", "false")
             buildConfigField("boolean", "COR925_ACCOUNT", "true")
-            // Health Connect: nutrition, hydration, weight and body fat only (Play's health permissions policy)
-            buildConfigField("boolean", "HEALTH_EXTENDED", "false")
+            // Full Health Connect support (nutrition, hydration, weight, body fat, activity, sleep, vitals, history & background sync)
+            buildConfigField("boolean", "HEALTH_EXTENDED", "true")
         }
         create("foss") {
             dimension = "distribution"
