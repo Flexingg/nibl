@@ -70,8 +70,16 @@ class CaffeineLoggingTest {
             }
         }
         val end = System.currentTimeMillis() + 20_000
-        while (compose.onAllNodesWithText("Drip Coffee", substring = true).fetchSemanticsNodes().isEmpty()) {
-            org.robolectric.shadows.ShadowLooper.idleMainLooper(); check(System.currentTimeMillis() < end) { "never shown" }; Thread.sleep(25)
+        while (compose.onAllNodesWithText("Snacks", substring = true).fetchSemanticsNodes().isEmpty()) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(); check(System.currentTimeMillis() < end) { "Snacks never shown" }; Thread.sleep(25)
+        }
+        compose.waitForIdle()
+        // Snacks auto-folds 3h after its 15:00 defaultHour (i.e. after 18:00 America/Chicago); expand it if folded
+        if (compose.onAllNodesWithText("Drip Coffee", substring = true).fetchSemanticsNodes().isEmpty()) {
+            compose.onAllNodesWithText("Snacks", substring = true)[0].performClick()
+            while (compose.onAllNodesWithText("Drip Coffee", substring = true).fetchSemanticsNodes().isEmpty()) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(); check(System.currentTimeMillis() < end) { "Drip Coffee never shown" }; Thread.sleep(25)
+            }
         }
         compose.waitForIdle()
         repeat(40) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(25) }
