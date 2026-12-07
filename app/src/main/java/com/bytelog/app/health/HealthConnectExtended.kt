@@ -371,8 +371,7 @@ class HealthConnectExtendedSync(
                                 latestWeightByDay[d] = r.time to kg
                             }
 
-                            val isOwnEcho = r.metadata.dataOrigin.packageName == context.packageName ||
-                                r.metadata.clientRecordId?.startsWith(NIBL_WEIGHT_ID_PREFIX) == true
+                            val isOwnEcho = r.metadata.dataOrigin.packageName == context.packageName
                             if (!isOwnEcho) {
                                 val prevExt = externalWeightsToImport[d]
                                 if (prevExt == null || r.time.isAfter(prevExt.first)) {
@@ -393,8 +392,7 @@ class HealthConnectExtendedSync(
                             if (prev == null || r.time.isAfter(prev.first)) {
                                 latestBodyFatByDay[d] = r.time to pct
                             }
-                            val isOwnEcho = r.metadata.dataOrigin.packageName == context.packageName ||
-                                r.metadata.clientRecordId?.startsWith(NIBL_BODY_FAT_ID_PREFIX) == true
+                            val isOwnEcho = r.metadata.dataOrigin.packageName == context.packageName
                             if (!isOwnEcho) {
                                 val prevExt = externalBodyFatToImport[d]
                                 if (prevExt == null || r.time.isAfter(prevExt.first)) {
@@ -609,20 +607,38 @@ class HealthConnectExtendedSync(
     }
 
     private suspend fun <T : Record> readAll(type: KClass<T>, from: Instant, to: Instant): List<T> {
-        val out = mutableListOf<T>()
-        var token: String? = null
-        do {
-            val res = client.readRecords(
-                ReadRecordsRequest(
-                    recordType = type,
-                    timeRangeFilter = TimeRangeFilter.between(from, to),
-                    pageToken = token
+        if (!from.isBefore(to)) return emptyList()
+        return try {
+            val out = mutableListOf<T>()
+            var token: String? = null
+            do {
+                val res = client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = type,
+                        timeRangeFilter = TimeRangeFilter.between(from, to),
+                        pageToken = token
+                    )
                 )
-            )
-            out += res.records
-            token = res.pageToken
-        } while (token != null)
-        return out
+                out += res.records
+                token = res.pageToken
+            } while (token != null)
+            out
+        } catch (e: IllegalArgumentException) {
+            // Some third-party apps write malformed Health Connect records (e.g. StepsRecord with count = 0),
+            // which make Jetpack's SDK throw "count must not be less than 1, currently 0".
+            // Bisect the window to recover every valid day and skip only the corrupted slice.
+            val spanMs = to.toEpochMilli() - from.toEpochMilli()
+            if (spanMs > 86_400_000L) {
+                val mid = Instant.ofEpochMilli(from.toEpochMilli() + spanMs / 2L)
+                readAll(type, from, mid) + readAll(type, mid, to)
+            } else {
+                android.util.Log.w("HealthConnectExtended", "Skipping malformed ${type.simpleName} slice $from..$to: ${e.message}")
+                emptyList()
+            }
+        } catch (e: SecurityException) {
+            android.util.Log.w("HealthConnectExtended", "Permission denied reading ${type.simpleName}: ${e.message}")
+            emptyList()
+        }
     }
 
     private fun loadCachedSnapshots(): Map<String, DailyHealthSnapshot> {

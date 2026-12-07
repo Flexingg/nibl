@@ -143,9 +143,18 @@ class HealthConnectFoodImport(
             }
         }
 
-        /** True for a record this app wrote: its record id, a Health Connect id it remembers, or its package. */
-        fun isOwn(r: HealthFood, ownPackage: String) =
-            HealthConnectPlan.isOwn(r.clientRecordId) || HealthConnectEcho.wrote(r.id) || r.packageName == ownPackage
+        private val SALT_PACKAGES = setOf("com.bytelog.app", "com.cor925.salt")
+
+        /**
+         * True for a record this exact installed app wrote: same package name, or a Health Connect id this
+         * install remembers writing. Records written by the *other* Salt build (FOSS <-> Play) have the sibling
+         * Salt package name and ARE imported so switching builds picks up your Health Connect history.
+         */
+        fun isOwn(r: HealthFood, ownPackage: String): Boolean {
+            if (r.packageName == ownPackage || HealthConnectEcho.wrote(r.id)) return true
+            if (r.packageName in SALT_PACKAGES) return false
+            return HealthConnectPlan.isOwn(r.clientRecordId)
+        }
 
         private fun Double?.f() = (this ?: 0.0).toFloat().let { if (it.isFinite() && it > 0f) it else 0f }
         private fun Float.r1() = Math.round(this * 10f) / 10f
@@ -237,8 +246,15 @@ class HealthConnectFoodImport(
             val (mealId, mealName) = meal(r.mealType, at.toLocalTime())
             val app = appName(r.packageName)
             val label = name ?: "$mealName · ${app ?: "Health Connect"}"
-            // Already in the diary that day (logged here, or another app's copy of the same food): not added twice
-            if (day(date).any { it.foodName.equals(label, ignoreCase = true) && abs(it.calories - kcal) < 1.5f && it.syncStatus != FoodEntry.SYNC_STATUS_PENDING_DELETE }) {
+            // Already in the same meal that day (logged locally, or the same HC record): not added twice
+            if (day(date).any {
+                    it.foodName.equals(label, ignoreCase = true) &&
+                        abs(it.calories - kcal) < 1.5f &&
+                        it.mealTypeId.equals(mealId, ignoreCase = true) &&
+                        (it.sourceId == null || it.sourceId == r.id) &&
+                        it.syncStatus != FoodEntry.SYNC_STATUS_PENDING_DELETE
+                }
+            ) {
                 skipped++; continue
             }
 
