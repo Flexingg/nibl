@@ -101,7 +101,7 @@ jobs:
           NIBL_KEY_PASSWORD: ${{ secrets.NIBL_KEY_PASSWORD }}
           # Salt's USDA FoodData Central key (repository secret; never committed). Unset: USDA's shared DEMO_KEY.
           USDA_API_KEY: ${{ secrets.USDA_API_KEY }}
-        run: ./gradlew assembleFossRelease assembleFossDebug :app:bundlePlayRelease :wear:bundlePlayRelease --no-daemon
+        run: ./gradlew assembleFossRelease assembleFossDebug assemblePlayRelease :app:bundlePlayRelease :wear:bundlePlayRelease --no-daemon
 
       - name: Prepare Release Artifacts
         run: |
@@ -122,6 +122,17 @@ jobs:
           fi
           if [ -f wear/build/outputs/apk/foss/debug/wear-foss-debug.apk ]; then
             cp wear/build/outputs/apk/foss/debug/wear-foss-debug.apk "dist/Salt-Wear-${TAG}-debug.apk"
+          fi
+          # Sideloadable Play-flavor APKs (com.cor925.salt — includes Cor925 Account, Cloud Sync, Friends & Family)
+          if [ -f app/build/outputs/apk/play/release/app-play-release.apk ]; then
+            cp app/build/outputs/apk/play/release/app-play-release.apk "dist/Salt-Play-${TAG}.apk"
+          elif [ -f app/build/outputs/apk/play/release/app-play-release-unsigned.apk ]; then
+            cp app/build/outputs/apk/play/release/app-play-release-unsigned.apk "dist/Salt-Play-${TAG}-unsigned.apk"
+          fi
+          if [ -f wear/build/outputs/apk/play/release/wear-play-release.apk ]; then
+            cp wear/build/outputs/apk/play/release/wear-play-release.apk "dist/Salt-Play-Wear-${TAG}.apk"
+          elif [ -f wear/build/outputs/apk/play/release/wear-play-release-unsigned.apk ]; then
+            cp wear/build/outputs/apk/play/release/wear-play-release-unsigned.apk "dist/Salt-Play-Wear-${TAG}-unsigned.apk"
           fi
           # Google Play bundles (only meaningful when signed with the upload key)
           if [ -f app/build/outputs/bundle/playRelease/app-play-release.aab ]; then
@@ -151,10 +162,11 @@ jobs:
             fi
             echo
             echo "### 📱 Install"
-            echo "Download **\`Salt-${TAG}.apk\`** below to install on your phone, or to update in place without uninstalling."
+            echo "- **Cor925 Account / Friends & Family build:** Download **\`Salt-Play-${TAG}.apk\`** (\`com.cor925.salt\`)."
+            echo "- **FOSS (offline / no Google services) build:** Download **\`Salt-${TAG}.apk\`** (\`com.bytelog.app\`)."
             echo
             echo "### ⌚ Pixel Watch / Wear OS"
-            echo "Download **\`Salt-Wear-${TAG}.apk\`** to install the Salt Wear OS app (signed with the same key as the phone app)."
+            echo "Download **\`Salt-Play-Wear-${TAG}.apk\`** (for Play build) or **\`Salt-Wear-${TAG}.apk\`** (for FOSS build)."
             echo
             echo "### Google Play"
             echo "\`Salt-Play-${TAG}.aab\` and \`Salt-Play-Wear-${TAG}.aab\` are the Google Play bundles of Salt (com.cor925.salt), for Play Console only."
