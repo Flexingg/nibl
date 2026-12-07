@@ -30,6 +30,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Cache Robolectric Android SDK jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-m2-${{ runner.os }}-${{ hashFiles('**/build.gradle.kts') }}
+          restore-keys: |
+            robolectric-m2-${{ runner.os }}-
+
       - name: Resolve Version and Tag
         id: version
         run: |
@@ -72,7 +80,7 @@ jobs:
 
       # Every change is tested before anything is built or released: a failing test stops the release
       - name: Run Unit Tests
-        run: ./gradlew testFossDebugUnitTest testPlayDebugUnitTest --no-daemon
+        run: ./gradlew testFossDebugUnitTest testPlayDebugUnitTest -Dorg.gradle.jvmargs="-Xmx4g" -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2 --no-daemon
 
       - name: Upload Test Reports
         if: failure()
