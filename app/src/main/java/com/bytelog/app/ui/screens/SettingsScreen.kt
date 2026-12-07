@@ -227,70 +227,30 @@ fun SettingsScreen(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Appearance: light/dark and device colours
-            val themeMode by settingsRepository.themeMode.collectAsState(initial = com.bytelog.app.ui.theme.ThemeMode.SYSTEM)
-            val deviceColors by settingsRepository.useDeviceColors.collectAsState(initial = true)
-            val reduceTransparency by settingsRepository.reduceTransparency.collectAsState(initial = false)
-            val uiSize by settingsRepository.uiSize.collectAsState(initial = com.bytelog.app.ui.theme.UiSize.DEFAULT)
-            com.bytelog.app.ui.components.AppearanceCard(
-                mode = themeMode,
-                deviceColors = deviceColors,
-                onMode = { scope.launch { settingsRepository.saveThemeMode(it) } },
-                onDeviceColors = { scope.launch { settingsRepository.saveUseDeviceColors(it) } },
-                reduceTransparency = reduceTransparency,
-                onReduceTransparency = { scope.launch { settingsRepository.saveReduceTransparency(it) } },
-                uiSize = uiSize,
-                onUiSize = { scope.launch { settingsRepository.saveUiSize(it) } }
-            )
+            val sectionHeader: @Composable (String) -> Unit = { title ->
+                Text(
+                    text = title,
+                    color = ByteTomato,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.padding(start = 6.dp, top = 6.dp)
+                )
+            }
 
-            // The home screen's + menu: its order and what's in it
-            val fabLayout by settingsRepository.fabMenuLayout.collectAsState(initial = com.bytelog.app.data.repository.FabMenuLayout.DEFAULT)
-            com.bytelog.app.ui.components.FabMenuOrderCard(fabLayout, onChange = { scope.launch { settingsRepository.saveFabMenuLayout(it) } })
-
-            // The Cor925 account shared with Word and the other Cor925 apps (Google Play build)
-            if (com.bytelog.app.BuildConfig.COR925_ACCOUNT && accountManager != null) com.bytelog.app.ui.components.Cor925AccountCard(accountManager, syncBackend)
-
-            // Updates from the app's GitHub releases
-            if (appUpdater != null) com.bytelog.app.ui.components.AppUpdateCard(appUpdater, settingsRepository)
-
-            // Health Connect: food and water out to the phone's health data
-            com.bytelog.app.ui.components.HealthConnectCard(settingsRepository)
-
-            // Other screens: the food library, family, Health Connect details, reports…
-            com.bytelog.app.ui.components.CollapsibleCard("More in ${com.bytelog.app.Brand.APP}", androidx.compose.material.icons.Icons.Default.Apps,
-                summary = "My foods, family, Health Connect, reports and more", spacing = 8.dp) {
-                // Your food library
-                if (onOpenMyFoods != null) {
-                    val cs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(cs.surfaceContainerHigh)
-                            .clickable(onClick = onOpenMyFoods)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.Restaurant, contentDescription = null, tint = cs.onPrimaryContainer) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("My foods", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("Edit names, servings and nutrition", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
-                    }
+            // 1. Account & Social
+            if (com.bytelog.app.BuildConfig.COR925_ACCOUNT && (accountManager != null || onOpenFamily != null)) {
+                sectionHeader("ACCOUNT & SOCIAL")
+                if (accountManager != null) {
+                    com.bytelog.app.ui.components.Cor925AccountCard(accountManager, syncBackend)
                 }
-
                 if (onOpenFamily != null) {
                     val cs = MaterialTheme.colorScheme
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(24.dp))
-                            .background(cs.surfaceContainerHigh)
+                            .background(cs.surfaceContainer)
                             .clickable(onClick = onOpenFamily)
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -301,150 +261,178 @@ fun SettingsScreen(
                         ) { Icon(Icons.Default.Groups, contentDescription = null, tint = cs.onTertiaryContainer) }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Family", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("See their diets, split and share meals", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                            Text("Friends & Family", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("Cor925 friends, family sharing, split meals & foods", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
                     }
                 }
-
-                if (onOpenHealthConnectDetail != null) {
-                    val cs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(cs.surfaceContainerHigh)
-                            .clickable(onClick = onOpenHealthConnectDetail)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.MonitorHeart, contentDescription = null, tint = cs.onPrimaryContainer) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Health Connect & History", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("Nutrition, water, weight and body fat", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
-                    }
-                }
-
-                if (onOpenReports != null) {
-                    val cs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(cs.surfaceContainerHigh)
-                            .clickable(onClick = onOpenReports)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.tertiaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.BarChart, contentDescription = null, tint = cs.onTertiaryContainer) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Detailed Reports", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("Customizable charts, micronutrients, sleep & compare", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
-                    }
-                }
-
-                if (onOpenProgressPhotos != null) {
-                    val cs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(cs.surfaceContainerHigh)
-                            .clickable(onClick = onOpenProgressPhotos)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = cs.onPrimaryContainer) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Progress Photos", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("Ghost overlay camera, side-by-side & time-lapse", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
-                    }
-                }
-
-                if (onOpenFasting != null) {
-                    val cs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(cs.surfaceContainerHigh)
-                            .clickable(onClick = onOpenFasting)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.secondaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.Timer, contentDescription = null, tint = cs.onSecondaryContainer) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Fasting", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("Protocols, metabolic zones, history & preferences", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
-                    }
-                }
-
-                if (onOpenCaffeine != null) {
-                    val cs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(cs.surfaceContainerHigh)
-                            .clickable(onClick = onOpenCaffeine)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.tertiaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.LocalCafe, contentDescription = null, tint = cs.onTertiaryContainer) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Caffeine", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text("Decay curve, bedtime cutoff & half-life settings", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
-                    }
-                }
-
             }
 
-            // Research assistant (own API key, web search + the phone's data)
+            // 2. Balaam's Donkey (AI)
+            sectionHeader("BALAAM'S DONKEY")
             com.bytelog.app.ui.components.ResearchAssistantCard(settings = settingsRepository)
-
-            // The assistant's on-phone model (rules, Gemini Nano, or a downloaded Gemma)
             (context.applicationContext as? com.bytelog.app.ByteLogApplication)?.let { app ->
                 com.bytelog.app.ui.components.OnDeviceModelCard(models = app.onDeviceModels)
             }
-
-            // How much detail photos keep when they're sent to an AI
             com.bytelog.app.ui.components.PhotoQualityCard(settings = settingsRepository)
 
-            // Launcher / search bar commands (salt:// links, intents for Shizuku and gesture apps)
-            com.bytelog.app.ui.components.QuickCommandsCard(settings = settingsRepository)
+            // 3. Health Connect & Tools
+            sectionHeader("HEALTH & TOOLS")
+            com.bytelog.app.ui.components.HealthConnectCard(settingsRepository)
+            if (onOpenHealthConnectDetail != null) {
+                val cs = MaterialTheme.colorScheme
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(cs.surfaceContainer)
+                        .clickable(onClick = onOpenHealthConnectDetail)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Default.MonitorHeart, contentDescription = null, tint = cs.onPrimaryContainer) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Health Connect & History", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Weight, body fat, nutrition & backfill", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
+                }
+            }
 
-            // 4. Macro Targets Section
+            // Library & Trackers (non-duplicate screens only)
+            val hasLibraryItems = onOpenMyFoods != null || onOpenReports != null || onOpenProgressPhotos != null || onOpenFasting != null || onOpenCaffeine != null
+            if (hasLibraryItems) {
+                com.bytelog.app.ui.components.CollapsibleCard("Library & trackers", androidx.compose.material.icons.Icons.Default.Apps,
+                    summary = "My foods, reports, photos, fasting & caffeine", spacing = 8.dp) {
+                    if (onOpenMyFoods != null) {
+                        val cs = MaterialTheme.colorScheme
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(cs.surfaceContainerHigh)
+                                .clickable(onClick = onOpenMyFoods)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Default.Restaurant, contentDescription = null, tint = cs.onPrimaryContainer) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("My foods", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Edit names, servings and nutrition", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
+                        }
+                    }
+
+                    if (onOpenReports != null) {
+                        val cs = MaterialTheme.colorScheme
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(cs.surfaceContainerHigh)
+                                .clickable(onClick = onOpenReports)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.tertiaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Default.BarChart, contentDescription = null, tint = cs.onTertiaryContainer) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Detailed Reports", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Customizable charts, micronutrients, sleep & compare", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
+                        }
+                    }
+
+                    if (onOpenProgressPhotos != null) {
+                        val cs = MaterialTheme.colorScheme
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(cs.surfaceContainerHigh)
+                                .clickable(onClick = onOpenProgressPhotos)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = cs.onPrimaryContainer) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Progress Photos", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Ghost overlay camera, side-by-side & time-lapse", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
+                        }
+                    }
+
+                    if (onOpenFasting != null) {
+                        val cs = MaterialTheme.colorScheme
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(cs.surfaceContainerHigh)
+                                .clickable(onClick = onOpenFasting)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.secondaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Default.Timer, contentDescription = null, tint = cs.onSecondaryContainer) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Fasting", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Protocols, metabolic zones, history & preferences", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
+                        }
+                    }
+
+                    if (onOpenCaffeine != null) {
+                        val cs = MaterialTheme.colorScheme
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(cs.surfaceContainerHigh)
+                                .clickable(onClick = onOpenCaffeine)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.tertiaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Default.LocalCafe, contentDescription = null, tint = cs.onTertiaryContainer) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Caffeine", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Decay curve, bedtime cutoff & half-life settings", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+
+            // 4. Goals & Reminders
+            sectionHeader("GOALS & REMINDERS")
             com.bytelog.app.ui.components.CollapsibleCard("Daily goals", androidx.compose.material.icons.Icons.Default.TrackChanges,
                 summary = "${calPref.roundToInt()} kcal · P ${pPref.roundToInt()} · C ${cPref.roundToInt()} · F ${fPref.roundToInt()} g", spacing = 12.dp) {
 
@@ -614,6 +602,39 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Button(
+                    onClick = {
+                        scope.launch {
+                            val contOz = defaultContainerOz.toFloatOrNull() ?: 20f
+                            val contName = defaultContainerName.ifBlank { "Bottle" }
+                            settingsRepository.saveDefaultContainer(contOz, contName)
+                            waterRepository?.setDefaultContainer(contOz, contName)
+                            settingsRepository.saveMacroTargets(
+                                calories = targetCalories.toFloatOrNull() ?: 2200f,
+                                protein = targetProtein.toFloatOrNull() ?: 160f,
+                                carbs = targetCarbs.toFloatOrNull() ?: 220f,
+                                fat = targetFat.toFloatOrNull() ?: 70f,
+                                waterGoalOz = targetWater.toFloatOrNull() ?: 64f
+                            )
+                            snackbarHostState.showSnackbar("Daily goals saved!")
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = ByteTomato)
+                ) {
+                    Text(
+                        text = "Save Goals",
+                        color = ByteOnTomato,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
@@ -852,37 +873,29 @@ fun SettingsScreen(
                 }
             }
 
-            // 6. Save Configuration Button
-            Button(
-                onClick = {
-                    scope.launch {
-                        val contOz = defaultContainerOz.toFloatOrNull() ?: 20f
-                        val contName = defaultContainerName.ifBlank { "Bottle" }
-                        settingsRepository.saveDefaultContainer(contOz, contName)
-                        waterRepository?.setDefaultContainer(contOz, contName)
-                        settingsRepository.saveMacroTargets(
-                            calories = targetCalories.toFloatOrNull() ?: 2200f,
-                            protein = targetProtein.toFloatOrNull() ?: 160f,
-                            carbs = targetCarbs.toFloatOrNull() ?: 220f,
-                            fat = targetFat.toFloatOrNull() ?: 70f,
-                            waterGoalOz = targetWater.toFloatOrNull() ?: 64f
-                        )
-                        snackbarHostState.showSnackbar("Configuration saved successfully!")
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = ByteTomato)
-            ) {
-                Text(
-                    text = "Save Configuration",
-                    color = ByteOnTomato,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            // 5. Appearance & App
+            sectionHeader("APPEARANCE & APP")
+            val themeMode by settingsRepository.themeMode.collectAsState(initial = com.bytelog.app.ui.theme.ThemeMode.SYSTEM)
+            val deviceColors by settingsRepository.useDeviceColors.collectAsState(initial = true)
+            val reduceTransparency by settingsRepository.reduceTransparency.collectAsState(initial = false)
+            val uiSize by settingsRepository.uiSize.collectAsState(initial = com.bytelog.app.ui.theme.UiSize.DEFAULT)
+            com.bytelog.app.ui.components.AppearanceCard(
+                mode = themeMode,
+                deviceColors = deviceColors,
+                onMode = { scope.launch { settingsRepository.saveThemeMode(it) } },
+                onDeviceColors = { scope.launch { settingsRepository.saveUseDeviceColors(it) } },
+                reduceTransparency = reduceTransparency,
+                onReduceTransparency = { scope.launch { settingsRepository.saveReduceTransparency(it) } },
+                uiSize = uiSize,
+                onUiSize = { scope.launch { settingsRepository.saveUiSize(it) } }
+            )
+
+            val fabLayout by settingsRepository.fabMenuLayout.collectAsState(initial = com.bytelog.app.data.repository.FabMenuLayout.DEFAULT)
+            com.bytelog.app.ui.components.FabMenuOrderCard(fabLayout, onChange = { scope.launch { settingsRepository.saveFabMenuLayout(it) } })
+
+            com.bytelog.app.ui.components.QuickCommandsCard(settings = settingsRepository)
+
+            if (appUpdater != null) com.bytelog.app.ui.components.AppUpdateCard(appUpdater, settingsRepository)
 
             Spacer(modifier = Modifier.height(24.dp))
         }

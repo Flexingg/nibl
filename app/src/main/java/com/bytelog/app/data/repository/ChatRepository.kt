@@ -147,9 +147,9 @@ class ChatRepository(
         // "yes, add them all" can still use it.
         val photo = imageBase64?.takeIf { it.isNotBlank() }
             ?: currentList.dropLast(1).takeLast(RECENT_PHOTO_MESSAGES).lastOrNull { it.role == "user" && !it.imageBase64.isNullOrBlank() }?.imageBase64
-        // Balaam's Donkey only does a quick local search for exact / very close saved-food matches.
-        // Anything else (or when Web search is on) goes straight to Claude with all its tools and no partial guesses.
-        val plan = if (!webResearch && imageBase64.isNullOrBlank() && trimmed.isNotBlank()) {
+        // Balaam's Donkey only does a quick local search for short, exact / very close saved-food logs.
+        // Anything with a picture attached, anything more involved, or Web search goes straight to Claude.
+        val plan = if (!webResearch && photo.isNullOrBlank() && trimmed.isNotBlank() && trimmed.length <= 120) {
             runCatching { quickLog?.plan(trimmed, today(), clock()) }.getOrNull()
         } else null
         if (plan != null && plan.complete) {

@@ -91,13 +91,19 @@ JSON:""".trimStart()
     private val questionStart = Regex(
         "^(?:what|what's|whats|how|why|when|where|which|who|should|can|could|is|are|does|do|did|will|would|show|tell|" +
             "find|search|look|plan|suggest|recommend|give|compare|explain|delete|remove|change|update|edit|move|undo|" +
-            "make|create|set|hi|hello|hey|thanks|thank)\\b"
+            "make|create|set|hi|hello|hey|thanks|thank|analyze|estimate|help|check|review|build|calculate)\\b"
     )
 
-    /** Messages that are plainly not a log, so the model isn't asked (it takes a second or two). */
+    private val involvedKeyword = Regex(
+        "\\b(?:calories|macros|protein|carbs|recipe|meal plan|diet|analyze|estimate|advice|recommend|suggest|" +
+            "compare|healthier|restaurant|menu|workout|fasting|weight|weekly|trend|photo|picture|image|label)\\b"
+    )
+
+    /** Messages that are plainly not a quick food log, so they go straight to Claude without running the local model. */
     fun clearlyNotALog(message: String): Boolean {
         val t = message.trim().lowercase()
-        return t.isEmpty() || t.contains('?') || t.length > 400 || questionStart.containsMatchIn(t)
+        return t.isEmpty() || t.contains('?') || t.contains('\n') || t.length > 140 ||
+            questionStart.containsMatchIn(t) || involvedKeyword.containsMatchIn(t)
     }
 }
 
