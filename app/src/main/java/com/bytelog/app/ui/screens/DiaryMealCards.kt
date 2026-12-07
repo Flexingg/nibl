@@ -194,14 +194,14 @@ fun MealCard(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-      // Swipe the header right to add a food, left to copy the meal; hold it for everything else
+      // Swipe the header right to copy the meal, left to add a food; hold it for everything else
       val headerShape = if (hasBottom) RoundedCornerShape(topStart = segOuter, topEnd = segOuter, bottomStart = segInner, bottomEnd = segInner)
           else RoundedCornerShape(segOuter)
       val headerSwipe = rememberSwipeToDismissBoxState(
           confirmValueChange = { value ->
               when (value) {
-                  SwipeToDismissBoxValue.StartToEnd -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onAddFood(); false }
-                  SwipeToDismissBoxValue.EndToStart -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onCopyMeal(); false }
+                  SwipeToDismissBoxValue.StartToEnd -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onCopyMeal(); false }
+                  SwipeToDismissBoxValue.EndToStart -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onAddFood(); false }
                   else -> false
               }
           }
@@ -211,24 +211,24 @@ fun MealCard(
         enableDismissFromStartToEnd = !isSelectionMode,
         enableDismissFromEndToStart = !isSelectionMode,
         backgroundContent = {
-            val adding = headerSwipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val copying = headerSwipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
             val active = headerSwipe.dismissDirection != SwipeToDismissBoxValue.Settled
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(headerShape)
-                    .background(if (!active) Color.Transparent else if (adding) ByteTomato else MacroProtein)
+                    .background(if (!active) Color.Transparent else if (copying) MacroProtein else ByteTomato)
                     .padding(horizontal = 18.dp),
-                contentAlignment = if (adding) Alignment.CenterStart else Alignment.CenterEnd
+                contentAlignment = if (copying) Alignment.CenterStart else Alignment.CenterEnd
             ) {
                 if (active) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(
-                        if (adding) Icons.Default.Add else Icons.Default.ContentCopy, contentDescription = null,
-                        tint = if (adding) ByteOnTomato else Color.White, modifier = Modifier.size(18.dp)
+                        if (copying) Icons.Default.ContentCopy else Icons.Default.Add, contentDescription = null,
+                        tint = if (copying) Color.White else ByteOnTomato, modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        if (adding) "Add food" else "Copy meal", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        color = if (adding) ByteOnTomato else Color.White
+                        if (copying) "Copy meal" else "Add food", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        color = if (copying) Color.White else ByteOnTomato
                     )
                 }
             }
@@ -840,22 +840,6 @@ fun SwipeableFoodEntryRow(
                                 onClick = {
                                     itemMenuExpanded = false
                                     onDuplicate()
-                                }
-                            )
-
-                            DropdownMenuItem(
-                                text = { Text("+1 Serving", color = ByteCream) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = null,
-                                        tint = ByteCreamMuted,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                onClick = {
-                                    itemMenuExpanded = false
-                                    onQuickIncrement()
                                 }
                             )
 

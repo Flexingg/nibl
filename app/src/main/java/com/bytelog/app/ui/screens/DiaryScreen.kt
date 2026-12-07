@@ -1020,7 +1020,8 @@ fun DiaryScreen(
                                     group = group, collapsedByDefault = mealTimePassed(selectedDate, group.defaultHour, nowTime),
                                     selectedDate = selectedDate, overlays = overlays, viewModel = viewModel,
                                     canShare = family.members.any { it.canWriteDiary }, snackbarHostState = snackbarHostState, scope = scope,
-                                    onNavigateToSearch = onNavigateToSearch, onNavigateToBarcode = onNavigateToBarcode
+                                    onNavigateToSearch = onNavigateToSearch, onNavigateToBarcode = onNavigateToBarcode,
+                                    onEditFood = onEditFood
                                 )
                               }
                             }

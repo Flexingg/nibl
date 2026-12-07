@@ -27,7 +27,8 @@ internal fun DiaryMealItem(
     snackbarHostState: SnackbarHostState,
     scope: CoroutineScope,
     onNavigateToSearch: (mealTypeId: String, mealName: String, date: String) -> Unit,
-    onNavigateToBarcode: (mealTypeId: String, mealName: String, date: String) -> Unit
+    onNavigateToBarcode: (mealTypeId: String, mealName: String, date: String) -> Unit,
+    onEditFood: ((foodId: String) -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     fun tick() = haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -69,7 +70,11 @@ internal fun DiaryMealItem(
         onSaveTemplate = { tick(); overlays.savingTemplateMealName = group.mealName },
         onShare = if (canShare) ({ tick(); overlays.shareTarget = group }) else null,
         onOpenTemplates = { tick(); overlays.templateTargetMeal = group; overlays.showTemplatesSheet = true },
-        onEditEntry = { entry -> tick(); overlays.editingEntry = entry },
+        onEditEntry = { entry ->
+            tick()
+            val fid = entry.foodId?.takeIf { it.isNotBlank() }
+            if (fid != null && onEditFood != null) onEditFood(fid) else overlays.editingEntry = entry
+        },
         inlineEditor = { entry, onClose, onDelete ->
             InlineEntryEditor(
                 entry = entry,

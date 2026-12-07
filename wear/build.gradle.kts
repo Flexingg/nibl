@@ -27,8 +27,8 @@ android {
         applicationId = "com.bytelog.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = 86
-        versionName = "1.53.0"
+        versionCode = 87
+        versionName = "1.54.0"
     }
 
     // Same flavors and application ids as :app (the Data Layer only pairs a watch app with a phone app of the same
