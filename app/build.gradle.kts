@@ -138,6 +138,10 @@ android {
                 // Optional live MCP server for McpClientTest (-Pbytelog.mcp.url=… -Pbytelog.mcp.token=…).
                 project.findProperty("bytelog.mcp.url")?.let { test.systemProperty("bytelog.mcp.url", it) }
                 project.findProperty("bytelog.mcp.token")?.let { test.systemProperty("bytelog.mcp.token", it) }
+                test.systemProperty(
+                    "robolectric.dependency.repo.url",
+                    System.getProperty("robolectric.dependency.repo.url") ?: "https://maven-central.storage-download.googleapis.com/maven2"
+                )
             }
         }
     }
