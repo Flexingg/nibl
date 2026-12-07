@@ -130,7 +130,7 @@ class QuickCommandService : Service() {
             val config = app.settingsRepository.researchConfig.first()
             if (com.bytelog.app.research.ResearchFactory.provider(config, com.bytelog.app.research.ProviderHttp()) == null) {
                 QuickNotifications.simple(ctx, QuickNotifications.ID_ASSISTANT, "Web research needs an API key",
-                    "Add one in ${com.bytelog.app.Brand.APP} → Settings → Web research assistant, or ask without web=1.")
+                    "Add one in ${com.bytelog.app.Brand.APP} → Settings → Balaam's Donkey, or ask without web=1.")
                 return
             }
         }

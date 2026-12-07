@@ -129,9 +129,9 @@ class ResearchScreensRenderTest {
                 }
             }
         }
-        waitFor { compose.onAllNodes(androidx.compose.ui.test.hasText("Web research assistant"), true).fetchSemanticsNodes().isNotEmpty() }
+        waitFor { compose.onAllNodes(androidx.compose.ui.test.hasText("Balaam's Donkey — Cloud"), true).fetchSemanticsNodes().isNotEmpty() }
         // The card starts tucked away
-        compose.onNodeWithText("Web research assistant").performClick()
+        compose.onNodeWithText("Balaam's Donkey — Cloud").performClick()
         // DeepSeek has no search of its own; with a Gemini key saved, searches go through Google
         waitFor { compose.onAllNodes(androidx.compose.ui.test.hasText("via your Gemini key", substring = true), true).fetchSemanticsNodes().isNotEmpty() }
         shot("08-settings-research")

@@ -289,8 +289,8 @@ fun ChatScreen(
         containerColor = Color.Transparent,
         topBar = {
             com.bytelog.app.ui.components.ScreenHeader(
-                title = "${com.bytelog.app.Brand.APP} AI Coach",
-                subtitle = "Your own AI provider and key",
+                title = com.bytelog.app.Brand.ASSISTANT,
+                subtitle = "${com.bytelog.app.Brand.APP} assistant · on-phone & BYOK",
                 onBack = onNavigateBack,
                 leading = {
                     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
@@ -298,7 +298,7 @@ fun ChatScreen(
                             if (isLoading) com.bytelog.app.ui.diary.BlobShape.FLOWER8 else com.bytelog.app.ui.diary.BlobShape.COOKIE9,
                             MaterialTheme.colorScheme.primaryContainer, Modifier.fillMaxSize(), spinDegrees = 72f
                         )
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                        Icon(com.bytelog.app.ui.components.DonkeyIcons.Donkey, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
                     }
                 },
                 actions = {
@@ -694,7 +694,7 @@ fun ChatMessageBubble(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.AutoAwesome,
+                    imageVector = com.bytelog.app.ui.components.DonkeyIcons.Donkey,
                     contentDescription = null,
                     tint = ByteTomato,
                     modifier = Modifier.size(16.dp)
@@ -951,7 +951,7 @@ fun ThinkingIndicator(status: String? = null, partialAnswer: String? = null) {
             Box(
                 modifier = Modifier.size(28.dp).clip(CircleShape).background(ByteTomato.copy(alpha = 0.2f)).border(1.dp, ByteTomato, CircleShape),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ByteTomato, modifier = Modifier.size(16.dp)) }
+            ) { Icon(com.bytelog.app.ui.components.DonkeyIcons.Donkey, contentDescription = null, tint = ByteTomato, modifier = Modifier.size(16.dp)) }
             Spacer(Modifier.width(8.dp))
             Column(
                 Modifier
@@ -982,7 +982,7 @@ fun ThinkingIndicator(status: String? = null, partialAnswer: String? = null) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.AutoAwesome,
+                imageVector = com.bytelog.app.ui.components.DonkeyIcons.Donkey,
                 contentDescription = null,
                 tint = ByteTomato,
                 modifier = Modifier.size(16.dp)

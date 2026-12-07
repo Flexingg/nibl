@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bytelog.app.assistant.donkey.DonkeyBridgePrefs
 import com.bytelog.app.assistant.ondevice.MediaPipeModel
 import com.bytelog.app.assistant.ondevice.ModelReader
 import com.bytelog.app.assistant.ondevice.NanoSupport
@@ -48,7 +51,7 @@ import com.bytelog.app.ui.theme.MacroProtein
 import kotlinx.coroutines.launch
 
 /**
- * Settings card for the assistant's on-phone reading: rules only, Gemini Nano (built into some phones), or a model the
+ * Settings card for Balaam's Donkey on-phone reading: rules only, Gemini Nano (built into some phones), or a model the
  * user downloads (Gemma, Qwen) or imports. Whatever it reads stays on the phone.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -65,6 +68,7 @@ fun OnDeviceModelCard(models: OnDeviceModels, modifier: Modifier = Modifier) {
     var tryText by remember { mutableStateOf("") }
     var tryResult by remember { mutableStateOf<String?>(null) }
     var trying by remember { mutableStateOf(false) }
+    var bridgeSharing by remember { mutableStateOf(DonkeyBridgePrefs.isSharingEnabled(context)) }
 
     LaunchedEffect(models.nano) { nanoStatus = models.nano?.status() }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -79,11 +83,11 @@ fun OnDeviceModelCard(models: OnDeviceModels, modifier: Modifier = Modifier) {
         Choice.NANO -> "Gemini Nano"
         Choice.FILE -> state.file?.substringBeforeLast('.') ?: "Model file"
     }
-    CollapsibleCard("On-phone assistant", Icons.Default.Memory, modifier, summary = summary) {
+    CollapsibleCard("Balaam's Donkey — On-phone", DonkeyIcons.Donkey, modifier, summary = summary) {
         Text(
             "Simple requests like \"2 eggs and toast for breakfast\" are logged on this phone from foods you've logged before, " +
-                "without the AI provider. A model on the phone also understands looser wording. What it reads never leaves the phone; " +
-                "anything it can't find goes to your research assistant as before.",
+                "without a cloud AI provider. A model on the phone also understands looser wording. What it reads never leaves the phone; " +
+                "anything it can't find goes to Balaam's Donkey Cloud if you've configured a key.",
             color = ByteCreamMuted, fontSize = 12.sp
         )
 
@@ -230,5 +234,24 @@ fun OnDeviceModelCard(models: OnDeviceModels, modifier: Modifier = Modifier) {
             }
         }
         tryResult?.let { Text(it, color = ByteCream, fontSize = 12.sp) }
+
+        // Cross-app Balaam's Donkey bridge
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Share summaries with other Cor925 apps", color = ByteCream, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Off by default. Lets Balaam's Donkey in Word, Coins, or Gauntlet read your daily macros and recent meals on this phone.",
+                    color = ByteCreamMuted, fontSize = 11.sp
+                )
+            }
+            Switch(
+                checked = bridgeSharing,
+                onCheckedChange = {
+                    bridgeSharing = it
+                    DonkeyBridgePrefs.setSharingEnabled(context, it)
+                },
+                colors = SwitchDefaults.colors(checkedTrackColor = ByteTomato)
+            )
+        }
     }
 }

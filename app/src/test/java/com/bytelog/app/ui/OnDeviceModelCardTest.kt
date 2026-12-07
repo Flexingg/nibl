@@ -46,7 +46,7 @@ class OnDeviceModelCardTest {
         File(models.dir.also { it.mkdirs() }, "mine.task").writeText("x")
         val withFile = OnDeviceModels(context, scope, nano = ReadyNano)
         compose.setContent { ByteLogTheme(darkTheme = true) { Column(Modifier.verticalScroll(rememberScrollState())) { OnDeviceModelCard(withFile) } } }
-        compose.onNodeWithText("On-phone assistant").performClick()
+        compose.onNodeWithText("Balaam's Donkey — On-phone").performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Built into this phone", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Gemma 3 1B · 555 MB").assertExists()
         compose.onNodeWithText("mine.task").assertExists()

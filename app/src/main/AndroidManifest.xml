@@ -32,8 +32,17 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
+    <permission
+        android:name="com.cor925.permission.DONKEY_BRIDGE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.cor925.permission.DONKEY_BRIDGE" />
+
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <package android:name="app.word" />
+        <package android:name="com.cor925.word" />
+        <package android:name="com.cor925.centsible" />
+        <package android:name="com.cor925.gauntlet" />
     </queries>
 
     <uses-feature
@@ -147,6 +156,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/photo_paths" />
         </provider>
+
+        <!-- Balaam's Donkey cross-app bridge (opt-in read-only nutrition summaries for other Cor925 apps) -->
+        <provider
+            android:name=".assistant.donkey.SaltDonkeyBridgeProvider"
+            android:authorities="${applicationId}.donkey"
+            android:exported="true"
+            android:permission="com.cor925.permission.DONKEY_BRIDGE" />
 
         <!-- Android's installer reports back about a self-update -->
         <receiver

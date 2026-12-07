@@ -63,7 +63,7 @@ fun ResearchAssistantCard(settings: SettingsRepository, modifier: Modifier = Mod
     var testOk by remember(provider) { mutableStateOf(false) }
     var models by remember(provider) { mutableStateOf<List<String>>(emptyList()) }
 
-    CollapsibleCard("Web research assistant", androidx.compose.material.icons.Icons.Default.Language, modifier,
+    CollapsibleCard("Balaam's Donkey — Cloud", DonkeyIcons.Donkey, modifier,
         summary = if (config.isConfigured) "${provider.label} · ${config.modelFor(provider)}" else "Not set up · add an API key") {
         Text(
             "In chat, switch on \"Web search\" to let a model search the internet and read your food library and diary. " +

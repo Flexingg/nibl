@@ -70,9 +70,9 @@ class ChatRepository(
     private val initialWelcomeMessage = ChatMessageOutput(
         id = "welcome",
         role = "assistant",
-        content = "👋 Hi! I'm $appName's assistant.\n\nAsk me to log food (\"I had 2 eggs and toast for breakfast\"), log your weight, " +
+        content = "👋 Hi! I'm ${com.bytelog.app.Brand.ASSISTANT}, $appName's assistant.\n\nAsk me to log food (\"I had 2 eggs and toast for breakfast\"), log your weight, " +
             "look up nutrition on the web, or plan meals. Foods you've logged before are logged right here on your phone. For anything " +
-            "else I use the AI provider and API key you set in Settings → Research assistant: your questions, and the diary details " +
+            "else I use the AI provider and API key you set in Settings → Balaam's Donkey: your questions, and the diary details " +
             "needed to answer them, are sent to that provider. Changes to your diary ask you first.",
         createdAt = System.currentTimeMillis()
     )
@@ -161,7 +161,7 @@ class ChatRepository(
             _isLoading.value = false
             val missing = plan.misses.joinToString(", ") { "\"${it.food}\"" }
             addAssistant("I couldn't find $missing in your foods. Log it once from Add food (search, barcode or label), and " +
-                "next time I can log it here. To look up new foods from chat, add an AI key in Settings → Research assistant.")
+                "next time I can log it here. To look up new foods from chat, add an AI key in Settings → Balaam's Donkey.")
             return
         }
         runWebResearch(if (plan != null) question + "\n\n" + plan.noteForAssistant() else question,
@@ -223,7 +223,7 @@ class ChatRepository(
         val provider = com.bytelog.app.research.ResearchFactory.provider(config, providerHttp, providerBaseUrl)
         if (provider == null) {
             _isLoading.value = false
-            addAssistant("🔑 The assistant uses your own AI provider. Add an API key in Settings → Research assistant, then try again.", viaWeb = true)
+            addAssistant("🔑 The assistant uses your own AI provider. Add an API key in Settings → Balaam's Donkey, then try again.", viaWeb = true)
             return
         }
         val agent = com.bytelog.app.research.ResearchAgent(

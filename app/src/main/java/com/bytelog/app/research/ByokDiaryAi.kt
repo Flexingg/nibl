@@ -22,7 +22,7 @@ class ByokDiaryAi(
 
     private suspend fun model(needsImages: Boolean): LlmProvider {
         val p = provider() ?: throw ProviderException(NOT_SET_UP)
-        if (needsImages && !p.readsImages) throw ProviderException("${p.id.shortName} can't read photos. Choose Claude or Gemini in Settings > Research assistant.")
+        if (needsImages && !p.readsImages) throw ProviderException("${p.id.shortName} can't read photos. Choose Claude or Gemini in Settings > Balaam's Donkey.")
         return p
     }
 
@@ -66,7 +66,7 @@ class ByokDiaryAi(
     private fun clean(b64: String) = if (b64.contains(",")) b64.substringAfter(",") else b64
 
     companion object {
-        const val NOT_SET_UP = "AI needs your own key: set up a provider in Settings > Research assistant."
+        const val NOT_SET_UP = "AI needs your own key: set up a provider in Settings > Balaam's Donkey."
 
         private const val CHAT_SYSTEM =
             "You help with food logging and nutrition in a food and macro tracking app. Answer briefly and practically. " +
