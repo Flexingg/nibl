@@ -294,6 +294,10 @@ fun SettingsScreen(
                 com.bytelog.app.ui.components.OnDeviceModelCard(models = app.onDeviceModels)
             }
             com.bytelog.app.ui.components.PhotoQualityCard(settings = settingsRepository)
+            com.bytelog.app.ui.components.McpSetupCard(
+                accountManager = accountManager,
+                onCopied = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+            )
 
             // 3. Health Connect & Tools
             sectionHeader("HEALTH & TOOLS")
@@ -409,12 +413,90 @@ fun SettingsScreen(
                             Text("Import backup", color = ByteCream, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         }
                     }
-                    OutlinedButton(
-                        onClick = { sparkyImportLauncher.launch(arrayOf("application/json", "*/*")) },
-                        enabled = !backupBusy,
-                        modifier = Modifier.fillMaxWidth()
+                    var showSparkyServerDialog by remember { mutableStateOf(false) }
+                    var sparkyUrl by remember { mutableStateOf("") }
+                    var sparkyKey by remember { mutableStateOf("") }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Import Sparky Fitness JSON (recipes & foods)", color = ByteCream, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        OutlinedButton(
+                            onClick = { sparkyImportLauncher.launch(arrayOf("application/json", "*/*")) },
+                            enabled = !backupBusy,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Sparky JSON file", color = ByteCream, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { showSparkyServerDialog = true },
+                            enabled = !backupBusy,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Pull Sparky API", color = ByteTomato, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                        }
+                    }
+
+                    if (showSparkyServerDialog) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { if (!backupBusy) showSparkyServerDialog = false },
+                            title = { Text("Pull from Sparky Fitness") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        "Enter your Sparky Fitness server URL and API key (from Sparky Settings → API Keys) to import all custom foods and recipes directly into Salt.",
+                                        fontSize = 12.5.sp
+                                    )
+                                    OutlinedTextField(
+                                        value = sparkyUrl,
+                                        onValueChange = { sparkyUrl = it },
+                                        label = { Text("Sparky Server URL") },
+                                        placeholder = { Text("https://sparky.example.com") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    OutlinedTextField(
+                                        value = sparkyKey,
+                                        onValueChange = { sparkyKey = it },
+                                        label = { Text("Sparky API Key") },
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        backupBusy = true
+                                        showSparkyServerDialog = false
+                                        scope.launch {
+                                            val res = com.bytelog.app.data.backup.SparkyFitnessImporter.importFromServer(
+                                                context, sparkyUrl, sparkyKey
+                                            )
+                                            backupBusy = false
+                                            snackbarHostState.showSnackbar(
+                                                res.fold(
+                                                    onSuccess = {
+                                                        "Sparky API pull: ${it.recipesImported} recipes, ${it.foodsImported} foods" +
+                                                            if (it.skippedDuplicates > 0) " (${it.skippedDuplicates} skipped)" else ""
+                                                    },
+                                                    onFailure = { "Sparky pull failed: ${it.message}" }
+                                                )
+                                            )
+                                        }
+                                    },
+                                    enabled = !backupBusy && sparkyUrl.isNotBlank() && sparkyKey.isNotBlank(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ByteTomato)
+                                ) { Text("Pull & Import", color = ByteOnTomato, fontWeight = FontWeight.Bold) }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { showSparkyServerDialog = false },
+                                    enabled = !backupBusy
+                                ) { Text("Cancel") }
+                            }
+                        )
                     }
                 }
             }

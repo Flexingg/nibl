@@ -17,15 +17,20 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
- * Imports recipes, meals, and custom foods from a Sparky Fitness JSON export file into Salt's Room database
- * (which automatically mirrors to Cor925 Firestore).
+ * Imports recipes, meals, and custom foods from a Sparky Fitness JSON export file (or directly from a Sparky Fitness
+ * server API using URL + X-API-Key) into Salt's Room database (which automatically mirrors to Cor925 Firestore).
  *
  * Accepts flexible Sparky Fitness export structures:
  * - Object with `recipes`, `meals`, `meal_templates`, and/or `foods` arrays (also supports wrapped `{ "data": ... }`)
@@ -50,6 +55,100 @@ object SparkyFitnessImporter {
             importJson(raw, app.database)
         }
     }
+
+    /**
+     * Connects directly to a Sparky Fitness server using [baseUrl] and [apiKey] (`X-API-Key`), pulls custom foods and
+     * meals/recipes, and imports them into Salt's Room database.
+     */
+    suspend fun importFromServer(
+        context: Context,
+        baseUrl: String,
+        apiKey: String,
+        client: OkHttpClient = defaultHttpClient(),
+    ): Result<ImportSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val app = context.applicationContext as? com.bytelog.app.ByteLogApplication
+                ?: error("Database unavailable.")
+            importFromServer(baseUrl, apiKey, app.database, client)
+        }
+    }
+
+    internal suspend fun importFromServer(
+        baseUrl: String,
+        apiKey: String,
+        db: ByteLogDatabase,
+        client: OkHttpClient = defaultHttpClient(),
+    ): ImportSummary = withContext(Dispatchers.IO) {
+        val cleanBase = baseUrl.trim().trimEnd('/')
+        require(cleanBase.startsWith("http://") || cleanBase.startsWith("https://")) {
+            "Server URL must start with http:// or https://"
+        }
+        val cleanKey = apiKey.trim()
+        require(cleanKey.isNotEmpty()) { "API key is required." }
+
+        fun getJson(path: String): JsonElement? {
+            val req = Request.Builder()
+                .url("$cleanBase$path")
+                .header("X-API-Key", cleanKey)
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.code == 401 || resp.code == 403) {
+                    error("Sparky Fitness rejected the API key (HTTP ${resp.code}).")
+                }
+                if (resp.code == 404) return null
+                if (!resp.isSuccessful) error("Sparky Fitness returned HTTP ${resp.code} for $path.")
+                val body = resp.body?.string().orEmpty().trim()
+                if (body.isEmpty()) return null
+                return json.parseToJsonElement(body)
+            }
+        }
+
+        fun extractArray(el: JsonElement?, vararg keys: String): List<JsonObject> {
+            if (el == null) return emptyList()
+            val arr = when (el) {
+                is JsonArray -> el
+                is JsonObject -> {
+                    val direct = keys.firstNotNullOfOrNull { k -> el[k] as? JsonArray }
+                    if (direct != null) direct
+                    else {
+                        val data = el["data"]
+                        when (data) {
+                            is JsonArray -> data
+                            is JsonObject -> keys.firstNotNullOfOrNull { k -> data[k] as? JsonArray }
+                            else -> null
+                        }
+                    }
+                }
+                else -> null
+            } ?: return emptyList()
+            return arr.mapNotNull { it as? JsonObject }
+        }
+
+        val foodsRaw = getJson("/api/foods/foods-paginated?currentPage=1&itemsPerPage=1000")
+            ?: getJson("/api/foods")
+        val mealsRaw = getJson("/api/meals")
+        val recipesRaw = getJson("/api/recipes")
+
+        if (foodsRaw == null && mealsRaw == null && recipesRaw == null) {
+            error("Could not find Sparky Fitness food or meal endpoints at $cleanBase.")
+        }
+
+        val foodsList = extractArray(foodsRaw, "foods", "items", "custom_foods")
+        val mealsList = extractArray(mealsRaw, "meals", "meal_templates", "recipes", "items") +
+            extractArray(recipesRaw, "recipes", "meals", "items")
+
+        val combined = buildJsonObject {
+            put("foods", buildJsonArray { foodsList.forEach { add(it) } })
+            put("recipes", buildJsonArray { mealsList.forEach { add(it) } })
+        }
+        importJson(combined.toString(), db)
+    }
+
+    private fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
 
     suspend fun importJson(rawJson: String, db: ByteLogDatabase): ImportSummary = withContext(Dispatchers.IO) {
         val root = json.parseToJsonElement(rawJson.trim())
