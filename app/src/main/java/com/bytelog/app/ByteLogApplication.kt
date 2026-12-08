@@ -195,12 +195,27 @@ class ByteLogApplication : Application() {
             settingsRepository = settingsRepository,
             planRepository = planRepository,
             toolBackend = com.bytelog.app.research.LocalToolBackend(
-                foodRepository, database.foodDao(), database.foodEntryDao(), remotes.search, waterRepository,
-                weightRepository, database.weightDao(), settingsRepository
+                foods = foodRepository,
+                foodDao = database.foodDao(),
+                entries = database.foodEntryDao(),
+                search = remotes.search,
+                water = waterRepository,
+                weight = weightRepository,
+                weightDao = database.weightDao(),
+                settings = settingsRepository,
+                waterLogDao = database.waterLogDao(),
+                mealTemplates = mealTemplateRepository,
+                mealTemplateDao = database.mealTemplateDao(),
+                recipeDetailsDao = database.recipeDetailsDao(),
+                fasting = fastingRepository,
+                caffeine = caffeineRepository,
+                mealPrep = mealPrepRepository,
+                healthSync = healthConnectExtendedSync,
             ),
             appName = getString(R.string.app_name),
             historyFile = java.io.File(filesDir, "assistant_chat.json"),
             quickLog = quickLogRouter,
+            recipeBackend = com.bytelog.app.research.RepositoryRecipeBackend(recipeRepository),
         )
     }
 

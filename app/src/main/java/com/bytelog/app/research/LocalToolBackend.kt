@@ -1,16 +1,26 @@
 package com.bytelog.app.research
 
+import com.bytelog.app.data.caffeine.CaffeineRepository
+import com.bytelog.app.data.fasting.FastingRepository
 import com.bytelog.app.data.local.db.FoodDao
 import com.bytelog.app.data.local.db.FoodEntryDao
+import com.bytelog.app.data.local.db.MealTemplateDao
+import com.bytelog.app.data.local.db.RecipeDetailsDao
+import com.bytelog.app.data.local.db.WaterLogDao
 import com.bytelog.app.data.local.db.WeightDao
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.FoodItem
+import com.bytelog.app.data.local.model.TemplateIngredient
 import com.bytelog.app.data.remote.FoodSearchRemote
 import com.bytelog.app.data.repository.FoodRepository
+import com.bytelog.app.data.repository.MealPrepRepository
+import com.bytelog.app.data.repository.MealTemplateRepository
 import com.bytelog.app.data.repository.SettingsRepository
 import com.bytelog.app.data.repository.WaterRepository
 import com.bytelog.app.data.repository.WeightRepository
+import com.bytelog.app.health.HealthConnectExtendedSync
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,12 +28,16 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 /**
- * The assistant's tools over the data on the phone: the food library and diary, water, weight and goals. Every
- * `salt_manage_*` action that isn't a read asks the user first.
+ * The assistant's tools over the data on the phone: food library, diary, recipes & meal templates, water, weight,
+ * fasting, caffeine, meal-prep batches, Health Connect summary, and goals. Every `salt_manage_*` action that isn't a
+ * read asks the user first.
  */
 class LocalToolBackend(
     private val foods: FoodRepository,
@@ -35,9 +49,26 @@ class LocalToolBackend(
     private val weightDao: WeightDao,
     private val settings: SettingsRepository,
     private val today: () -> LocalDate = { LocalDate.now() },
+    private val waterLogDao: WaterLogDao? = null,
+    private val mealTemplates: MealTemplateRepository? = null,
+    private val mealTemplateDao: MealTemplateDao? = null,
+    private val recipeDetailsDao: RecipeDetailsDao? = null,
+    private val fasting: FastingRepository? = null,
+    private val caffeine: CaffeineRepository? = null,
+    private val mealPrep: MealPrepRepository? = null,
+    private val healthSync: HealthConnectExtendedSync? = null,
 ) : ToolBackend {
 
-    override suspend fun listTools(): Result<List<ToolSpec>> = Result.success(TOOLS)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override suspend fun listTools(): Result<List<ToolSpec>> = Result.success(buildList {
+        add(SEARCH); add(DIARY); add(SUMMARY); add(FOOD); add(CHECKIN); add(GOALS)
+        if (mealTemplateDao != null || mealTemplates != null) add(RECIPES)
+        if (fasting != null) add(FASTING)
+        if (caffeine != null) add(CAFFEINE)
+        if (mealPrep != null) add(BATCHES)
+        if (healthSync != null) add(HEALTH)
+    })
 
     override suspend fun call(name: String, args: JsonObject): Result<ToolOutput> = runCatching {
         val action = args.s("action")?.lowercase()
@@ -50,19 +81,52 @@ class LocalToolBackend(
                 "update_entry" -> updateEntry(args)
                 "delete_entry" -> deleteEntry(args)
                 "create_food" -> createFood(args)
-                else -> error("Unknown action '$action'. Use log_food, update_entry, delete_entry or create_food.")
+                "get_food" -> getFood(args)
+                "update_food" -> updateFood(args)
+                "delete_food" -> deleteFood(args)
+                "toggle_favorite" -> toggleFavorite(args)
+                else -> error("Unknown action '$action'. Use log_food, update_entry, delete_entry, create_food, get_food, update_food, delete_food or toggle_favorite.")
             }
             CHECKIN.name -> when (action) {
                 "log_weight" -> logWeight(args)
                 "log_water" -> logWater(args)
                 "get_weight_history" -> weightHistory(args)
-                else -> error("Unknown action '$action'. Use log_weight, log_water or get_weight_history.")
+                "get_water_logs" -> waterLogs(args)
+                "delete_water" -> deleteWater(args)
+                "delete_weight" -> deleteWeight(args)
+                else -> error("Unknown action '$action'. Use log_weight, log_water, get_weight_history, get_water_logs, delete_water or delete_weight.")
             }
             GOALS.name -> when (action) {
                 "get_goals" -> goals()
                 "set_goals" -> setGoals(args)
                 else -> error("Unknown action '$action'. Use get_goals or set_goals.")
             }
+            RECIPES.name -> when (action) {
+                "list_recipes" -> listRecipes(args)
+                "get_recipe" -> getRecipe(args)
+                "log_recipe" -> logRecipe(args)
+                "delete_recipe" -> deleteRecipe(args)
+                else -> error("Unknown action '$action'. Use list_recipes, get_recipe, log_recipe or delete_recipe.")
+            }
+            FASTING.name -> when (action) {
+                "get_active_fast" -> getActiveFast()
+                "start_fast" -> startFast(args)
+                "end_fast" -> endFast()
+                "get_fast_history" -> fastHistory(args)
+                else -> error("Unknown action '$action'. Use get_active_fast, start_fast, end_fast or get_fast_history.")
+            }
+            CAFFEINE.name -> when (action) {
+                "get_caffeine" -> getCaffeine(args)
+                "log_caffeine" -> logCaffeine(args)
+                else -> error("Unknown action '$action'. Use get_caffeine or log_caffeine.")
+            }
+            BATCHES.name -> when (action) {
+                "list_batches" -> listBatches()
+                "log_batch_portion" -> logBatchPortion(args)
+                "delete_batch" -> deleteBatch(args)
+                else -> error("Unknown action '$action'. Use list_batches, log_batch_portion or delete_batch.")
+            }
+            HEALTH.name -> healthSummary(args)
             else -> error("Unknown tool $name.")
         }
         ToolOutput(text, false)
@@ -71,7 +135,8 @@ class LocalToolBackend(
     // ----- food --------------------------------------------------------------------------------------------------------
 
     private fun FoodItem.line() = "id=$id · $name${brand?.let { " ($it)" }.orEmpty()} · per ${num(servingSize)} $servingUnit: " +
-        "${num(calories)} kcal, P ${num(protein)} g, C ${num(carbs)} g, F ${num(fat)} g"
+        "${num(calories)} kcal, P ${num(protein)} g, C ${num(carbs)} g, F ${num(fat)} g" +
+        (if (isFavorite) " ★" else "")
 
     private suspend fun searchFoods(args: JsonObject): String {
         val q = args.s("query") ?: args.s("name") ?: error("query is required")
@@ -81,6 +146,48 @@ class LocalToolBackend(
         out.append(if (own.isEmpty()) "No foods in the user's library match \"$q\".\n" else "The user's foods:\n" + own.joinToString("\n") { "- " + it.line() } + "\n")
         if (online.isNotEmpty()) out.append("Open Food Facts / USDA:\n").append(online.joinToString("\n") { "- " + it.line() })
         return out.toString().trim()
+    }
+
+    private suspend fun getFood(args: JsonObject): String {
+        val f = findFood(args.s("food_id") ?: error("food_id is required"))
+        return buildString {
+            append(f.line())
+            f.fiber?.let { append(", fiber ${num(it)} g") }
+            f.barcode?.let { append(" · barcode $it") }
+        }
+    }
+
+    private suspend fun updateFood(args: JsonObject): String {
+        val id = args.s("food_id") ?: error("food_id is required")
+        val f = foodDao.getFoodById(id) ?: error("No saved food with id $id.")
+        val updated = f.copy(
+            name = args.s("name") ?: f.name,
+            brand = args.s("brand") ?: f.brand,
+            servingSize = args.d("serving_size")?.toFloat() ?: f.servingSize,
+            servingUnit = args.s("serving_unit") ?: f.servingUnit,
+            calories = args.d("calories")?.toFloat() ?: f.calories,
+            protein = args.d("protein")?.toFloat() ?: f.protein,
+            carbs = args.d("carbs")?.toFloat() ?: f.carbs,
+            fat = args.d("fat")?.toFloat() ?: f.fat,
+            fiber = args.d("fiber")?.toFloat() ?: f.fiber,
+        )
+        foodDao.updateFood(updated)
+        return "Updated food: " + updated.line()
+    }
+
+    private suspend fun deleteFood(args: JsonObject): String {
+        val id = args.s("food_id") ?: error("food_id is required")
+        val f = foodDao.getFoodById(id) ?: error("No saved food with id $id.")
+        foods.deleteFood(id, hideOnly = false).getOrThrow()
+        return "Deleted food ${f.name} (id=$id)."
+    }
+
+    private suspend fun toggleFavorite(args: JsonObject): String {
+        val id = args.s("food_id") ?: error("food_id is required")
+        val f = foodDao.getFoodById(id) ?: error("No saved food with id $id.")
+        val target = args.b("favorite") ?: !f.isFavorite
+        foodDao.setFavorite(id, target)
+        return if (target) "Starred ${f.name} as a favorite." else "Removed ${f.name} from favorites."
     }
 
     private suspend fun diary(date: String): String {
@@ -151,6 +258,67 @@ class LocalToolBackend(
         return "Created food: " + made.line()
     }
 
+    // ----- recipes & meal templates --------------------------------------------------------------------------------
+
+    private suspend fun listRecipes(args: JsonObject): String {
+        val dao = mealTemplateDao ?: error("Recipes aren't available.")
+        val q = args.s("query")?.lowercase()
+        val all = dao.getAllTemplates().first()
+            .filter { q == null || it.name.lowercase().contains(q) || (it.description?.lowercase()?.contains(q) == true) }
+        if (all.isEmpty()) return if (q == null) "No saved recipes or meal templates yet." else "No saved recipes match \"$q\"."
+        return "Saved recipes (${all.size}):\n" + all.take(40).joinToString("\n") { t ->
+            val perServ = t.totalServings.coerceAtLeast(1f)
+            "- recipe_id=${t.id} · ${t.name} · ${num(t.totalServings)} servings · per serving: ${num(t.calories / perServ)} kcal, P ${num(t.protein / perServ)} g, C ${num(t.carbs / perServ)} g, F ${num(t.fat / perServ)} g"
+        }
+    }
+
+    private suspend fun getRecipe(args: JsonObject): String {
+        val dao = mealTemplateDao ?: error("Recipes aren't available.")
+        val id = args.s("recipe_id") ?: error("recipe_id is required")
+        val t = dao.getTemplateById(id).first() ?: error("No recipe with id $id.")
+        val details = recipeDetailsDao?.get(id)
+        val ingredients = runCatching { json.decodeFromString<List<TemplateIngredient>>(t.foodsJson) }.getOrDefault(emptyList())
+        val perServ = t.totalServings.coerceAtLeast(1f)
+        return buildString {
+            append("${t.name} (recipe_id=${t.id}) · ${num(t.totalServings)} servings\n")
+            append("Per serving: ${num(t.calories / perServ)} kcal, P ${num(t.protein / perServ)} g, C ${num(t.carbs / perServ)} g, F ${num(t.fat / perServ)} g\n")
+            if (!t.description.isNullOrBlank()) append("Description: ${t.description}\n")
+            if (ingredients.isNotEmpty()) {
+                append("Ingredients:\n")
+                ingredients.forEach { i ->
+                    append("- ${num(i.quantity)} ${i.unit} ${i.foodName} (${num(i.calories)} kcal, P ${num(i.protein)} g)\n")
+                }
+            }
+            if (details != null) {
+                details.prepTimeMinutes?.let { append("Prep: $it min ") }
+                details.cookTimeMinutes?.let { append("Cook: $it min") }
+                if (details.prepTimeMinutes != null || details.cookTimeMinutes != null) append("\n")
+                if (!details.notes.isNullOrBlank()) append("Notes: ${details.notes}\n")
+                if (details.stepsJson.isNotBlank() && details.stepsJson != "[]") {
+                    append("Steps JSON: ${details.stepsJson.take(1500)}\n")
+                }
+            }
+        }.trim()
+    }
+
+    private suspend fun logRecipe(args: JsonObject): String {
+        val repo = mealTemplates ?: error("Recipes aren't available.")
+        val id = args.s("recipe_id") ?: error("recipe_id is required")
+        val servings = (args.d("servings") ?: args.d("quantity") ?: 1.0).toFloat()
+        val meal = (args.s("meal") ?: "Dinner").replaceFirstChar { it.titlecase() }
+        val date = args.s("date") ?: today().toString()
+        val ok = repo.logTemplateToDiary(id, meal, meal.lowercase(), date, servings).getOrThrow()
+        if (!ok) error("Could not log recipe $id.")
+        return "Logged ${num(servings)} serving(s) of recipe $id to $meal on $date."
+    }
+
+    private suspend fun deleteRecipe(args: JsonObject): String {
+        val repo = mealTemplates ?: error("Recipes aren't available.")
+        val id = args.s("recipe_id") ?: error("recipe_id is required")
+        repo.deleteTemplate(id).getOrThrow()
+        return "Deleted recipe $id."
+    }
+
     // ----- check-ins and goals -------------------------------------------------------------------------------------
 
     private suspend fun logWeight(args: JsonObject): String {
@@ -161,11 +329,34 @@ class LocalToolBackend(
         return "Logged ${num(w)} $unit on $date."
     }
 
+    private suspend fun deleteWeight(args: JsonObject): String {
+        val date = args.s("date") ?: today().toString()
+        weightDao.deleteByDate(date)
+        return "Deleted weigh-in on $date."
+    }
+
     private suspend fun logWater(args: JsonObject): String {
         val ml = args.d("ml") ?: args.d("oz")?.let { it * 29.5735 } ?: error("ml or oz is required")
         val date = args.s("date") ?: today().toString()
         water.quickAddWaterOz(date, (ml / 29.5735).toFloat())
         return "Logged ${num(ml)} ml of water on $date."
+    }
+
+    private suspend fun waterLogs(args: JsonObject): String {
+        val dao = waterLogDao ?: error("Water logs aren't available.")
+        val date = args.s("date") ?: today().toString()
+        val logs = dao.getLogsForDateOnce(date)
+        if (logs.isEmpty()) return "No water logged on $date."
+        val totalMl = logs.sumOf { it.waterMl.toDouble() }
+        return "Water on $date (total ${num(totalMl)} ml / ${num(totalMl / 29.5735)} oz):\n" +
+            logs.joinToString("\n") { "- water_id=${it.id} · ${num(it.waterMl)} ml${it.containerName?.let { c -> " ($c)" }.orEmpty()}${it.loggedAt?.let { t -> " at $t" }.orEmpty()}" }
+    }
+
+    private suspend fun deleteWater(args: JsonObject): String {
+        val dao = waterLogDao ?: error("Water logs aren't available.")
+        val id = args.s("water_id") ?: error("water_id is required")
+        dao.deleteLogById(id)
+        return "Deleted water log $id."
     }
 
     private suspend fun weightHistory(args: JsonObject): String {
@@ -189,6 +380,112 @@ class LocalToolBackend(
             waterGoalOz = args.d("water_oz")?.toFloat(),
         )
         return "Goals saved. " + goals()
+    }
+
+    // ----- fasting, caffeine, meal-prep batches, health ------------------------------------------------------------
+
+    private suspend fun getActiveFast(): String {
+        val repo = fasting ?: error("Fasting isn't available.")
+        val active = repo.activeFast.value
+        if (active == null) return "No active fast right now."
+        return "Active fast (id=${active.id}): type=${active.fastingType}, started=${active.startTime}, targetEnd=${active.targetEndTime ?: "none"}."
+    }
+
+    private suspend fun startFast(args: JsonObject): String {
+        val repo = fasting ?: error("Fasting isn't available.")
+        val startIso = args.s("start_time") ?: Instant.now().toString()
+        val hours = args.d("target_hours")
+        val targetEnd = hours?.let { Instant.parse(startIso).plusSeconds((it * 3600.0).toLong()).toString() }
+        val type = args.s("fasting_type") ?: hours?.let { "${it.toInt()}:${(24 - it.toInt()).coerceAtLeast(0)}" } ?: "16:8"
+        val log = repo.startFast(startTimeIso = startIso, targetEndTimeIso = targetEnd, fastingType = type).getOrThrow()
+        return "Started fast (id=${log.id}, $type) at ${log.startTime}${log.targetEndTime?.let { ", target end $it" }.orEmpty()}."
+    }
+
+    private suspend fun endFast(): String {
+        val repo = fasting ?: error("Fasting isn't available.")
+        val active = repo.activeFast.value ?: error("No active fast to end.")
+        val ended = repo.endFast(active.id).getOrThrow()
+        return "Ended fast (id=${ended.id}) at ${ended.endTime ?: Instant.now()}."
+    }
+
+    private suspend fun fastHistory(args: JsonObject): String {
+        val repo = fasting ?: error("Fasting isn't available.")
+        val limit = (args.d("limit") ?: 15.0).toInt().coerceIn(1, 50)
+        val list = repo.history.value.take(limit)
+        if (list.isEmpty()) return "No completed fasts yet."
+        return "Recent fasts:\n" + list.joinToString("\n") { f ->
+            "- id=${f.id} · ${f.fastingType} · start=${f.startTime} · end=${f.endTime ?: "active"}"
+        }
+    }
+
+    private suspend fun getCaffeine(args: JsonObject): String {
+        val repo = caffeine ?: error("Caffeine isn't available.")
+        val date = args.s("date") ?: today().toString()
+        runCatching { repo.refresh(date) }
+        val st = repo.status.value
+            ?: return "No caffeine status available for $date yet."
+        if (st.doses.isEmpty()) return "No caffeine logged on $date (bedtime threshold ${num(st.thresholdMg)} mg)."
+        return "Caffeine on $date: ${num(st.totalTodayMg)} mg total, active now ${num(st.activeMgNow)} mg, at bedtime (${st.targetBedtime}) ${num(st.atBedtimeMg)} mg (${st.cutoffState}):\n" +
+            st.doses.joinToString("\n") { "- ${it.name}: ${num(it.mg)} mg at ${it.at}" }
+    }
+
+    private suspend fun logCaffeine(args: JsonObject): String {
+        val repo = caffeine ?: error("Caffeine isn't available.")
+        val name = args.s("name") ?: "Coffee"
+        val mg = (args.d("mg") ?: error("mg is required")).toFloat()
+        val date = args.s("date") ?: today().toString()
+        val time = args.s("time") ?: LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        val meal = args.s("meal")?.lowercase().orEmpty()
+        repo.logCaffeine(name, mg, time, date, meal).getOrThrow()
+        return "Logged $name (${num(mg)} mg caffeine) at $time on $date."
+    }
+
+    private suspend fun listBatches(): String {
+        val repo = mealPrep ?: error("Meal prep batches aren't available.")
+        val batches = repo.activeBatches.first()
+        if (batches.isEmpty()) return "No active meal-prep batches in the fridge or freezer."
+        return "Active meal-prep batches:\n" + batches.joinToString("\n") { s ->
+            val b = s.batch
+            val left = b.portions?.let { "${num(it * s.remainingFraction)}/${it} portions left" }
+                ?: "${num(s.remainingFraction * 100f)}% left"
+            "- batch_id=${b.id} · ${b.name} (${b.location}) · $left · total ${num(b.calories)} kcal, P ${num(b.protein)} g"
+        }
+    }
+
+    private suspend fun logBatchPortion(args: JsonObject): String {
+        val repo = mealPrep ?: error("Meal prep batches aren't available.")
+        val id = args.s("batch_id") ?: error("batch_id is required")
+        val date = args.s("date") ?: today().toString()
+        val meal = (args.s("meal") ?: "Lunch").replaceFirstChar { it.titlecase() }
+        val portions = args.d("portions")?.toFloat()
+        val grams = args.d("grams")?.toFloat()
+        val entry = repo.logFromBatch(id, date, meal.lowercase(), meal, portions ?: if (grams == null) 1f else null, grams)
+            ?: error("Could not log from batch $id.")
+        return "Logged ${num(entry.quantity)} ${entry.unit} of ${entry.foodName} to $meal on $date (${num(entry.calories)} kcal, P ${num(entry.protein)} g)."
+    }
+
+    private suspend fun deleteBatch(args: JsonObject): String {
+        val repo = mealPrep ?: error("Meal prep batches aren't available.")
+        val id = args.s("batch_id") ?: error("batch_id is required")
+        repo.deleteBatch(id)
+        return "Removed meal-prep batch $id."
+    }
+
+    private suspend fun healthSummary(args: JsonObject): String {
+        val sync = healthSync ?: error("Health Connect summary isn't available.")
+        val days = (args.d("days") ?: 7.0).toInt().coerceIn(1, 30)
+        val snaps = sync.snapshots.value
+        val start = today().minusDays((days - 1).toLong()).toString()
+        val recent = snaps.values.filter { it.date >= start }.sortedBy { it.date }
+        if (recent.isEmpty()) return "No Health Connect activity/sleep snapshots cached for the last $days days."
+        return "Health Connect summary (last $days days):\n" + recent.joinToString("\n") { s ->
+            buildList {
+                s.steps.takeIf { it > 0 }?.let { add("$it steps") }
+                s.activeCaloriesKcal.takeIf { it > 0 }?.let { add("${num(it)} active kcal") }
+                s.sleepMinutes.takeIf { it > 0 }?.let { add("${num(it / 60.0)}h sleep") }
+                s.restingHrBpm?.takeIf { it > 0 }?.let { add("$it bpm resting HR") }
+            }.joinToString(", ").ifEmpty { "no metrics" }.let { "- ${s.date}: $it" }
+        }
     }
 
     // ----- helpers -----------------------------------------------------------------------------------------------------
@@ -225,27 +522,30 @@ class LocalToolBackend(
         )
         val FOOD = ToolSpec(
             "salt_manage_food",
-            "Change the diary or food library. log_food: food_id, quantity (servings of the food's serving), meal, date. " +
-                "update_entry: entry_id and any of quantity (in the entry's unit), meal, date. delete_entry: entry_id. " +
-                "create_food: name, brand, serving_size, serving_unit, calories, protein, carbs, fat, fiber (per serving).",
+            "Change or inspect the diary or food library. log_food: food_id, quantity (servings), meal, date. " +
+                "update_entry: entry_id and any of quantity (in entry's unit), meal, date. delete_entry: entry_id. " +
+                "create_food: name, brand, serving_size, serving_unit, calories, protein, carbs, fat, fiber (per serving). " +
+                "get_food: food_id. update_food: food_id and any nutrition/name fields to change. delete_food: food_id. toggle_favorite: food_id, favorite (optional).",
             schema(
-                listOf("action"), "action" to actions("log_food", "update_entry", "delete_entry", "create_food"),
+                listOf("action"), "action" to actions("log_food", "update_entry", "delete_entry", "create_food", "get_food", "update_food", "delete_food", "toggle_favorite"),
                 "food_id" to p("string", "From salt_search_foods"), "entry_id" to p("string", "From the diary"),
                 "quantity" to p("number", "Servings (log_food) or amount in the entry's unit (update_entry)"),
                 "meal" to p("string", "Breakfast, Lunch, Dinner or Snacks"), "date" to p("string", "YYYY-MM-DD"),
                 "name" to p("string", "Food name"), "brand" to p("string", "Brand"), "serving_size" to p("number", "Serving size"),
                 "serving_unit" to p("string", "g, ml, cup, piece…"), "calories" to p("number", "kcal per serving"),
                 "protein" to p("number", "g"), "carbs" to p("number", "g"), "fat" to p("number", "g"), "fiber" to p("number", "g"),
+                "favorite" to p("boolean", "Set favorite status (for toggle_favorite)"),
             ),
         )
         val CHECKIN = ToolSpec(
             "salt_manage_checkin",
-            "Weight and water. log_weight: weight, unit (kg or lbs), date, body_fat_percentage. log_water: ml or oz, date. get_weight_history: days.",
+            "Weight and water. log_weight: weight, unit (kg or lbs), date, body_fat_percentage. delete_weight: date. " +
+                "log_water: ml or oz, date. get_water_logs: date. delete_water: water_id. get_weight_history: days.",
             schema(
-                listOf("action"), "action" to actions("log_weight", "log_water", "get_weight_history"),
+                listOf("action"), "action" to actions("log_weight", "delete_weight", "log_water", "get_water_logs", "delete_water", "get_weight_history"),
                 "weight" to p("number", "Weight"), "unit" to p("string", "kg or lbs"), "body_fat_percentage" to p("number", "Optional"),
-                "ml" to p("number", "Water in ml"), "oz" to p("number", "Water in fl oz"), "date" to p("string", "YYYY-MM-DD"),
-                "days" to p("number", "How far back (default 90)"),
+                "ml" to p("number", "Water in ml"), "oz" to p("number", "Water in fl oz"), "water_id" to p("string", "From get_water_logs"),
+                "date" to p("string", "YYYY-MM-DD"), "days" to p("number", "How far back (default 90)"),
             ),
         )
         val GOALS = ToolSpec(
@@ -254,6 +554,49 @@ class LocalToolBackend(
                 listOf("action"), "action" to actions("get_goals", "set_goals"), "calories" to p("number", "kcal"),
                 "protein" to p("number", "g"), "carbs" to p("number", "g"), "fat" to p("number", "g"), "water_oz" to p("number", "fl oz"),
             ),
+        )
+        val RECIPES = ToolSpec(
+            "salt_manage_recipes",
+            "Inspect, log or delete saved recipes & meal templates (to build and save a new recipe from ingredients or a URL, use read_recipe, check_recipe and save_recipe). " +
+                "list_recipes: optional query. get_recipe: recipe_id. log_recipe: recipe_id, servings, meal, date. delete_recipe: recipe_id.",
+            schema(
+                listOf("action"), "action" to actions("list_recipes", "get_recipe", "log_recipe", "delete_recipe"),
+                "query" to p("string", "Filter recipes by name"), "recipe_id" to p("string", "From list_recipes"),
+                "servings" to p("number", "Servings to log (default 1)"), "meal" to p("string", "Breakfast, Lunch, Dinner or Snacks"),
+                "date" to p("string", "YYYY-MM-DD"),
+            ),
+        )
+        val FASTING = ToolSpec(
+            "salt_manage_fasting",
+            "Intermittent fasting timer. get_active_fast, start_fast (optional target_hours, fasting_type e.g. 16:8), end_fast, get_fast_history (limit).",
+            schema(
+                listOf("action"), "action" to actions("get_active_fast", "start_fast", "end_fast", "get_fast_history"),
+                "target_hours" to p("number", "Fast duration in hours (e.g. 16)"), "fasting_type" to p("string", "Protocol label e.g. 16:8, 18:6, OMAD"),
+                "start_time" to p("string", "ISO-8601 start time (default now)"), "limit" to p("number", "Max history items (default 15)"),
+            ),
+        )
+        val CAFFEINE = ToolSpec(
+            "salt_manage_caffeine",
+            "Track caffeine intake and active caffeine. get_caffeine (date), log_caffeine (name, mg, optional date, time HH:mm, meal).",
+            schema(
+                listOf("action"), "action" to actions("get_caffeine", "log_caffeine"),
+                "name" to p("string", "Drink name e.g. Espresso, Cold Brew"), "mg" to p("number", "Caffeine in mg"),
+                "date" to p("string", "YYYY-MM-DD"), "time" to p("string", "HH:mm 24-hour time"), "meal" to p("string", "Optional meal"),
+            ),
+        )
+        val BATCHES = ToolSpec(
+            "salt_manage_batches",
+            "Meal-prep batches in the fridge/freezer. list_batches, log_batch_portion (batch_id, portions or grams, meal, date), delete_batch (batch_id).",
+            schema(
+                listOf("action"), "action" to actions("list_batches", "log_batch_portion", "delete_batch"),
+                "batch_id" to p("string", "From list_batches"), "portions" to p("number", "Portions eaten"), "grams" to p("number", "Cooked grams eaten"),
+                "meal" to p("string", "Breakfast, Lunch, Dinner or Snacks"), "date" to p("string", "YYYY-MM-DD"),
+            ),
+        )
+        val HEALTH = ToolSpec(
+            "salt_get_health_summary",
+            "Read Health Connect activity, steps, active calories, sleep, and resting heart rate snapshots.",
+            schema(emptyList(), "days" to p("number", "How many recent days to show (default 7, max 30)")),
         )
         val TOOLS = listOf(SEARCH, DIARY, SUMMARY, FOOD, CHECKIN, GOALS)
     }

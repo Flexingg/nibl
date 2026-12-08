@@ -358,14 +358,34 @@ fun SettingsScreen(
                         }
                     }
                 }
+                val sparkyImportLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) {
+                        backupBusy = true
+                        scope.launch {
+                            val res = com.bytelog.app.data.backup.SparkyFitnessImporter.importFromUri(context, uri)
+                            backupBusy = false
+                            snackbarHostState.showSnackbar(
+                                res.fold(
+                                    onSuccess = {
+                                        "Sparky import: ${it.recipesImported} recipes, ${it.foodsImported} foods" +
+                                            if (it.skippedDuplicates > 0) " (${it.skippedDuplicates} skipped)" else ""
+                                    },
+                                    onFailure = { "Sparky import failed: ${it.message}" }
+                                )
+                            )
+                        }
+                    }
+                }
                 com.bytelog.app.ui.components.CollapsibleCard(
                     "Backup & transfer",
                     Icons.Default.Sync,
-                    summary = "Export or import all data (FOSS ↔ Play)",
+                    summary = "Export, import backup, or import Sparky Fitness JSON",
                     spacing = 10.dp
                 ) {
                     Text(
-                        "Exports all foods, diary entries, water, weight, recipes, meal plans, fasting history, and goals into one .json file so you can move freely between FOSS and Play builds.",
+                        "Export all Salt data into one .json backup, restore a backup, or import recipes and custom foods from a Sparky Fitness JSON export.",
                         color = ByteCreamMuted,
                         fontSize = 12.sp
                     )
@@ -386,8 +406,15 @@ fun SettingsScreen(
                             enabled = !backupBusy,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Import all data", color = ByteCream, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Import backup", color = ByteCream, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         }
+                    }
+                    OutlinedButton(
+                        onClick = { sparkyImportLauncher.launch(arrayOf("application/json", "*/*")) },
+                        enabled = !backupBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Import Sparky Fitness JSON (recipes & foods)", color = ByteCream, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                 }
             }

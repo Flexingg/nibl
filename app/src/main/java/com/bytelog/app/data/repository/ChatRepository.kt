@@ -36,6 +36,8 @@ class ChatRepository(
     private val historyFile: java.io.File? = null,
     /** Logs plain requests ("2 eggs for breakfast") from saved foods on the phone, without the AI. */
     private val quickLog: com.bytelog.app.assistant.QuickLogRouter? = null,
+    /** Optional recipe builder backend so the assistant can read, check, and save recipes + check pantry gaps. */
+    private val recipeBackend: com.bytelog.app.research.RecipeBackend? = null,
 ) {
     private val _messages = MutableStateFlow<List<ChatMessageOutput>>(emptyList())
     val messages: StateFlow<List<ChatMessageOutput>> = _messages.asStateFlow()
@@ -237,7 +239,8 @@ class ChatRepository(
             planReader = planRepository?.let { repo -> { repo.upcoming(today()) } },
             userContext = { researchContext() },
             onText = { _streamingText.value = it.ifEmpty { null } },
-            appName = appName
+            appName = appName,
+            recipeTools = recipeBackend?.let { com.bytelog.app.research.RecipeTools(it) },
         )
         val history = researchHistory(priorMessages)
 
