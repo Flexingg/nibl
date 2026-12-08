@@ -80,7 +80,7 @@ jobs:
 
       # Every change is tested before anything is built or released: a failing test stops the release
       - name: Run Unit Tests
-        run: ./gradlew testFossDebugUnitTest testPlayDebugUnitTest -Dorg.gradle.jvmargs="-Xmx4g" -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2 --no-daemon
+        run: ./gradlew testDebugUnitTest -Dorg.gradle.jvmargs="-Xmx4g" -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2 --no-daemon
 
       - name: Upload Test Reports
         if: failure()
@@ -92,54 +92,34 @@ jobs:
             wear/build/reports/tests/
           retention-days: 7
 
-      # foss: the open source, sideloaded and self-updating APKs (com.bytelog.app, so earlier installs update in place).
-      # play: the Google Play app bundles (com.cor925.salt), phone and Wear OS, uploaded to Play Console by hand.
-      - name: Build Signed APKs and Play Bundles
+      # Unified Salt build (com.cor925.salt): Cor925 Account, Friends & Family, Health Connect, Gemini Nano & GitHub auto-updater
+      - name: Build Signed APKs
         env:
           NIBL_STORE_PASSWORD: ${{ secrets.NIBL_STORE_PASSWORD }}
           NIBL_KEY_ALIAS: ${{ secrets.NIBL_KEY_ALIAS }}
           NIBL_KEY_PASSWORD: ${{ secrets.NIBL_KEY_PASSWORD }}
           # Salt's USDA FoodData Central key (repository secret; never committed). Unset: USDA's shared DEMO_KEY.
           USDA_API_KEY: ${{ secrets.USDA_API_KEY }}
-        run: ./gradlew assembleFossRelease assembleFossDebug assemblePlayRelease :app:bundlePlayRelease :wear:bundlePlayRelease --no-daemon
+        run: ./gradlew :app:assembleRelease :wear:assembleRelease --no-daemon
 
       - name: Prepare Release Artifacts
         run: |
           set -euo pipefail
           mkdir -p dist
           TAG="${{ steps.version.outputs.tag }}"
-          # Unsigned (no key, not publishing) is named so; a published release is always the signed one
-          if [ -f app/build/outputs/apk/foss/release/app-foss-release.apk ]; then
-            cp app/build/outputs/apk/foss/release/app-foss-release.apk "dist/Salt-${TAG}.apk"
+          # Phone APK (com.cor925.salt, signed with NIBL release key; also published as Salt-Play.apk for permanent invite link)
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk "dist/Salt-Play-${TAG}.apk"
+            cp app/build/outputs/apk/release/app-release.apk "dist/Salt-Play.apk"
           else
-            cp app/build/outputs/apk/foss/release/app-foss-release-unsigned.apk "dist/Salt-${TAG}-unsigned.apk"
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "dist/Salt-Play-${TAG}-unsigned.apk"
           fi
-          cp app/build/outputs/apk/foss/debug/app-foss-debug.apk "dist/Salt-${TAG}-debug.apk"
-          if [ -f wear/build/outputs/apk/foss/release/wear-foss-release.apk ]; then
-            cp wear/build/outputs/apk/foss/release/wear-foss-release.apk "dist/Salt-Wear-${TAG}.apk"
-          elif [ -f wear/build/outputs/apk/foss/release/wear-foss-release-unsigned.apk ]; then
-            cp wear/build/outputs/apk/foss/release/wear-foss-release-unsigned.apk "dist/Salt-Wear-${TAG}-unsigned.apk"
-          fi
-          if [ -f wear/build/outputs/apk/foss/debug/wear-foss-debug.apk ]; then
-            cp wear/build/outputs/apk/foss/debug/wear-foss-debug.apk "dist/Salt-Wear-${TAG}-debug.apk"
-          fi
-          # Sideloadable Play-flavor APKs (com.cor925.salt — includes Cor925 Account, Cloud Sync, Friends & Family)
-          if [ -f app/build/outputs/apk/play/release/app-play-release.apk ]; then
-            cp app/build/outputs/apk/play/release/app-play-release.apk "dist/Salt-Play-${TAG}.apk"
-          elif [ -f app/build/outputs/apk/play/release/app-play-release-unsigned.apk ]; then
-            cp app/build/outputs/apk/play/release/app-play-release-unsigned.apk "dist/Salt-Play-${TAG}-unsigned.apk"
-          fi
-          if [ -f wear/build/outputs/apk/play/release/wear-play-release.apk ]; then
-            cp wear/build/outputs/apk/play/release/wear-play-release.apk "dist/Salt-Play-Wear-${TAG}.apk"
-          elif [ -f wear/build/outputs/apk/play/release/wear-play-release-unsigned.apk ]; then
-            cp wear/build/outputs/apk/play/release/wear-play-release-unsigned.apk "dist/Salt-Play-Wear-${TAG}-unsigned.apk"
-          fi
-          # Google Play bundles (only meaningful when signed with the upload key)
-          if [ -f app/build/outputs/bundle/playRelease/app-play-release.aab ]; then
-            cp app/build/outputs/bundle/playRelease/app-play-release.aab "dist/Salt-Play-${TAG}.aab"
-          fi
-          if [ -f wear/build/outputs/bundle/playRelease/wear-play-release.aab ]; then
-            cp wear/build/outputs/bundle/playRelease/wear-play-release.aab "dist/Salt-Play-Wear-${TAG}.aab"
+          # Wear OS companion APK (com.cor925.salt, signed with the same key)
+          if [ -f wear/build/outputs/apk/release/wear-release.apk ]; then
+            cp wear/build/outputs/apk/release/wear-release.apk "dist/Salt-Play-Wear-${TAG}.apk"
+            cp wear/build/outputs/apk/release/wear-release.apk "dist/Salt-Play-Wear.apk"
+          elif [ -f wear/build/outputs/apk/release/wear-release-unsigned.apk ]; then
+            cp wear/build/outputs/apk/release/wear-release-unsigned.apk "dist/Salt-Play-Wear-${TAG}-unsigned.apk"
           fi
           ls -lh dist
 
@@ -162,14 +142,10 @@ jobs:
             fi
             echo
             echo "### 📱 Install"
-            echo "- **Cor925 Account / Friends & Family build:** Download **\`Salt-Play-${TAG}.apk\`** (\`com.cor925.salt\`)."
-            echo "- **FOSS (offline / no Google services) build:** Download **\`Salt-${TAG}.apk\`** (\`com.bytelog.app\`)."
+            echo "- **Phone APK (\`com.cor925.salt\`):** Download **\`Salt-Play-${TAG}.apk\`** (or permanent **\`Salt-Play.apk\`**). Includes Cor925 Account, Friends & Family, Health Connect, Gemini Nano, and automatic in-app GitHub updates after first install."
             echo
             echo "### ⌚ Pixel Watch / Wear OS"
-            echo "Download **\`Salt-Play-Wear-${TAG}.apk\`** (for Play build) or **\`Salt-Wear-${TAG}.apk\`** (for FOSS build)."
-            echo
-            echo "### Google Play"
-            echo "\`Salt-Play-${TAG}.aab\` and \`Salt-Play-Wear-${TAG}.aab\` are the Google Play bundles of Salt (com.cor925.salt), for Play Console only."
+            echo "Download **\`Salt-Play-Wear-${TAG}.apk\`** (or **\`Salt-Play-Wear.apk\`**)."
           } > release_notes.md
           cat release_notes.md
 
@@ -185,7 +161,6 @@ jobs:
           body_path: release_notes.md
           files: |
             dist/*.apk
-            dist/*.aab
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -196,5 +171,4 @@ jobs:
           name: Salt-APKs-${{ steps.version.outputs.tag }}
           path: |
             dist/*.apk
-            dist/*.aab
           retention-days: 7

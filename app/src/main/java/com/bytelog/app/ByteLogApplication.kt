@@ -49,7 +49,10 @@ class ByteLogApplication : Application() {
     /** Updates the app from its GitHub releases. */
     val appUpdater by lazy {
         com.bytelog.app.data.update.AppUpdater(
-            this, BuildConfig.VERSION_NAME, debugBuild = BuildConfig.DEBUG
+            this,
+            BuildConfig.VERSION_NAME,
+            debugBuild = BuildConfig.DEBUG,
+            playFlavor = BuildConfig.APPLICATION_ID == "com.cor925.salt",
         )
     }
 

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -411,6 +412,7 @@ private fun describe(date: String): String {
 private fun Cor925FriendsCard(s: com.bytelog.app.ui.viewmodel.FamilyState, viewModel: FamilyViewModel) {
     val cs = MaterialTheme.colorScheme
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var codeInput by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
 
     Column(
@@ -434,6 +436,38 @@ private fun Cor925FriendsCard(s: com.bytelog.app.ui.viewmodel.FamilyState, viewM
                 }
                 TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(code)) }) { Text("Copy") }
             }
+        }
+
+        androidx.compose.material3.FilledTonalButton(
+            onClick = {
+                val apkLink = "https://github.com/Flexingg/nibl/releases/latest/download/Salt-Play.apk"
+                val codeLine = s.friendCode?.let { "\n3. Open Friends & Family and enter my friend code: $it" }
+                    ?: "\n3. Open Friends & Family to connect with me."
+                val msg = buildString {
+                    append("Join me on Salt (our family nutrition & health tracker)!\n\n")
+                    append("1. Download & install the APK (auto-updates itself after first install):\n$apkLink\n")
+                    append("2. Sign in with Google")
+                    append(codeLine)
+                }
+                val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Join me on Salt")
+                    putExtra(android.content.Intent.EXTRA_TEXT, msg)
+                }
+                val chooser = android.content.Intent.createChooser(sendIntent, "Share Salt APK & Invite")
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(chooser) }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Share,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Share Salt APK & Invite", fontWeight = FontWeight.SemiBold)
         }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

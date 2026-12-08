@@ -65,7 +65,8 @@ class AppUpdater(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
-        .build()
+        .build(),
+    private val playFlavor: Boolean = false,
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
 
@@ -77,6 +78,9 @@ class AppUpdater(
     @Volatile var lastCheckComplete: Boolean = false
         private set
     val state: StateFlow<UpdateState> = _state.asStateFlow()
+
+    private fun apkFile(tag: String): File =
+        File(File(context.cacheDir, "updates"), if (playFlavor) "Salt-Play-$tag.apk" else "Salt-$tag.apk")
 
     /** Asks GitHub for the latest release. Returns the update when it's newer than this build, else null. */
     suspend fun check(): Result<UpdateInfo?> {
@@ -105,7 +109,7 @@ class AppUpdater(
                     val release = Json.parseToJsonElement(body) as? JsonObject ?: throw IllegalStateException("GitHub sent an unreadable answer.")
                     // A release is published a few minutes before its APKs finish uploading: that isn't "up to
                     // date", so it doesn't count as a finished check and the next one comes soon
-                    val info = parseRelease(release, debugBuild)
+                    val info = parseRelease(release, debugBuild, playFlavor)
                     lastCheckComplete = info != null || release.text("tag_name")?.let { !isNewer(it, currentVersion) } == true
                     info
                 }
@@ -171,7 +175,7 @@ class AppUpdater(
     /** A quiet install needed the user to confirm: it stays ready for when they're back. */
     internal fun onConfirmationNeededWhileAway() {
         val info = (_state.value as? UpdateState.Installing)?.info ?: return
-        val apk = File(File(context.cacheDir, "updates"), "Salt-${info.tag}.apk")
+        val apk = apkFile(info.tag)
         _state.value = if (apk.exists()) UpdateState.Ready(info, apk) else UpdateState.Available(info)
     }
 
@@ -213,8 +217,8 @@ class AppUpdater(
     internal fun onInstallCancelled() = onConfirmationNeededWhileAway()
 
     private suspend fun download(info: UpdateInfo): File = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val target = File(dir, "Salt-${info.tag}.apk")
+        val target = apkFile(info.tag)
+        val dir = target.parentFile!!.apply { mkdirs() }
         // Downloaded already (all of it): no need to fetch it again
         if (target.exists() && info.apkSize > 0 && target.length() == info.apkSize) return@withContext target
         dir.listFiles()?.forEach { it.delete() }   // older or partial downloads
@@ -271,15 +275,25 @@ class AppUpdater(
         const val CHECK_EVERY_MS = 10 * 60 * 1000L
 
         /** Reads a GitHub release: its version and the APK this build should update from. Null when it has none. */
-        fun parseRelease(release: JsonObject, debugBuild: Boolean): UpdateInfo? {
+        fun parseRelease(release: JsonObject, debugBuild: Boolean, playFlavor: Boolean = false): UpdateInfo? {
             if (release.bool("draft") == true || release.bool("prerelease") == true) return null
             val tag = release.text("tag_name") ?: return null
             val apks = (release["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
                 .filter { it.text("name")?.endsWith(".apk", ignoreCase = true) == true }
-                // The Wear OS app is released beside the phone app; it is never this app's update
-                .filterNot { it.text("name")!!.contains("wear", ignoreCase = true) }
+                // The Wear OS app and unsigned CI artifacts are never this app's update
+                .filterNot {
+                    val n = it.text("name")!!
+                    n.contains("wear", ignoreCase = true) || n.contains("unsigned", ignoreCase = true)
+                }
+            val isPlay = { a: JsonObject -> a.text("name")!!.contains("play", ignoreCase = true) }
+            val flavorApks = apks.filter { isPlay(it) == playFlavor }
+            if (flavorApks.isEmpty()) return null
             val isDebug = { a: JsonObject -> a.text("name")!!.contains("debug", ignoreCase = true) }
-            val asset = apks.firstOrNull { isDebug(it) == debugBuild } ?: apks.firstOrNull() ?: return null
+            val matchingDebug = flavorApks.filter { isDebug(it) == debugBuild }
+            val asset = matchingDebug.firstOrNull { it.text("name")!!.contains(tag, ignoreCase = true) }
+                ?: matchingDebug.firstOrNull()
+                ?: flavorApks.firstOrNull { it.text("name")!!.contains(tag, ignoreCase = true) }
+                ?: flavorApks.first()
             return UpdateInfo(
                 version = tag.trim().removePrefix("v").removePrefix("V"),
                 tag = tag,

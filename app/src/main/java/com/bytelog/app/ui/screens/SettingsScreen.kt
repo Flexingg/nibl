@@ -165,6 +165,24 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    var exactAlarmsAllowed by remember { mutableStateOf(com.bytelog.app.util.BackgroundReliability.canScheduleExactAlarms(context)) }
+    var batteryUnrestricted by remember { mutableStateOf(com.bytelog.app.util.BackgroundReliability.isIgnoringBatteryOptimizations(context)) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val nowExact = com.bytelog.app.util.BackgroundReliability.canScheduleExactAlarms(context)
+                if (!exactAlarmsAllowed && nowExact && notifEnabled) {
+                    DailyReminderScheduler.scheduleDailyReminder(context, reminderHour, reminderMinute)
+                }
+                exactAlarmsAllowed = nowExact
+                batteryUnrestricted = com.bytelog.app.util.BackgroundReliability.isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -913,6 +931,80 @@ fun SettingsScreen(
                                 uncheckedTrackColor = ByteSurfaceVariantDark
                             )
                         )
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (exactAlarmsAllowed) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = com.bytelog.app.ui.theme.LocalByteExtraColors.current.success,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Exact alarms enabled · fires on the exact minute",
+                                    color = ByteCreamMuted,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    com.bytelog.app.util.BackgroundReliability.requestExactAlarmIntent(context)?.let { intent ->
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(40.dp),
+                                shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = ByteTomato)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Allow Exact Alarms", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+
+                    if (batteryUnrestricted) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = com.bytelog.app.ui.theme.LocalByteExtraColors.current.success,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Unrestricted battery enabled · reliable reminders & sync",
+                                color = ByteCreamMuted,
+                                fontSize = 12.sp
+                            )
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        com.bytelog.app.util.BackgroundReliability.requestIgnoreBatteryOptimizationsIntent(context)
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(40.dp),
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ByteCream)
+                        ) {
+                            Text("Allow Unrestricted Battery", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
 
                     // Send Test Notification Button

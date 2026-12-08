@@ -123,6 +123,7 @@ fun HealthConnectDetailScreen(
     val backfillProgress by backfill.progress.collectAsState()
 
     var grantedPermissions by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var batteryUnrestricted by remember { mutableStateOf(com.bytelog.app.util.BackgroundReliability.isIgnoringBatteryOptimizations(context)) }
     var selectedPreset by remember { mutableStateOf(BackfillPreset.D90) }
 
     val todayKey = remember { LocalDate.now().toString() }
@@ -133,6 +134,20 @@ fun HealthConnectDetailScreen(
         if (available) {
             grantedPermissions = extendedSync.getGrantedPermissions()
         }
+    }
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, available) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                batteryUnrestricted = com.bytelog.app.util.BackgroundReliability.isIgnoringBatteryOptimizations(context)
+                if (available) {
+                    scope.launch { grantedPermissions = extendedSync.getGrantedPermissions() }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -189,6 +204,7 @@ fun HealthConnectDetailScreen(
                         totalPermissions = totalPermissions,
                         hasHistory = hasHistoryPermission,
                         hasBackground = hasBackgroundPermission,
+                        batteryUnrestricted = batteryUnrestricted,
                         onGrantAll = {
                             if (!available) {
                                 val market = Intent(
@@ -198,6 +214,13 @@ fun HealthConnectDetailScreen(
                                 runCatching { context.startActivity(market) }
                             } else {
                                 permissionLauncher.launch(HealthMetricGroup.ALL_PERMISSIONS)
+                            }
+                        },
+                        onAllowUnrestrictedBattery = {
+                            runCatching {
+                                context.startActivity(
+                                    com.bytelog.app.util.BackgroundReliability.requestIgnoreBatteryOptimizationsIntent(context)
+                                )
                             }
                         }
                     )
@@ -402,7 +425,9 @@ private fun PermissionsCard(
     totalPermissions: Int,
     hasHistory: Boolean,
     hasBackground: Boolean,
-    onGrantAll: () -> Unit
+    batteryUnrestricted: Boolean,
+    onGrantAll: () -> Unit,
+    onAllowUnrestrictedBattery: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val extra = LocalByteExtraColors.current
@@ -445,10 +470,15 @@ private fun PermissionsCard(
             }
         }
 
-        if (available) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (available) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PermissionStatusPill("History (>30d)", hasHistory, extra.success)
+                    PermissionStatusPill("Background", hasBackground, extra.success)
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PermissionStatusPill("History (>30d)", hasHistory, extra.success)
-                PermissionStatusPill("Background", hasBackground, extra.success)
+                PermissionStatusPill("Unrestricted Battery", batteryUnrestricted, extra.success)
             }
         }
 
@@ -466,6 +496,16 @@ private fun PermissionsCard(
                 },
                 fontWeight = FontWeight.SemiBold
             )
+        }
+
+        if (!batteryUnrestricted) {
+            OutlinedButton(
+                onClick = onAllowUnrestrictedBattery,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(FluidRadius.md)
+            ) {
+                Text("Allow Unrestricted Battery", fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }

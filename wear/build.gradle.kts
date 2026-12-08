@@ -24,19 +24,11 @@ android {
 
     defaultConfig {
         // Must match :app's applicationId for Wearable Data Layer communication.
-        applicationId = "com.bytelog.app"
+        applicationId = "com.cor925.salt"
         minSdk = 30
         targetSdk = 36
-        versionCode = 95
-        versionName = "1.56.3"
-    }
-
-    // Same flavors and application ids as :app (the Data Layer only pairs a watch app with a phone app of the same
-    // applicationId and signing key): `play` = com.cor925.salt (Salt), `foss` = com.bytelog.app.
-    flavorDimensions += "distribution"
-    productFlavors {
-        create("play") { dimension = "distribution"; applicationId = "com.cor925.salt" }
-        create("foss") { dimension = "distribution" }
+        versionCode = 96
+        versionName = "1.57.0"
     }
 
     signingConfigs {

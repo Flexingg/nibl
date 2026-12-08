@@ -24,15 +24,18 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.bytelog.app"
+        applicationId = "com.cor925.salt"
         minSdk = 26
         targetSdk = 36
-        versionCode = 95
-        versionName = "1.56.3"
+        versionCode = 96
+        versionName = "1.57.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "APP_NAME", "\"Salt\"")
+        buildConfigField("boolean", "SELF_UPDATE", "true")
+        buildConfigField("boolean", "COR925_ACCOUNT", "true")
+        buildConfigField("boolean", "HEALTH_EXTENDED", "true")
         // USDA FoodData Central key for food search: -PusdaApiKey=… or USDA_API_KEY in the environment (CI
         // secret). Never committed; without one, search uses USDA's rate-limited DEMO_KEY.
         val usdaKey = providers.gradleProperty("usdaApiKey").orElse(providers.environmentVariable("USDA_API_KEY")).getOrElse("")
@@ -70,30 +73,9 @@ android {
         }
     }
 
-    // Both flavors are **Salt**, with no server: Room on the phone holds everything.
-    // `play`: Google Play (com.cor925.salt), with the optional Cor925 account (Firebase project cor-1-9-25) that
-    //         mirrors Room to Firestore. Play updates the app, so there is no self-updater.
-    // `foss`: the open-source build on GitHub releases (com.bytelog.app, the id Nibl had, so existing installs update
-    //         in place and keep their data). No account and no Google services; self-updating from GitHub releases.
-    // The wear module has the same flavors and ids: the Data Layer only pairs apps with the same applicationId.
-    flavorDimensions += "distribution"
-    productFlavors {
-        create("play") {
-            dimension = "distribution"
-            applicationId = "com.cor925.salt"
-            buildConfigField("boolean", "SELF_UPDATE", "false")
-            buildConfigField("boolean", "COR925_ACCOUNT", "true")
-            // Full Health Connect support (nutrition, hydration, weight, body fat, activity, sleep, vitals, history & background sync)
-            buildConfigField("boolean", "HEALTH_EXTENDED", "true")
-        }
-        create("foss") {
-            dimension = "distribution"
-            buildConfigField("boolean", "SELF_UPDATE", "true")
-            buildConfigField("boolean", "COR925_ACCOUNT", "false")
-            // Every Health Connect type the app reads, and its history (for the import of past meals)
-            buildConfigField("boolean", "HEALTH_EXTENDED", "true")
-        }
-    }
+    // Unified Salt (com.cor925.salt): Room on the phone + Cor925 account/Friends & Family + GitHub self-updater +
+    // full Health Connect support + Gemini Nano.
+    // The wear module uses the same applicationId and signing key: the Data Layer only pairs apps with the same id.
 
     lint {
         checkReleaseBuilds = false
@@ -203,15 +185,15 @@ dependencies {
     implementation(libs.androidx.datastore)
     implementation(libs.androidx.work)
 
-    // Cor925 account: Firebase Auth + Firestore + Sign in with Google, Google Play build only
-    "playImplementation"(platform(libs.firebase.bom))
-    "playImplementation"(libs.firebase.auth)
-    "playImplementation"(libs.firebase.firestore)
-    "playImplementation"(libs.androidx.credentials)
-    "playImplementation"(libs.androidx.credentials.play)
-    "playImplementation"(libs.googleid)
+    // Cor925 account: Firebase Auth + Firestore + Sign in with Google
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play)
+    implementation(libs.googleid)
     // Gemini Nano, built into some phones (needs Google Play services)
-    "playImplementation"(libs.mlkit.genai.prompt)
+    implementation(libs.mlkit.genai.prompt)
 
     // Recipe import (Schema.org JSON-LD / microdata)
     implementation(libs.jsoup)

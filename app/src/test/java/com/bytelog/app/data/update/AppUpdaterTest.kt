@@ -171,5 +171,29 @@ class AppUpdaterTest {
         assertTrue(u.prepare(info))
         assertEquals(2, server.requestCount)
     }
+
+    @Test fun playFlavorSelectsPlayApkAndNeverCrossInstallsFossApk() {
+        val multiFlavorRelease = Json.parseToJsonElement("""{
+            "tag_name":"v1.57.0","draft":false,"prerelease":false,
+            "html_url":"https://github.com/Flexingg/nibl/releases/tag/v1.57.0",
+            "body":"## Salt v1.57.0",
+            "assets":[
+                {"name":"Salt-v1.57.0-debug.apk","size":50,"browser_download_url":"https://dl/foss-debug.apk"},
+                {"name":"Salt-v1.57.0.apk","size":40,"browser_download_url":"https://dl/foss-release.apk"},
+                {"name":"Salt-Play.apk","size":45,"browser_download_url":"https://dl/play-latest.apk"},
+                {"name":"Salt-Play-v1.57.0.apk","size":45,"browser_download_url":"https://dl/play-release.apk"},
+                {"name":"Salt-Play-Wear-v1.57.0.apk","size":10,"browser_download_url":"https://dl/play-wear.apk"},
+                {"name":"Salt-Play-v1.57.0-unsigned.apk","size":44,"browser_download_url":"https://dl/play-unsigned.apk"}
+            ]}""") as JsonObject
+
+        val playRel = AppUpdater.parseRelease(multiFlavorRelease, debugBuild = false, playFlavor = true)!!
+        assertEquals("https://dl/play-release.apk", playRel.apkUrl)
+
+        val fossRel = AppUpdater.parseRelease(multiFlavorRelease, debugBuild = false, playFlavor = false)!!
+        assertEquals("https://dl/foss-release.apk", fossRel.apkUrl)
+
+        val fossOnlyRelease = Json.parseToJsonElement(release("v1.57.0")) as JsonObject
+        assertNull("play flavor never selects FOSS APK", AppUpdater.parseRelease(fossOnlyRelease, debugBuild = false, playFlavor = true))
+    }
 }
 
