@@ -1,8 +1,10 @@
 package com.bytelog.app.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bytelog.app.data.repository.FoodRepository
+import com.bytelog.app.data.repository.IngredientAisle
 import com.bytelog.app.data.repository.PlanRepository
 import com.bytelog.app.data.repository.PriceRepository
 import com.bytelog.app.data.repository.ShoppingItem
@@ -19,15 +21,30 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.time.LocalDate
+import java.util.UUID
 
-/** The shopping list for the next few days' planned food, with prices and ticks. */
+@Serializable
+data class CustomShoppingItem(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val checked: Boolean = false,
+    val inStock: Boolean = false,
+) {
+    val aisle: IngredientAisle get() = IngredientAisle.classify(name)
+}
+
+/** The shopping list for the next few days' planned food, plus random ad-hoc items, aisle grouping, In Stock, and Shopping Mode. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShoppingListViewModel(
     private val plans: PlanRepository,
     private val prices: PriceRepository,
     private val foods: FoodRepository,
-    private val today: () -> LocalDate = { LocalDate.now() }
+    private val today: () -> LocalDate = { LocalDate.now() },
+    context: Context? = null,
 ) : ViewModel() {
     data class State(
         val days: Int = 7,
@@ -35,17 +52,62 @@ class ShoppingListViewModel(
         val to: String = "",
         val list: ShoppingListResult = ShoppingListResult(emptyList()),
         val checked: Set<String> = emptySet(),
-        /** Items swiped off the list (bought, or already in the cupboard). */
+        /** Items marked "In stock" / already in the pantry. */
         val removed: List<ShoppingItem> = emptyList(),
-        val loading: Boolean = true
+        val loading: Boolean = true,
     ) {
         val left: Int get() = list.items.count { it.key !in checked }
     }
 
-    /** How the list is ordered: by store, or best value first by a nutrient per dollar. */
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val prefs = context?.getSharedPreferences("salt_custom_shopping", Context.MODE_PRIVATE)
+
+    /** How the list is ordered: null = grouped by aisle (or store), or best value first by a nutrient per dollar. */
     private val _sort = MutableStateFlow<com.bytelog.app.data.repository.ValueMetric?>(null)
     val sort: StateFlow<com.bytelog.app.data.repository.ValueMetric?> = _sort.asStateFlow()
     fun setSort(m: com.bytelog.app.data.repository.ValueMetric?) { _sort.value = m }
+
+    /** When true (default), group items cleanly by grocery aisle; when false, group by store. */
+    private val _groupByAisle = MutableStateFlow(true)
+    val groupByAisle: StateFlow<Boolean> = _groupByAisle.asStateFlow()
+    fun setGroupByAisle(byAisle: Boolean) { _groupByAisle.value = byAisle }
+
+    /** In-store Shopping Mode: large touch targets, progress bar, keeps screen awake, hides clutter. */
+    private val _shoppingMode = MutableStateFlow(false)
+    val shoppingMode: StateFlow<Boolean> = _shoppingMode.asStateFlow()
+    fun toggleShoppingMode() { _shoppingMode.value = !_shoppingMode.value }
+
+    /** Random ad-hoc household items added alongside meal-plan ingredients. */
+    private val _customItems = MutableStateFlow(loadCustomItems())
+    val customItems: StateFlow<List<CustomShoppingItem>> = _customItems.asStateFlow()
+
+    private fun loadCustomItems(): List<CustomShoppingItem> {
+        val raw = prefs?.getString("items", null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<CustomShoppingItem>>(raw) }.getOrDefault(emptyList())
+    }
+
+    private fun saveCustomItems(list: List<CustomShoppingItem>) {
+        _customItems.value = list
+        prefs?.edit()?.putString("items", json.encodeToString(list))?.apply()
+    }
+
+    fun addCustomItem(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        saveCustomItems(_customItems.value + CustomShoppingItem(name = clean))
+    }
+
+    fun toggleCustomChecked(id: String) {
+        saveCustomItems(_customItems.value.map { if (it.id == id) it.copy(checked = !it.checked) else it })
+    }
+
+    fun setCustomInStock(id: String, inStock: Boolean) {
+        saveCustomItems(_customItems.value.map { if (it.id == id) it.copy(inStock = inStock, checked = false) else it })
+    }
+
+    fun deleteCustomItem(id: String) {
+        saveCustomItems(_customItems.value.filterNot { it.id == id })
+    }
 
     private val _days = MutableStateFlow(7)
     fun setDays(days: Int) { _days.value = days }
@@ -77,16 +139,18 @@ class ShoppingListViewModel(
     val message: StateFlow<String?> = _message.asStateFlow()
     fun messageShown() { _message.value = null }
 
-
     fun toggle(item: ShoppingItem) {
         val on = item.key !in state.value.checked
         viewModelScope.launch { prices.check(item.key, on) }
     }
 
-    /** Clears ticks and puts removed items back. */
-    fun clearChecks() { viewModelScope.launch { prices.clearChecks() } }
+    /** Clears ticks and puts removed/in-stock items back. */
+    fun clearChecks() {
+        viewModelScope.launch { prices.clearChecks() }
+        saveCustomItems(_customItems.value.map { it.copy(checked = false, inStock = false) })
+    }
 
-    /** Takes an item off the list (bought or already have it), or puts it back. */
+    /** Marks an item as "In stock" (off the list), or puts it back. */
     fun remove(item: ShoppingItem, removed: Boolean = true) { viewModelScope.launch { prices.remove(item.key, removed) } }
 
     fun savePrice(item: ShoppingItem, price: StorePrice) {
@@ -99,7 +163,9 @@ class ShoppingListViewModel(
 
     fun shareText(): String {
         val s = state.value
-        return ShoppingList.asText(s.list, s.checked, "Shopping list · next ${s.days} days")
+        val base = ShoppingList.asText(s.list, s.checked, "Shopping list · next ${s.days} days")
+        val extras = _customItems.value.filter { !it.inStock }
+        if (extras.isEmpty()) return base
+        return base + "\n\nExtra items:\n" + extras.joinToString("\n") { (if (it.checked) "☑ " else "☐ ") + it.name }
     }
-
 }

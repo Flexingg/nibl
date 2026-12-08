@@ -1144,6 +1144,16 @@ fun SettingsScreen(
                 }
             }
 
+            com.bytelog.app.ui.components.DisciplineSettingsCard(settingsRepository = settingsRepository)
+            com.bytelog.app.ui.components.WearNudgesSettingsCard(
+                settingsRepository = settingsRepository,
+                onSyncWatch = {
+                    (context.applicationContext as? com.bytelog.app.ByteLogApplication)?.let { app ->
+                        app.applicationScope.launch { runCatching { com.bytelog.app.wear.WearSync.pushToday(app) } }
+                    }
+                }
+            )
+
             // 5. Appearance & App
             sectionHeader("APPEARANCE & APP")
             val themeMode by settingsRepository.themeMode.collectAsState(initial = com.bytelog.app.ui.theme.ThemeMode.SYSTEM)

@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,16 +84,71 @@ fun Avatar(member: FamilyMember, size: Int = 44) {
 fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (String) -> Unit) {
     val s by viewModel.state.collectAsState()
     val cs = MaterialTheme.colorScheme
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val circlesRepo = remember { com.bytelog.app.data.family.CirclesRepository(context) }
+    val circles by circlesRepo.circles.collectAsState()
+    var selectedCircleId by remember { mutableStateOf(com.bytelog.app.data.family.CirclesRepository.FAMILY_CIRCLE_ID) }
+    var showCreateCircle by remember { mutableStateOf(false) }
+    var newCircleName by remember { mutableStateOf("") }
+    var newCircleEmoji by remember { mutableStateOf("💪") }
     val list = rememberLazyListState()
     val popped = remember { mutableSetOf<Any>() }
+
+    val activeCircle = circles.firstOrNull { it.id == selectedCircleId } ?: circles.first()
+    val visibleMembers = if (activeCircle.isBuiltInFamily) {
+        s.members
+    } else {
+        s.members.filter { it.userId in activeCircle.memberUids }
+    }
+
+    if (showCreateCircle) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showCreateCircle = false },
+            title = { Text("New Accountability Circle") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = newCircleName,
+                        onValueChange = { newCircleName = it },
+                        label = { Text("Circle name (e.g. Gym Crew)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("💪", "🔥", "🥗", "🏃", "⚡").forEach { em ->
+                            androidx.compose.material3.FilterChip(
+                                selected = newCircleEmoji == em,
+                                onClick = { newCircleEmoji = em },
+                                label = { Text(em, fontSize = 15.sp) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        val created = circlesRepo.createCircle(newCircleName, newCircleEmoji, s.members.map { it.userId })
+                        selectedCircleId = created.id
+                        newCircleName = ""
+                        showCreateCircle = false
+                    },
+                    enabled = newCircleName.isNotBlank()
+                ) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateCircle = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     Scaffold(
         modifier = Modifier.fluidBackdrop(),
         containerColor = Color.Transparent,
         topBar = {
             ScreenHeader(
-                title = "Friends & Family",
-                subtitle = if (s.members.isEmpty()) "Shared with Word & Cor925 apps" else "${s.members.size} ${if (s.members.size == 1) "person shares" else "people share"} with you",
+                title = "Circles & Family",
+                subtitle = if (s.members.isEmpty()) "Shared with Word & Cor925 apps" else "${circles.size} circles · ${s.members.size} ${if (s.members.size == 1) "person shares" else "people share"} with you",
                 onBack = onBack,
                 fraction = rememberScrollFraction(list),
                 actions = {
@@ -106,6 +162,27 @@ fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (
                 state = list, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
                 modifier = Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item("circles-bar") {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(circles.size, key = { circles[it].id }) { idx ->
+                            val c = circles[idx]
+                            androidx.compose.material3.FilterChip(
+                                selected = c.id == activeCircle.id,
+                                onClick = { selectedCircleId = c.id },
+                                label = { Text("${c.emoji} ${c.name}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                            )
+                        }
+                        item("add-circle") {
+                            androidx.compose.material3.AssistChip(
+                                onClick = { showCreateCircle = true },
+                                label = { Text("+ New Circle", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
+                            )
+                        }
+                    }
+                }
                 when {
                     s.loading && s.members.isEmpty() -> item("loading") {
                         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LoadingSpinner(Modifier.size(36.dp), color = cs.primary) }
@@ -117,15 +194,44 @@ fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (
                             TextButton(onClick = viewModel::refresh) { Text("Try again") }
                         }
                     }
-                    s.members.isEmpty() -> item("empty") {
+                    visibleMembers.isEmpty() -> item("empty") {
                         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("No one shares with you yet", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (activeCircle.isBuiltInFamily) "No one shares with you yet" else "No members in ${activeCircle.name} yet",
+                                color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold
+                            )
                             Spacer(Modifier.height(8.dp))
                             Text(s.howToJoin, color = cs.onSurfaceVariant, fontSize = 14.sp, textAlign = TextAlign.Center)
                         }
                     }
-                    else -> itemsIndexed(s.members, key = { _, m -> m.userId }) { i, m ->
+                    else -> itemsIndexed(visibleMembers, key = { _, m -> "${activeCircle.id}_${m.userId}" }) { i, m ->
                         MemberCard(m, s.today[m.userId], Modifier.popIn(m.userId, popped, (i.coerceAtMost(6) * 40).toLong())) { onOpenMember(m.userId) }
+                    }
+                }
+                if (!activeCircle.isBuiltInFamily && s.members.isNotEmpty()) {
+                    item("circle-members-manage") {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainer).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("MEMBERS IN ${activeCircle.name.uppercase()}", color = cs.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    circlesRepo.deleteCircle(activeCircle.id)
+                                    selectedCircleId = com.bytelog.app.data.family.CirclesRepository.FAMILY_CIRCLE_ID
+                                }) { Text("Delete Circle", color = cs.error, fontSize = 12.sp) }
+                            }
+                            s.members.forEach { m ->
+                                val inCircle = m.userId in activeCircle.memberUids
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(m.displayName, color = cs.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                    androidx.compose.material3.Switch(
+                                        checked = inCircle,
+                                        onCheckedChange = { circlesRepo.toggleMember(activeCircle.id, m.userId) }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 item("cor925-friends") { Cor925FriendsCard(s, viewModel) }

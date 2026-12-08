@@ -430,4 +430,39 @@ class SettingsRepository(
             prefs[KEY_REMINDER_SMART_NUDGE] = smartNudge
         }
     }
+
+    private val disciplineJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    val disciplineConfig: Flow<com.bytelog.app.data.discipline.DisciplineConfig> = context.dataStore.data.map { prefs ->
+        val raw = prefs[stringPreferencesKey("discipline_config_json")]
+        if (raw.isNullOrBlank()) com.bytelog.app.data.discipline.DisciplineConfig()
+        else runCatching { disciplineJson.decodeFromString<com.bytelog.app.data.discipline.DisciplineConfig>(raw) }
+            .getOrDefault(com.bytelog.app.data.discipline.DisciplineConfig())
+    }
+
+    suspend fun updateDisciplineConfig(
+        transform: (com.bytelog.app.data.discipline.DisciplineConfig) -> com.bytelog.app.data.discipline.DisciplineConfig
+    ) {
+        val key = stringPreferencesKey("discipline_config_json")
+        context.dataStore.edit { prefs ->
+            val current = prefs[key]?.let {
+                runCatching { disciplineJson.decodeFromString<com.bytelog.app.data.discipline.DisciplineConfig>(it) }.getOrNull()
+            } ?: com.bytelog.app.data.discipline.DisciplineConfig()
+            prefs[key] = disciplineJson.encodeToString(com.bytelog.app.data.discipline.DisciplineConfig.serializer(), transform(current))
+        }
+    }
+
+    val wearNudgeConfig: Flow<com.bytelog.wear.shared.WearNudgeConfig> = context.dataStore.data.map { prefs ->
+        val raw = prefs[stringPreferencesKey("wear_nudge_config_json")]
+        if (raw.isNullOrBlank()) com.bytelog.wear.shared.WearNudgeConfig()
+        else runCatching { disciplineJson.decodeFromString<com.bytelog.wear.shared.WearNudgeConfig>(raw) }
+            .getOrDefault(com.bytelog.wear.shared.WearNudgeConfig())
+    }
+
+    suspend fun saveWearNudgeConfig(config: com.bytelog.wear.shared.WearNudgeConfig) {
+        val key = stringPreferencesKey("wear_nudge_config_json")
+        context.dataStore.edit { prefs ->
+            prefs[key] = disciplineJson.encodeToString(com.bytelog.wear.shared.WearNudgeConfig.serializer(), config)
+        }
+    }
 }

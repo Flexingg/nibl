@@ -203,14 +203,36 @@ fun rememberCountUp(target: Int): Int {
 
 /** Full calorie card: space for the shape on the left, macros with wavy bars on the right. */
 @Composable
-fun HeroMacros(summary: DailySummary) {
+fun HeroMacros(
+    summary: DailySummary,
+    weeklyBank: com.bytelog.app.data.discipline.WeeklyCalorieBank? = null,
+) {
+    val cs = MaterialTheme.colorScheme
     val x = LocalByteExtraColors.current
-    Row(Modifier.fillMaxWidth().heightIn(min = (HERO_DP + 20).dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.width((HERO_DP + 12).dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            MacroRow("PROTEIN", summary.totalProtein, summary.targetProtein, x.protein)
-            MacroRow("CARBS", summary.totalCarbs, summary.targetCarbs, x.carbs)
-            MacroRow("FAT", summary.totalFat, summary.targetFat, x.fat)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = HERO_DP.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width((HERO_DP + 12).dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MacroRow("PROTEIN", summary.totalProtein, summary.targetProtein, x.protein)
+                MacroRow("CARBS", summary.totalCarbs, summary.targetCarbs, x.carbs)
+                MacroRow("FAT", summary.totalFat, summary.targetFat, x.fat)
+            }
+        }
+        if (weeklyBank != null && weeklyBank.weeklyGoal > 0f) {
+            val pillBg = if (weeklyBank.isAhead) x.success.copy(alpha = 0.16f) else cs.errorContainer.copy(alpha = 0.7f)
+            val pillFg = if (weeklyBank.isAhead) x.success else cs.onErrorContainer
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(pillBg)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("WEEKLY BANK", color = pillFg, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                Text(weeklyBank.summaryLine(), color = pillFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

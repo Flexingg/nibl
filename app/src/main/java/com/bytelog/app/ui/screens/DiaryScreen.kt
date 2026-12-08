@@ -152,6 +152,8 @@ fun DiaryScreen(
     onOpenShoppingList: () -> Unit = {},
     /** Opens the meal planner. */
     onOpenPlanner: () -> Unit = {},
+    /** Opens Kitchen Mode (recipes + 12-hour Family Table). */
+    onOpenKitchen: () -> Unit = {},
     /** Prices from a receipt. */
     onScanReceipt: () -> Unit = {},
     /** Foods ranked by what a dollar buys. */
@@ -174,6 +176,11 @@ fun DiaryScreen(
     /** Health Connect writing, for its tile. */
     healthSummary: kotlinx.coroutines.flow.Flow<com.bytelog.app.ui.dashboard.HealthSummary>? = null
 ) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.bytelog.app.ByteLogApplication
+    val disciplineConfig by appCtx.settingsRepository.disciplineConfig.collectAsState(initial = com.bytelog.app.data.discipline.DisciplineConfig())
+    val familyTableDishes by appCtx.familyTableRepository.dishes.collectAsState()
+    LaunchedEffect(Unit) { appCtx.familyTableRepository.refresh() }
+
     var copyPlanFrom by remember { mutableStateOf<List<com.bytelog.app.data.local.model.PlannedEntry>?>(null) }
     val family by (familyViewModel?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(com.bytelog.app.ui.viewmodel.FamilyState(loading = false)) }).collectAsState()
     val selectedDate by viewModel.selectedDate.collectAsState()
@@ -181,6 +188,32 @@ fun DiaryScreen(
     val entries by viewModel.entriesForDate.collectAsState()
     val mealTypes by viewModel.mealTypes.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
+
+    val todayDate = remember { LocalDate.now() }
+    val weekStartStr = remember(todayDate) { todayDate.minusDays(6).toString() }
+    val weekEndStr = remember(todayDate) { todayDate.toString() }
+    val weekEntries by remember(weekStartStr, weekEndStr) {
+        appCtx.foodRepository.getEntriesInRange(weekStartStr, weekEndStr)
+    }.collectAsState(initial = emptyList())
+    val weeklyBank = remember(disciplineConfig.weeklyCalorieBankEnabled, weekEntries, dailySummary.targetCalories, todayDate) {
+        if (!disciplineConfig.weeklyCalorieBankEnabled) null
+        else {
+            val dailyTotals = weekEntries.groupBy { it.entryDate }
+                .mapValues { (_, list) -> list.sumOf { it.calories.toDouble() }.toFloat() }
+            com.bytelog.app.data.discipline.WeeklyCalorieBank.compute(
+                dailyTotals = dailyTotals,
+                dailyGoal = dailySummary.targetCalories,
+                today = todayDate
+            )
+        }
+    }
+    val eatenTodayCalories = remember(weekEntries, weekEndStr, selectedDate, dailySummary.totalCalories) {
+        if (selectedDate == weekEndStr) dailySummary.totalCalories
+        else weekEntries.filter { it.entryDate == weekEndStr }.sumOf { it.calories.toDouble() }.toFloat()
+    }
+    val kitchenClosedNow = remember(disciplineConfig, eatenTodayCalories) {
+        disciplineConfig.isKitchenClosed(eatenTodayCalories = eatenTodayCalories)
+    }
 
     val waterTotalOz by viewModel.waterTotalOz.collectAsState()
     val waterGoalOz by viewModel.targetWaterOz.collectAsState()
@@ -547,7 +580,7 @@ fun DiaryScreen(
         when (tile) {
             com.bytelog.app.data.repository.HomeTile.CALORIES -> {
                 Box(Modifier.fillMaxWidth().tileCard(), contentAlignment = Alignment.CenterStart) {
-                    com.bytelog.app.ui.diary.HeroMacros(dailySummary)
+                    com.bytelog.app.ui.diary.HeroMacros(dailySummary, weeklyBank)
                     Box(Modifier.padding(start = 14.dp)) { calorieHero { 0f } }
                 }
             }
@@ -850,7 +883,7 @@ fun DiaryScreen(
             expanded = {
                 when {
                     !full -> com.bytelog.app.ui.dashboard.SummaryTile(tileFaceFor(placed), placed.size, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); heldTile = tile }, height = tileHeight, selected = tile == expandedTile)
-                    tile == com.bytelog.app.data.repository.HomeTile.CALORIES -> com.bytelog.app.ui.diary.HeroMacros(dailySummary)
+                    tile == com.bytelog.app.data.repository.HomeTile.CALORIES -> com.bytelog.app.ui.diary.HeroMacros(dailySummary, weeklyBank)
                     tile == com.bytelog.app.data.repository.HomeTile.WATER -> waterExpanded()
                     tile == com.bytelog.app.data.repository.HomeTile.WEIGHT -> weightExpanded()
                     else -> fullTile(tile)
@@ -887,10 +920,116 @@ fun DiaryScreen(
                     date = selectedDate,
                     title = describeDay(selectedDate),
                     subtitle = dayDate.format(DateTimeFormatter.ofPattern("EEE, MMM d")),
-                    badge = fastText?.let { t -> { com.bytelog.app.ui.diary.FastingPill(t) } }
+                    badge = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            fastText?.let { t -> com.bytelog.app.ui.diary.FastingPill(t) }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (familyTableDishes.isNotEmpty()) ByteTomato.copy(alpha = 0.16f)
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                    .clickable(onClick = onOpenKitchen)
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (familyTableDishes.isNotEmpty()) "Kitchen · ${familyTableDishes.size}" else "Kitchen",
+                                    color = if (familyTableDishes.isNotEmpty()) ByteTomato else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
                 )
             }
             updateBanner?.invoke(Modifier.padding(top = 6.dp))
+            if (kitchenClosedNow) {
+                val reason = disciplineConfig.closedReason(eatenTodayCalories = eatenTodayCalories)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Kitchen Closed",
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (reason != null) {
+                            Text(
+                                "$reason · Reopens at midnight",
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    androidx.compose.material3.TextButton(onClick = {
+                        scope.launch {
+                            val todayStr = LocalDate.now().toString()
+                            appCtx.settingsRepository.updateDisciplineConfig {
+                                it.copy(kitchenClosedManualDate = null, kitchenReopenedDate = todayStr)
+                            }
+                            com.bytelog.app.wear.WearSync.pushToday(appCtx)
+                        }
+                    }) {
+                        Text("Reopen", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            if (familyTableDishes.isNotEmpty()) {
+                val firstDish = familyTableDishes.first()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(ByteTomato.copy(alpha = 0.12f))
+                        .clickable(onClick = onOpenKitchen)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "On the Family Table",
+                            color = ByteTomato,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "${firstDish.name} · ${firstDish.caloriesPerServing.roundToInt()} kcal" +
+                                if (familyTableDishes.size > 1) " (+${familyTableDishes.size - 1} more)" else "",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            scope.launch {
+                                appCtx.familyTableRepository.logFromTable(firstDish, 1f)
+                                snackbarHostState.showSnackbar("Logged ${firstDish.name} from Family Table")
+                            }
+                        },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = ByteTomato, contentColor = ByteOnTomato),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text("Log 1×", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
 
           // Header and list: swipe sideways here to change day

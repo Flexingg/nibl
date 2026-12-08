@@ -177,6 +177,12 @@ class ByteLogApplication : Application() {
         )
     }
 
+    val familyTableRepository by lazy {
+        com.bytelog.app.data.family.FamilyTableRepository(
+            this, accountManager, foodRepository, familyRepository
+        )
+    }
+
     /** The assistant's on-phone model: rules only, Gemini Nano, or a downloaded model. */
     val onDeviceModels by lazy { com.bytelog.app.assistant.ondevice.OnDeviceModels(this, applicationScope) }
 

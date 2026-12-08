@@ -27,6 +27,7 @@ class WearDataListenerService : WearableListenerService() {
                 val summary = json?.let { WearTodaySummary.decode(it) }
                 if (summary != null) {
                     WearSummaryStore.save(applicationContext, summary)
+                    WearNudgeEvaluator.evaluate(applicationContext, summary)
                     PhoneBridgeClient.refreshSurfaces(applicationContext)
                 }
             }

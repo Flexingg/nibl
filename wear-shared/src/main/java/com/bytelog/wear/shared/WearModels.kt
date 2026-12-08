@@ -19,6 +19,17 @@ data class WearMealOption(
     val name: String
 )
 
+@Serializable
+data class WearNudgeConfig(
+    val enabled: Boolean = false,
+    /** Remind to drink water if no water logged in this many hours (0 = off). */
+    val waterIntervalHours: Int = 3,
+    /** Remind to log a meal if 0 kcal logged by this hour of day (24h, 0 = off). */
+    val mealCheckinHour: Int = 14,
+    val quietStartHour: Int = 21,
+    val quietEndHour: Int = 8,
+)
+
 /** Snapshot of today's nutrition pushed from phone to watch. */
 @Serializable
 data class WearTodaySummary(
@@ -37,7 +48,9 @@ data class WearTodaySummary(
     val suggestedMealId: String = "lunch",
     val suggestedMealName: String = "Lunch",
     val meals: List<WearMealOption> = defaultMeals(),
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val nudgeConfig: WearNudgeConfig = WearNudgeConfig(),
+    val kitchenClosed: Boolean = false,
 ) {
     val left: Int get() = (goal - eaten).coerceAtLeast(0)
     val over: Int get() = (eaten - goal).coerceAtLeast(0)

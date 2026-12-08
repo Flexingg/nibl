@@ -210,12 +210,54 @@ fun FastSearchScreen(
 
     // Leaving with food in the tray asks first, rather than dropping it
     var confirmLeave by remember { mutableStateOf(false) }
+    var pendingOverage by remember { mutableStateOf<com.bytelog.app.data.discipline.PreLogOverage?>(null) }
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.bytelog.app.ByteLogApplication
+    val disciplineCfg = appCtx?.settingsRepository?.disciplineConfig?.collectAsState(initial = com.bytelog.app.data.discipline.DisciplineConfig())?.value
+        ?: com.bytelog.app.data.discipline.DisciplineConfig()
+    val dailyCalGoal = appCtx?.settingsRepository?.targetCalories?.collectAsState(initial = 2000f)?.value ?: 2000f
+    val weightUnit = appCtx?.settingsRepository?.weightUnit?.collectAsState(initial = "lbs")?.value ?: "lbs"
+    val overageScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    fun commitOrWarn() {
+        if (viewModel.isPlanning || !disciplineCfg.preLogWarningEnabled || appCtx == null) {
+            viewModel.commitStagedTray { onNavigateBack() }
+            return
+        }
+        val addingKcal = stagedEntries.sumOf { it.calories.toDouble() }.toFloat()
+        overageScope.launch {
+            val today = java.time.LocalDate.now().toString()
+            val eatenToday = appCtx.database.foodEntryDao().getEntriesForDateOnce(today)
+                .filter { it.syncStatus != com.bytelog.app.data.local.model.FoodEntry.SYNC_STATUS_PENDING_DELETE }
+                .sumOf { it.calories.toDouble() }.toFloat()
+            val over = com.bytelog.app.data.discipline.PreLogOverage.evaluate(eatenToday, addingKcal, dailyCalGoal)
+            if (over != null) {
+                pendingOverage = over
+            } else {
+                viewModel.commitStagedTray { onNavigateBack() }
+            }
+        }
+    }
+
+    pendingOverage?.let { over ->
+        val label = if (stagedEntries.size == 1) stagedEntries.first().foodName else "these ${stagedEntries.size} items"
+        com.bytelog.app.ui.components.PreLogOverageDialog(
+            foodLabel = label,
+            overage = over,
+            weightUnit = weightUnit,
+            onConfirmLog = {
+                pendingOverage = null
+                viewModel.commitStagedTray { onNavigateBack() }
+            },
+            onDismiss = { pendingOverage = null }
+        )
+    }
+
     val leave: () -> Unit = { if (stagedEntries.isNotEmpty()) confirmLeave = true else onNavigateBack() }
     androidx.activity.compose.BackHandler(enabled = stagedEntries.isNotEmpty()) { confirmLeave = true }
     if (confirmLeave) {
         com.bytelog.app.ui.components.LeaveTrayDialog(
             count = stagedEntries.size, verb = if (viewModel.isPlanning) "Plan" else "Log", mealName = selectedMealName,
-            onLog = { confirmLeave = false; viewModel.commitStagedTray { onNavigateBack() } },
+            onLog = { confirmLeave = false; commitOrWarn() },
             onDiscard = { confirmLeave = false; onNavigateBack() },
             onKeepAdding = { confirmLeave = false }
         )
@@ -228,11 +270,7 @@ fun FastSearchScreen(
             MultiAddTray(
                 stagedEntries = stagedEntries,
                 targetMealName = selectedMealName,
-                onLogAll = {
-                    viewModel.commitStagedTray {
-                        onNavigateBack()
-                    }
-                },
+                onLogAll = { commitOrWarn() },
                 onRemoveEntry = { viewModel.removeStagedEntry(it) },
                 onEditEntry = { entry ->
                     focusManager.clearFocus()

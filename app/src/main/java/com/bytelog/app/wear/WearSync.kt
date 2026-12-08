@@ -22,6 +22,8 @@ object WearSync {
         val data = WidgetDataLoader.load(app)
         val meals = app.foodRepository.getAllMealTypes().first().ifEmpty { MealType.DEFAULT_MEAL_TYPES }
         val suggested = QuickFoodActions.mealNow(app.foodRepository)
+        val nudgeConfig = app.settingsRepository.wearNudgeConfig.first()
+        val discipline = app.settingsRepository.disciplineConfig.first()
         return WearTodaySummary(
             date = data.date,
             eaten = data.eaten,
@@ -38,7 +40,9 @@ object WearSync {
             suggestedMealId = suggested.id,
             suggestedMealName = suggested.name,
             meals = meals.map { WearMealOption(id = it.id, name = it.name) },
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            nudgeConfig = nudgeConfig,
+            kitchenClosed = discipline.isKitchenClosed(eatenTodayCalories = data.eaten.toFloat()),
         )
     }
 

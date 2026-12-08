@@ -326,6 +326,7 @@ fun ByteLogNavHost(
                 onShareRequestHandled = { shareRequest = null },
                 onOpenShoppingList = { navController.navigate("shopping") { launchSingleTop = true } },
                 onOpenPlanner = { navController.navigate("planner") { launchSingleTop = true } },
+                onOpenKitchen = { navController.navigate("kitchen") { launchSingleTop = true } },
                 onScanReceipt = { navController.navigate("receipt") { launchSingleTop = true } },
                 onBestValue = { navController.navigate("value") { launchSingleTop = true } },
                 fastingRepository = app.fastingRepository,
@@ -372,12 +373,36 @@ fun ByteLogNavHost(
         // 1c. What to buy for the planned food
         page("shopping") {
             val vm: com.bytelog.app.ui.viewmodel.ShoppingListViewModel = viewModel {
-                com.bytelog.app.ui.viewmodel.ShoppingListViewModel(app.planRepository, app.priceRepository, foodRepo)
+                com.bytelog.app.ui.viewmodel.ShoppingListViewModel(app.planRepository, app.priceRepository, foodRepo, context = app)
             }
             com.bytelog.app.ui.screens.ShoppingListScreen(
                 viewModel = vm, onBack = { navController.popBackStack() },
                 onScanReceipt = { navController.navigate("receipt") { launchSingleTop = true } },
                 onBestValue = { navController.navigate("value") { launchSingleTop = true } }
+            )
+        }
+
+        // 1g. Kitchen Mode: recipe gallery + 12-hour Family Table
+        page("kitchen") {
+            val recipeViews by recipesViewModel.recipes.collectAsState()
+            val todayStr = remember { java.time.LocalDate.now().toString() }
+            val todayEntries by foodRepo.getEntriesForDate(todayStr).collectAsState(initial = emptyList())
+            val eatenTodayKcal = remember(todayEntries) { todayEntries.sumOf { it.calories.toDouble() }.toFloat() }
+            com.bytelog.app.ui.recipes.KitchenScreen(
+                templates = remember(recipeViews) { recipeViews.map { it.template } },
+                detailsByTemplateId = remember(recipeViews) {
+                    recipeViews.mapNotNull { rv -> rv.details?.let { rv.template.id to it } }.toMap()
+                },
+                familyTable = app.familyTableRepository,
+                settingsRepository = settingsRepo,
+                eatenTodayCalories = eatenTodayKcal,
+                onOpenRecipe = { id -> navController.navigate("recipe/$id") },
+                onImportRecipe = {
+                    recipesViewModel.resetImport()
+                    navController.navigate("import")
+                },
+                onOpenShoppingList = { navController.navigate("shopping") { launchSingleTop = true } },
+                onBack = { navController.popBackStack() }
             )
         }
 
