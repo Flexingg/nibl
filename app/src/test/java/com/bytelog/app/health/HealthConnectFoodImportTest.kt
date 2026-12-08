@@ -94,4 +94,37 @@ class HealthConnectFoodImportTest {
         assertEquals(0, again.imported)
         assertEquals(0, again.foodsCreated)
     }
+
+    @Test fun waterFromOtherAppsAndSiblingSaltIsImportedAndNeverEchoed() = runBlocking {
+        val waterRecords = listOf(
+            HealthWater("w1", null, "com.sec.android.app.shealth", 500.0, Instant.parse("2024-03-01T08:00:00Z"), ZoneOffset.UTC),
+            HealthWater("w2", "nibl-water-old", "com.cor925.salt", 350.0, Instant.parse("2024-03-01T14:00:00Z"), ZoneOffset.UTC),
+            HealthWater("w3", "nibl-water-mine", own, 250.0, Instant.parse("2024-03-01T15:00:00Z"), ZoneOffset.UTC),
+        )
+        val imp = HealthConnectFoodImport(
+            source = HealthFoodSource { _, _ -> emptyList() },
+            foodDao = db.foodDao(),
+            entryDao = db.foodEntryDao(),
+            ownPackage = own,
+            zone = { ZoneOffset.UTC },
+            clock = { Instant.parse("2026-11-01T12:00:00Z") },
+            appName = { HealthConnectFoodImport.KNOWN_APPS[it] },
+            waterSource = HealthWaterSource { _, _ -> waterRecords },
+            waterLogDao = db.waterLogDao(),
+        )
+        val res = imp.run()
+        assertEquals(3, res.waterRead)
+        assertEquals(2, res.waterImported)
+
+        val logs = db.waterLogDao().getLogsForDateOnce("2024-03-01")
+        assertEquals(2, logs.size)
+        assertEquals(850f, logs.sumOf { it.waterMl.toDouble() }.toFloat(), 0.1f)
+        assertTrue(logs.all { it.source == HealthConnectFoodImport.SOURCE })
+        // Imported water is never written back to Health Connect
+        assertTrue(HealthConnectPlan.waterToWrite(logs, ZoneOffset.UTC, Instant.parse("2026-11-01T20:00:00Z")).isEmpty())
+
+        // Running again is idempotent
+        val again = imp.run()
+        assertEquals(0, again.waterImported)
+    }
 }

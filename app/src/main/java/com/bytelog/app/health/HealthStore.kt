@@ -28,7 +28,7 @@ interface HealthStore {
 }
 
 /** Health Connect on the phone. */
-class HealthConnectStore(context: Context) : HealthStore, HealthFoodSource {
+class HealthConnectStore(context: Context) : HealthStore, HealthFoodSource, HealthWaterSource {
     private val client by lazy { HealthConnectClient.getOrCreate(context) }
 
     companion object {
@@ -42,10 +42,18 @@ class HealthConnectStore(context: Context) : HealthStore, HealthFoodSource {
         )
 
         val READ_FOOD = HealthPermission.getReadPermission(NutritionRecord::class)
+        val READ_WATER = HealthPermission.getReadPermission(HydrationRecord::class)
 
         /** True when Health Connect is there and lets this app read food records. */
         suspend fun canReadFood(context: Context): Boolean = runCatching {
             isAvailable(context) && READ_FOOD in HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
+        }.getOrDefault(false)
+
+        /** True when Health Connect is there and lets this app read food or water records. */
+        suspend fun canReadFoodOrWater(context: Context): Boolean = runCatching {
+            if (!isAvailable(context)) return@runCatching false
+            val granted = HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions()
+            READ_FOOD in granted || READ_WATER in granted
         }.getOrDefault(false)
 
         fun isAvailable(context: Context) = HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
@@ -83,6 +91,17 @@ class HealthConnectStore(context: Context) : HealthStore, HealthFoodSource {
             name = it.name, mealType = it.mealType, start = it.startTime, offset = it.startZoneOffset,
             kcal = it.energy?.inKilocalories, protein = it.protein?.inGrams, carbs = it.totalCarbohydrate?.inGrams,
             fat = it.totalFat?.inGrams, fiber = it.dietaryFiber?.inGrams
+        )
+    }
+
+    override suspend fun readWater(from: Instant, to: Instant) = readAll(HydrationRecord::class, from, to).map {
+        HealthWater(
+            id = it.metadata.id,
+            clientRecordId = it.metadata.clientRecordId,
+            packageName = it.metadata.dataOrigin.packageName,
+            ml = it.volume.inMilliliters,
+            start = it.startTime,
+            offset = it.startZoneOffset,
         )
     }
 

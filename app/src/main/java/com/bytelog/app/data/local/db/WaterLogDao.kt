@@ -50,6 +50,15 @@ interface WaterLogDao {
     @Query("DELETE FROM water_log_entries WHERE entryDate = :date AND syncStatus = 0")
     suspend fun deleteSyncedLogsForDate(date: String)
 
+    @Query("SELECT * FROM water_log_entries WHERE entryDate = :date AND syncStatus != 2 ORDER BY loggedAt DESC, id DESC")
+    suspend fun getLogsForDateOnce(date: String): List<WaterLogEntry>
+
+    @Query("SELECT sourceId FROM water_log_entries WHERE source = :source AND sourceId IS NOT NULL")
+    suspend fun sourceIds(source: String): List<String>
+
+    @Query("DELETE FROM water_log_entries WHERE id IN (:ids)")
+    suspend fun deleteLogsByIds(ids: List<String>)
+
     @Query("DELETE FROM water_log_entries")
     suspend fun clearAllLogs()
 }

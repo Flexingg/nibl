@@ -253,9 +253,11 @@ fun HealthConnectDetailScreen(
                         state = importState,
                         onImport = {
                             val readFood = HealthPermission.getReadPermission(androidx.health.connect.client.records.NutritionRecord::class)
-                            if (readFood !in grantedPermissions) {
-                                // Reading food (and its history) is asked for first; the import runs on the next tap
-                                permissionLauncher.launch(setOf(readFood, HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY))
+                            val readWater = HealthPermission.getReadPermission(androidx.health.connect.client.records.HydrationRecord::class)
+                            val missing = listOf(readFood, readWater).filter { it !in grantedPermissions }
+                            if (missing.isNotEmpty()) {
+                                // Reading food/water (and history) is asked for first; the import runs on the next tap
+                                permissionLauncher.launch(missing.toSet() + HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY)
                             } else scope.launch {
                                 runCatching { foodImport.run() }
                                 if (available) grantedPermissions = extendedSync.getGrantedPermissions()
@@ -272,6 +274,7 @@ fun HealthConnectDetailScreen(
                         onSyncNow = {
                             scope.launch {
                                 extendedSync.syncRecent(days = 7)
+                                runCatching { foodImport?.syncRecent(days = 7) }
                                 grantedPermissions = extendedSync.getGrantedPermissions()
                             }
                         }
@@ -790,17 +793,22 @@ private fun FoodHistoryImportCard(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Import food history", color = ByteCream, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Import food & water history", color = ByteCream, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            "Adds every food logged in Health Connect by other apps to your diary, on the day and meal it was eaten, " +
-                "and saves each food to My Foods with the calories and macros it has. Food already in your diary isn't added twice." +
+            "Adds food and water logged in Health Connect by other apps (or an earlier Salt build) to your diary, " +
+                "and saves each food to My Foods with its calories and macros. Entries already in your diary aren't added twice." +
                 if (hasHistoryPermission) "" else " Without the history permission, only the last 30 days can be read.",
             color = ByteTextSecondary, fontSize = 12.sp
         )
         when (state) {
             is com.bytelog.app.health.HealthConnectFoodImport.State.Done -> Text(
-                "Imported ${state.result.imported} of ${state.result.read} records · ${state.result.foodsCreated} new foods" +
-                    if (state.result.skipped > 0) " · ${state.result.skipped} already here or from this app" else "",
+                buildString {
+                    append("Imported ${state.result.imported} of ${state.result.read} meals · ${state.result.foodsCreated} new foods")
+                    if (state.result.waterRead > 0 || state.result.waterImported > 0) {
+                        append(" · ${state.result.waterImported} of ${state.result.waterRead} water logs")
+                    }
+                    if (state.result.skipped > 0) append(" · ${state.result.skipped} already here or from this app")
+                },
                 color = ByteTextSecondary, fontSize = 12.sp
             )
             is com.bytelog.app.health.HealthConnectFoodImport.State.Failed -> Text(state.message, color = cs.error, fontSize = 12.sp)
@@ -818,7 +826,7 @@ private fun FoodHistoryImportCard(
                 Spacer(Modifier.width(8.dp))
                 Text("Importing...")
             } else {
-                Text("Import food history", fontWeight = FontWeight.SemiBold)
+                Text("Import food & water history", fontWeight = FontWeight.SemiBold)
             }
         }
     }

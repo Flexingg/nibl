@@ -97,7 +97,7 @@ class ByteLogApplication : Application() {
         val now = System.currentTimeMillis()
         if (!force && now - lastFoodRead < 60_000L) return
         if (!settingsRepository.healthConnectReadFood.first()) return
-        if (!com.bytelog.app.health.HealthConnectStore.canReadFood(this)) return
+        if (!com.bytelog.app.health.HealthConnectStore.canReadFoodOrWater(this)) return
         lastFoodRead = now
         runCatching { healthConnectFoodImport.syncRecent(days = 7) }
     }
@@ -229,15 +229,19 @@ class ByteLogApplication : Application() {
         com.bytelog.app.health.HealthConnectBackfill(healthConnectExtendedSync)
     }
 
-    /** Imports the food other apps (and earlier installs) wrote to Health Connect into the diary and My Foods. */
+    /** Imports the food and water other apps (and earlier installs) wrote to Health Connect into the diary and My Foods. */
     val healthConnectFoodImport by lazy {
+        val store = com.bytelog.app.health.HealthConnectStore(this)
         com.bytelog.app.health.HealthConnectFoodImport(
-            com.bytelog.app.health.HealthConnectStore(this), database.foodDao(), database.foodEntryDao(), packageName,
+            store, database.foodDao(), database.foodEntryDao(), packageName,
             imported = com.bytelog.app.health.PrefsImportedRecords(this),
             appName = { pkg ->
                 com.bytelog.app.health.HealthConnectFoodImport.KNOWN_APPS[pkg] ?: runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
             },
             deleteEntries = { foodRepository.deleteEntries(it) },
+            waterSource = store,
+            waterLogDao = database.waterLogDao(),
+            deleteWaterLogs = { list -> list.forEach { waterRepository.deleteWaterLog(it) } },
         )
     }
 
