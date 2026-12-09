@@ -140,6 +140,8 @@ class FamilyViewModel(private val repo: FamilyRepository) : ViewModel() {
             repo.members()
                 .onSuccess { members ->
                     _state.update { it.copy(loading = false, members = members) }
+                    // Everyone's foods and recipes in the user's library, so search, logging and the assistant find them
+                    launch { runCatching { repo.syncFamilyLibraries(members) } }
                     loadToday(members)
                 }
                 .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: "Couldn't load family") } }
@@ -162,6 +164,13 @@ class FamilyViewModel(private val repo: FamilyRepository) : ViewModel() {
         }
     }
 }
+
+/** What the "add food for them" sheet shows. [meals] are (id, name) of the user's meals. */
+data class PickerState(
+    val query: String = "",
+    val results: List<com.bytelog.app.data.local.model.FoodItem> = emptyList(),
+    val meals: List<Pair<String, String>> = emptyList(),
+)
 
 data class MemberState(
     val loading: Boolean = true,
@@ -225,6 +234,41 @@ class MemberViewModel(
                 onSuccess = { n -> onDone(if (n == 0) "No custom foods to import yet" else "Imported $n food${if (n == 1) "" else "s"} from ${member.displayName}") },
                 onFailure = { e -> onDone(e.message ?: "Couldn't import foods") },
             )
+        }
+    }
+
+    private val _picker = MutableStateFlow(PickerState())
+    /** The "add food for them" sheet: library foods for what's typed, and the user's meals. */
+    val picker: StateFlow<PickerState> = _picker.asStateFlow()
+    private var pickerJob: kotlinx.coroutines.Job? = null
+
+    /** Shows the user's library foods matching [query] (their most used when it's blank). */
+    fun searchLibrary(query: String) {
+        _picker.update { it.copy(query = query) }
+        pickerJob?.cancel()
+        pickerJob = viewModelScope.launch {
+            if (_picker.value.meals.isEmpty()) {
+                val meals = foodRepository.getAllMealTypes().first().map { it.id to it.name }
+                _picker.update { it.copy(meals = meals) }
+            }
+            val q = query.trim()
+            val foods = if (q.isEmpty()) foodRepository.mostUsedFoods(40) else {
+                val words = com.bytelog.app.assistant.FoodMatcher.searchWords(q)
+                val candidates = (if (words.isEmpty()) emptyList() else foodRepository.savedFoodsMatching(words)) + foodRepository.foodsNamed(q)
+                com.bytelog.app.research.LibraryMatch.rank(q, candidates.distinctBy { it.id }, { it.name }, { it.brand }, { it.useCount }, { it.isFavorite })
+                    .take(40).map { it.item }
+            }
+            _picker.update { if (it.query == query) it.copy(results = foods) else it }
+        }
+    }
+
+    /** Logs [servings] of [food] into this member's diary on the day shown, on [meal] (id to name). */
+    fun logForThem(food: com.bytelog.app.data.local.model.FoodItem, servings: Float, meal: Pair<String, String>, onDone: (String) -> Unit) {
+        val member = _state.value.member ?: return
+        viewModelScope.launch {
+            val out = repo.logForMember(member, food, servings, _state.value.date, meal.first, meal.second)
+            onDone(if (out.ok) "Added ${food.name} to ${member.displayName}'s ${meal.second}" else out.error ?: "Couldn't add it")
+            if (out.ok) load()
         }
     }
 

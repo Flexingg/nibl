@@ -15,7 +15,7 @@ object ToolCatalog {
     private val readActionPrefixes = listOf(
         "search", "lookup", "list", "get", "find", "read", "view", "show", "check", "calculate", "preview", "estimate", "compare", "query", "inspect"
     )
-    private val readToolPrefixes = listOf("salt_get_", "salt_list_", "salt_search_")
+    private val readToolPrefixes = listOf("salt_get_", "salt_list_", "salt_search_", "salt_browse_")
 
     /** True when the call can only read data. Anything unrecognised counts as a write. */
     fun isRead(toolName: String, args: JsonObject): Boolean {
@@ -76,7 +76,7 @@ object ToolCatalog {
         if (d == Math.floor(d) && kotlin.math.abs(d) < 1e9) d.toLong().toString() else "%.1f".format(java.util.Locale.US, d).trimEnd('0').trimEnd('.')
     } ?: raw
 
-    private fun dayLabel(raw: String, today: java.time.LocalDate): String {
+    fun dayLabel(raw: String, today: java.time.LocalDate): String {
         val day = runCatching { java.time.LocalDate.parse(raw.take(10)) }.getOrNull() ?: return raw
         return when (day) {
             today -> "today"

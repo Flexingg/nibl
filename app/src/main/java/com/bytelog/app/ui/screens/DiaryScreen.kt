@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.kitchen.foldAway
 import androidx.compose.foundation.ExperimentalFoundationApi
 import com.bytelog.app.ui.theme.fluidBackdrop
 import androidx.compose.foundation.background
@@ -368,6 +369,7 @@ fun DiaryScreen(
     val toolbarScroll = remember { com.bytelog.app.ui.diary.ToolbarScrollState() }
     var fabMenuOpen by remember { mutableStateOf(false) }
     var showVoiceLog by remember { mutableStateOf(false) }
+    var voiceHeld by remember { mutableStateOf(false) }
     var heldTile by remember { mutableStateOf<com.bytelog.app.data.repository.HomeTile?>(null) }
     androidx.activity.compose.BackHandler(enabled = fabMenuOpen) { fabMenuOpen = false }
     val allWeights by viewModel.allWeights.collectAsState()
@@ -403,7 +405,7 @@ fun DiaryScreen(
     val headerTiles = shownTiles.take(foldCount)
     val listTiles = shownTiles.drop(foldCount)
     // With nothing at the top to fold, scrolling goes straight to the list
-    val foldScroll: Modifier = if (headerTiles.isNotEmpty()) Modifier.nestedScroll(headerState.connection) else Modifier
+    val foldScroll: Modifier = if (headerTiles.isNotEmpty() || kitchenItems.isNotEmpty()) Modifier.nestedScroll(headerState.connection) else Modifier
 
     val headerFraction = com.bytelog.app.ui.components.rememberHeaderFraction(headerState)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -1012,7 +1014,8 @@ fun DiaryScreen(
                             is com.bytelog.app.ui.kitchen.ShelfItem.Dish -> item.dish.recipeId?.let { onOpenRecipe(it) } ?: onOpenKitchen()
                         }
                     },
-                    modifier = Modifier.padding(top = 6.dp),
+                    // Folds away with the header as the diary scrolls down; back at the top it opens again
+                    modifier = Modifier.foldAway(headerFraction).padding(top = 6.dp),
                     cardColor = MaterialTheme.colorScheme.surfaceContainer,
                 )
             }
@@ -1254,7 +1257,8 @@ fun DiaryScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 fabMenuOpen = it
             },
-            onLongPress = { showVoiceLog = true },
+            onLongPress = { voiceHeld = true; showVoiceLog = true },
+            onLongPressEnd = { voiceHeld = false },
             items = com.bytelog.app.ui.diary.diaryMenuItems(
                 layout = fabMenuLayout,
                 handlers = buildMap {
@@ -1283,7 +1287,8 @@ fun DiaryScreen(
     if (showVoiceLog) {
         com.bytelog.app.ui.components.VoiceLogSheet(
             selectedDate = selectedDate,
-            onDismiss = { showVoiceLog = false },
+            held = voiceHeld,
+            onDismiss = { showVoiceLog = false; voiceHeld = false },
             onLogged = { msg ->
                 showVoiceLog = false
                 scope.launch { snackbarHostState.showSnackbar(msg) }

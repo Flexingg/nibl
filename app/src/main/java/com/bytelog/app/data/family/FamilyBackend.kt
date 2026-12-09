@@ -75,5 +75,7 @@ interface FamilyBackend {
     suspend fun updateSaltGrants(friendUid: String, grants: SaltFriendGrants): Result<Unit> = Result.failure(UnsupportedOperationException())
     suspend fun removeFriend(friendUid: String): Result<Unit> = Result.failure(UnsupportedOperationException())
     suspend fun sharedFoods(member: FamilyMember): Result<List<FoodItem>> = Result.success(emptyList())
+    /** Their saved recipes & meal templates (when they let the user use their foods). */
+    suspend fun sharedTemplates(member: FamilyMember): Result<List<com.bytelog.app.data.local.model.MealTemplate>> = Result.success(emptyList())
     suspend fun deleteMemberEntry(member: FamilyMember, entryId: String): Result<Unit> = Result.failure(UnsupportedOperationException())
 }

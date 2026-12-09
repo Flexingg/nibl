@@ -10,6 +10,7 @@ import com.bytelog.app.data.family.Share
 import com.bytelog.app.data.family.ShareOutcome
 import com.bytelog.app.data.local.model.FoodEntry
 import com.bytelog.app.data.local.model.FoodItem
+import com.bytelog.app.data.local.model.MealTemplate
 import com.bytelog.app.data.remote.FamilyMember
 import com.bytelog.app.data.remote.UserMacroGoals
 import com.google.firebase.Timestamp
@@ -74,6 +75,7 @@ internal class FirestoreFamilyBackend(
                             permissions = mapOf(
                                 "can_manage_diary" to canWrite,
                                 "can_view_reports" to true,
+                                "can_use_foods" to true,
                                 "is_family" to true,
                             ),
                         )
@@ -87,7 +89,11 @@ internal class FirestoreFamilyBackend(
             for (doc in myFriends) {
                 val fid = doc.id
                 val theirSide = runCatching { friendsCol(fid).document(current.uid).get().await() }.getOrNull()
-                val theirGrants = theirSide?.saltGrants() ?: SaltFriendGrants()
+                // Family means everything: their whole library, their diary, and logging food for them
+                val theirGrants = (theirSide?.saltGrants() ?: SaltFriendGrants()).let { if (it.family) SaltFriendGrants.ALL_FAMILY else it }
+                // A family flag I set before it meant everything (or set from Word / Gauntlet) is brought up to date
+                val mine = doc.saltGrants()
+                if (mine.family && mine != SaltFriendGrants.ALL_FAMILY) runCatching { writeSaltGrants(current.uid, fid, SaltFriendGrants.ALL_FAMILY) }
                 if (theirGrants.family || theirGrants.viewDiary || theirGrants.editDiary || theirGrants.splitMeals || theirGrants.foods) {
                     val name = doc.getString("name").orEmpty().ifBlank {
                         runCatching { firestore().collection("profiles").document(fid).get().await().getString("displayName") }.getOrNull().orEmpty()
@@ -282,8 +288,12 @@ internal class FirestoreFamilyBackend(
     }
 
     override suspend fun updateSaltGrants(friendUid: String, grants: SaltFriendGrants): Result<Unit> = io {
-        val u = me()
-        val docRef = friendsCol(u.uid).document(friendUid)
+        // Being in the family always carries every permission
+        writeSaltGrants(me().uid, friendUid, if (grants.family) SaltFriendGrants.ALL_FAMILY else grants)
+    }
+
+    private suspend fun writeSaltGrants(myUid: String, friendUid: String, grants: SaltFriendGrants) {
+        val docRef = friendsCol(myUid).document(friendUid)
         val snap = docRef.get().await()
         @Suppress("UNCHECKED_CAST")
         val existingGrants = (snap.get("grants") as? Map<String, Any?>)?.toMutableMap() ?: mutableMapOf()
@@ -295,7 +305,6 @@ internal class FirestoreFamilyBackend(
             "splitMeals" to grants.splitMeals,
         )
         docRef.update("grants", existingGrants).await()
-        Unit
     }
 
     override suspend fun removeFriend(friendUid: String): Result<Unit> = io {
@@ -311,6 +320,12 @@ internal class FirestoreFamilyBackend(
         appDoc(member.userId).collection("foods").get().await().documents
             .filter { it.getBoolean("deleted") != true }
             .mapNotNull { it.toFoodItem() }
+    }
+
+    override suspend fun sharedTemplates(member: FamilyMember): Result<List<MealTemplate>> = io {
+        appDoc(member.userId).collection("mealTemplates").get().await().documents
+            .filter { it.getBoolean("deleted") != true }
+            .mapNotNull { it.toTemplate() }
     }
 
     override suspend fun deleteMemberEntry(member: FamilyMember, entryId: String): Result<Unit> = io {
@@ -363,6 +378,18 @@ internal class FirestoreFamilyBackend(
                 entryDate = getString("entryDate") ?: return null, entryTime = getString("entryTime"),
                 syncStatus = FoodEntry.SYNC_STATUS_SYNCED, createdAt = getLong("createdAt") ?: 0L,
                 source = getString("source"), sourceId = getString("sourceId"), caffeineMg = f("caffeineMg"),
+            )
+        }
+
+        private fun DocumentSnapshot.toTemplate(): MealTemplate? {
+            fun f(k: String) = (get(k) as? Number)?.toFloat()
+            val name = getString("name") ?: return null
+            return MealTemplate(
+                id = id, name = name, description = getString("description"),
+                servingSize = f("servingSize") ?: 1f, servingUnit = getString("servingUnit") ?: "serving",
+                totalServings = f("totalServings") ?: 1f, calories = f("calories") ?: 0f, protein = f("protein") ?: 0f,
+                carbs = f("carbs") ?: 0f, fat = f("fat") ?: 0f, foodsJson = getString("foodsJson") ?: "[]",
+                createdAt = getString("createdAt"),
             )
         }
 

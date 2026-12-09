@@ -1,5 +1,8 @@
 package com.bytelog.app.ui.diary
 
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -746,7 +749,9 @@ fun DiaryFabMenu(
     onExpandedChange: (Boolean) -> Unit,
     items: List<FabMenuItem>,
     modifier: Modifier = Modifier,
-    onLongPress: (() -> Unit)? = null
+    onLongPress: (() -> Unit)? = null,
+    /** The finger came off after [onLongPress] (hold-to-talk sends on release). */
+    onLongPressEnd: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -810,16 +815,25 @@ fun DiaryFabMenu(
                 .background(Brush.verticalGradient(listOf(lerp(cs.primary, Color.White, 0.12f), cs.primary)))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.05f))), CircleShape)
                 .touchGlow()
-                .combinedClickable(
-                    onClick = { onExpandedChange(!expanded) },
-                    onLongClick = onLongPress?.let { cb ->
-                        {
+                .pointerInput(expanded, onLongPress != null) {
+                    var held = false
+                    detectTapGestures(
+                        onPress = {
+                            held = false
+                            tryAwaitRelease()
+                            // Lifted (or the touch moved to another window): a hold ends here
+                            if (held) { held = false; onLongPressEnd?.invoke() }
+                        },
+                        onTap = { onExpandedChange(!expanded) },
+                        onLongPress = if (onLongPress == null) null else { _ ->
+                            held = true
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                             onExpandedChange(false)
-                            cb()
-                        }
-                    }
-                )
+                            onLongPress()
+                        },
+                    )
+                }
+                .semantics { role = androidx.compose.ui.semantics.Role.Button; onClick { onExpandedChange(!expanded); true } }
                 .semantics { contentDescription = if (expanded) "Close menu" else "Add food" },
             contentAlignment = Alignment.Center
         ) {

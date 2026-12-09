@@ -57,23 +57,26 @@ class LocalToolBackend(
     private val caffeine: CaffeineRepository? = null,
     private val mealPrep: MealPrepRepository? = null,
     private val healthSync: HealthConnectExtendedSync? = null,
+    private val family: com.bytelog.app.data.family.FamilyRepository? = null,
 ) : ToolBackend {
 
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun listTools(): Result<List<ToolSpec>> = Result.success(buildList {
-        add(SEARCH); add(DIARY); add(SUMMARY); add(FOOD); add(CHECKIN); add(GOALS)
+        add(SEARCH); add(LIBRARY); add(DIARY); add(SUMMARY); add(FOOD); add(CHECKIN); add(GOALS)
         if (mealTemplateDao != null || mealTemplates != null) add(RECIPES)
         if (fasting != null) add(FASTING)
         if (caffeine != null) add(CAFFEINE)
         if (mealPrep != null) add(BATCHES)
         if (healthSync != null) add(HEALTH)
+        if (family != null) add(FAMILY)
     })
 
     override suspend fun call(name: String, args: JsonObject): Result<ToolOutput> = runCatching {
         val action = args.s("action")?.lowercase()
         val text = when (name) {
             SEARCH.name -> searchFoods(args)
+            LIBRARY.name -> browseLibrary(args)
             DIARY.name -> diary(args.s("date") ?: today().toString())
             SUMMARY.name -> summary(args.s("start_date") ?: today().toString(), args.s("end_date") ?: args.s("start_date") ?: today().toString())
             FOOD.name -> when (action) {
@@ -127,10 +130,136 @@ class LocalToolBackend(
                 else -> error("Unknown action '$action'. Use list_batches, log_batch_portion or delete_batch.")
             }
             HEALTH.name -> healthSummary(args)
+            FAMILY.name -> when (action) {
+                "list_members" -> listMembers()
+                "get_member_diary" -> memberDiary(args)
+                "log_for_member" -> logForMember(args)
+                else -> error("Unknown action '$action'. Use list_members, get_member_diary or log_for_member.")
+            }
             else -> error("Unknown tool $name.")
         }
         ToolOutput(text, false)
     }.recoverCatching { ToolOutput(it.message ?: "The tool failed.", true) }
+
+    // ----- approval cards ----------------------------------------------------------------------------------------------
+
+    override suspend fun describeChange(name: String, args: JsonObject): ChangeCard? = runCatching {
+        val action = args.s("action")?.lowercase()
+        val where = listOfNotNull(
+            args.s("meal")?.replaceFirstChar { it.titlecase() },
+            ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today()),
+        ).joinToString(" · ")
+        when (name) {
+            FOOD.name -> when (action) {
+                "log_food" -> savedFood(args)?.let { f -> logCard("Log", f, args, where) }
+                "create_food" -> ChangeCard(
+                    "New food", args.s("name") ?: return@runCatching null,
+                    listOfNotNull(args.s("brand"), "per ${num(args.d("serving_size") ?: 100.0)} ${args.s("serving_unit") ?: "g"}").joinToString(" · "),
+                    calories = args.d("calories")?.toFloat(), protein = args.d("protein")?.toFloat(),
+                    carbs = args.d("carbs")?.toFloat(), fat = args.d("fat")?.toFloat(),
+                )
+                "update_food" -> foodDao.getFoodById(args.s("food_id") ?: return@runCatching null)?.let { f ->
+                    val changed = listOf("name", "brand", "serving_size", "serving_unit", "calories", "protein", "carbs", "fat", "fiber")
+                        .filter { args[it] != null }
+                    ChangeCard(
+                        "Edit food", f.name, "Changes " + changed.joinToString(", ") { it.replace('_', ' ') }.ifEmpty { "nothing" },
+                        calories = args.d("calories")?.toFloat() ?: f.calories, protein = args.d("protein")?.toFloat() ?: f.protein,
+                        carbs = args.d("carbs")?.toFloat() ?: f.carbs, fat = args.d("fat")?.toFloat() ?: f.fat,
+                    )
+                }
+                "delete_food" -> foodDao.getFoodById(args.s("food_id") ?: return@runCatching null)?.let { f ->
+                    ChangeCard("Delete food", f.name, listOfNotNull(f.brand, "per ${num(f.servingSize)} ${f.servingUnit}").joinToString(" · "),
+                        calories = f.calories, protein = f.protein, carbs = f.carbs, fat = f.fat, destructive = true)
+                }
+                "toggle_favorite" -> foodDao.getFoodById(args.s("food_id") ?: return@runCatching null)?.let { f ->
+                    ChangeCard(if (args.b("favorite") ?: !f.isFavorite) "Favourite" else "Unfavourite", f.name, f.brand)
+                }
+                "update_entry", "delete_entry" -> entries.getEntryById(args.s("entry_id") ?: return@runCatching null)?.let { e ->
+                    val del = action == "delete_entry"
+                    val scale = if (del) 1f else args.d("quantity")?.let { it.toFloat() / e.quantity.coerceAtLeast(0.0001f) } ?: 1f
+                    val q = e.quantity * scale
+                    val meal = if (del) e.mealName else args.s("meal")?.replaceFirstChar { it.titlecase() } ?: e.mealName
+                    val day = if (del) e.entryDate else args.s("date") ?: e.entryDate
+                    ChangeCard(
+                        if (del) "Remove from diary" else "Change entry", e.foodName,
+                        listOfNotNull(e.brandName, amount(q, e.unit)).joinToString(" · "),
+                        "$meal · ${ToolCatalog.dayLabel(day, today())}",
+                        e.calories * scale, e.protein * scale, e.carbs * scale, e.fat * scale, destructive = del,
+                    )
+                }
+                else -> null
+            }
+            FAMILY.name -> if (action == "log_for_member") savedFood(args)?.let { f ->
+                logCard("Log for ${args.s("member")?.replaceFirstChar { it.titlecase() } ?: "family"}", f, args, where)
+            } else null
+            RECIPES.name -> {
+                val t = mealTemplateDao?.getTemplateById(args.s("recipe_id") ?: return@runCatching null)?.first() ?: return@runCatching null
+                val per = 1f / t.totalServings.coerceAtLeast(1f)
+                when (action) {
+                    "log_recipe" -> {
+                        val n = (args.d("servings") ?: args.d("quantity") ?: 1.0).toFloat()
+                        ChangeCard("Log recipe", t.name, "${num(n)} serving${if (n == 1f) "" else "s"} of ${num(t.totalServings)}",
+                            listOfNotNull(args.s("meal")?.replaceFirstChar { it.titlecase() } ?: "Dinner", ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today())).joinToString(" · "),
+                            t.calories * per * n, t.protein * per * n, t.carbs * per * n, t.fat * per * n)
+                    }
+                    "delete_recipe" -> ChangeCard("Delete recipe", t.name, "${num(t.totalServings)} servings", destructive = true)
+                    else -> null
+                }
+            }
+            BATCHES.name -> {
+                val b = mealPrep?.getBatch(args.s("batch_id") ?: return@runCatching null) ?: return@runCatching null
+                when (action) {
+                    "log_batch_portion" -> {
+                        val portions = args.d("portions")?.toFloat()
+                        val grams = args.d("grams")?.toFloat()
+                        val share = when {
+                            portions != null && b.portions != null -> portions / b.portions
+                            grams != null && b.cookedWeightG != null && b.cookedWeightG > 0f -> grams / b.cookedWeightG
+                            grams == null && b.portions != null -> 1f / b.portions
+                            else -> null
+                        }
+                        ChangeCard("Log from the ${b.location}", b.name,
+                            grams?.let { "${num(it)} g" } ?: "${num(portions ?: 1f)} portion${if ((portions ?: 1f) == 1f) "" else "s"}",
+                            listOfNotNull(args.s("meal")?.replaceFirstChar { it.titlecase() } ?: "Lunch", ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today())).joinToString(" · "),
+                            share?.let { b.calories * it }, share?.let { b.protein * it }, share?.let { b.carbs * it }, share?.let { b.fat * it })
+                    }
+                    "delete_batch" -> ChangeCard("Remove batch", b.name, "from the ${b.location}", destructive = true)
+                    else -> null
+                }
+            }
+            CHECKIN.name -> when (action) {
+                "log_weight" -> ChangeCard("Log weight", "${num(args.d("weight") ?: return@runCatching null)} ${args.s("unit") ?: settings.weightUnit.first()}",
+                    args.d("body_fat_percentage")?.let { "${num(it)}% body fat" }, ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today()))
+                "log_water" -> ChangeCard("Log water", args.d("ml")?.let { "${num(it)} ml" } ?: args.d("oz")?.let { "${num(it)} fl oz" } ?: return@runCatching null,
+                    where = ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today()))
+                else -> null
+            }
+            else -> null
+        }
+    }.getOrNull()
+
+    /** The saved food a log call means, from the phone only (no web lookups to draw a card). */
+    private suspend fun savedFood(args: JsonObject): FoodItem? =
+        args.s("food_id")?.let { foodDao.getFoodById(it) } ?: runCatching { foodFor(args) }.getOrNull()
+
+    private fun logCard(verb: String, f: FoodItem, args: JsonObject, where: String): ChangeCard {
+        val n = (args.d("quantity") ?: 1.0).toFloat()
+        val servings = if (n == 1f) "1 serving" else "${num(n)} servings"
+        val unit = f.servingUnit.trim()
+        val measured = unit.lowercase() in setOf("g", "ml", "oz", "fl oz", "kg", "l", "lb", "mg")
+        val amountText = when {
+            unit.lowercase() in setOf("serving", "servings") -> servings
+            // A food served one piece at a time reads as pieces: "1 ball", "2 bowls"
+            f.servingSize == 1f && !measured -> "${num(n)} " + if (n != 1f && unit.isNotEmpty() && !unit.endsWith("s")) unit + "s" else unit
+            else -> "$servings (${amount(n * f.servingSize, unit)})"
+        }
+        return ChangeCard(
+            verb, f.name, listOfNotNull(f.brand, amountText).joinToString(" · "),
+            where, f.calories * n, f.protein * n, f.carbs * n, f.fat * n,
+        )
+    }
+
+    private fun amount(q: Float, unit: String) = "${num(q)} $unit"
 
     // ----- food --------------------------------------------------------------------------------------------------------
 
@@ -138,14 +267,79 @@ class LocalToolBackend(
         "${num(calories)} kcal, P ${num(protein)} g, C ${num(carbs)} g, F ${num(fat)} g" +
         (if (isFavorite) " ★" else "")
 
+    /** Every saved food (made, kept from search or synced from family) whose name shares words with [q], best first. */
+    private suspend fun libraryFoods(q: String, limit: Int = 25): List<LibraryMatch.Hit<FoodItem>> {
+        val words = com.bytelog.app.assistant.FoodMatcher.searchWords(q)
+        val candidates = (if (words.isEmpty()) emptyList() else foods.savedFoodsMatching(words)) +
+            foodDao.getOwnFoods(q, 50) + foodDao.getFoodsNamed(q)
+        return LibraryMatch.rank(q, candidates.distinctBy { it.id }, { it.name }, { it.brand }, { it.useCount }, { it.isFavorite }).take(limit)
+    }
+
+    private suspend fun libraryRecipes(q: String) = mealTemplateDao?.getAllTemplates()?.first().orEmpty().let { all ->
+        LibraryMatch.rank(q, all, { it.name }, { it.description }).take(10)
+    }
+
+    private fun com.bytelog.app.data.local.model.MealTemplate.line(): String {
+        val perServ = totalServings.coerceAtLeast(1f)
+        return "recipe_id=$id · $name · ${num(totalServings)} servings · per serving: ${num(calories / perServ)} kcal, " +
+            "P ${num(protein / perServ)} g, C ${num(carbs / perServ)} g, F ${num(fat / perServ)} g"
+    }
+
     private suspend fun searchFoods(args: JsonObject): String {
         val q = args.s("query") ?: args.s("name") ?: error("query is required")
-        val own = foodDao.getOwnFoods(q, 15)
-        val online = if (args.b("include_online") == false) emptyList() else search.searchFoods(q).getOrNull().orEmpty().take(15)
+        val own = libraryFoods(q)
+        val recipes = libraryRecipes(q)
+        val batches = mealPrep?.activeBatches?.first().orEmpty().let { b -> LibraryMatch.rank(q, b, { it.batch.name }).take(5) }
+        val inLibrary = own.isNotEmpty() || recipes.isNotEmpty() || batches.isNotEmpty()
+        // Online results only when the library has nothing, or when asked: a saved food is always the one to log
+        val wantOnline = args.b("include_online") ?: !inLibrary
+        val online = if (wantOnline) search.searchFoods(q).getOrNull().orEmpty().filter { o -> own.none { it.item.id == o.id } }.take(10) else emptyList()
         val out = StringBuilder()
-        out.append(if (own.isEmpty()) "No foods in the user's library match \"$q\".\n" else "The user's foods:\n" + own.joinToString("\n") { "- " + it.line() } + "\n")
-        if (online.isNotEmpty()) out.append("Open Food Facts / USDA:\n").append(online.joinToString("\n") { "- " + it.line() })
+        if (own.isNotEmpty()) {
+            out.append("ALREADY IN THE USER'S LIBRARY (log one of these with log_food and its food_id; don't create a new food):\n")
+            own.forEach { h -> out.append("- ").append(h.item.line()).append(if (h.exact) " · exact name match" else "").append('\n') }
+        }
+        if (recipes.isNotEmpty()) {
+            out.append("The user's saved recipes & meals (log with salt_manage_recipes log_recipe):\n")
+            recipes.forEach { out.append("- ").append(it.item.line()).append('\n') }
+        }
+        if (batches.isNotEmpty()) {
+            out.append("Meal-prep batches in the fridge/freezer (log with salt_manage_batches log_batch_portion):\n")
+            batches.forEach { h ->
+                val b = h.item.batch
+                out.append("- batch_id=${b.id} · ${b.name} (${b.location}) · total ${num(b.calories)} kcal\n")
+            }
+        }
+        if (!inLibrary) out.append("Nothing in the user's library matches \"$q\". Try other words (salt_browse_library lists everything) before creating a food.\n")
+        if (online.isNotEmpty()) out.append("Open Food Facts / USDA (not saved yet; logging one saves it):\n").append(online.joinToString("\n") { "- " + it.line() })
         return out.toString().trim()
+    }
+
+    /** The whole library, a page at a time: foods (most used first), recipes, or favourites. */
+    private suspend fun browseLibrary(args: JsonObject): String {
+        val kind = args.s("kind")?.lowercase() ?: "foods"
+        val limit = (args.d("limit") ?: 150.0).toInt().coerceIn(1, 300)
+        val offset = (args.d("offset") ?: 0.0).toInt().coerceAtLeast(0)
+        return when (kind) {
+            "recipes", "meals", "templates" -> {
+                val all = mealTemplateDao?.getAllTemplates()?.first().orEmpty().sortedBy { it.name.lowercase() }
+                if (all.isEmpty()) "No saved recipes or meals." else
+                    "Recipes & meals ${offset + 1}–${minOf(all.size, offset + limit)} of ${all.size}:\n" +
+                        all.drop(offset).take(limit).joinToString("\n") { "- " + it.line() }
+            }
+            "favorites", "favourites" -> {
+                val favs = foodDao.getFavoriteFoods().first()
+                if (favs.isEmpty()) "No favourite foods." else "Favourites (${favs.size}):\n" + favs.joinToString("\n") { "- " + it.line() }
+            }
+            else -> {
+                val total = foodDao.getCount()
+                val page = foodDao.pageFoods(limit, offset)
+                if (page.isEmpty()) "No foods ${if (offset > 0) "past $offset" else "saved yet"} (library has $total)." else
+                    "Library foods ${offset + 1}–${offset + page.size} of $total, most used first" +
+                        (if (offset + page.size < total) " (next page: offset ${offset + page.size})" else "") + ":\n" +
+                        page.joinToString("\n") { "- " + it.line() }
+            }
+        }
     }
 
     private suspend fun getFood(args: JsonObject): String {
@@ -214,8 +408,20 @@ class LocalToolBackend(
         ?: search.searchFoods(id).getOrNull()?.firstOrNull { it.id == id }?.also { foods.rememberFood(it) }
         ?: error("No food with id $id. Search for it first.")
 
+    /** The saved food [args] names: by food_id, else the one library food that plainly is food_name. */
+    private suspend fun foodFor(args: JsonObject): FoodItem {
+        args.s("food_id")?.let { return findFood(it) }
+        val name = args.s("food_name") ?: args.s("name") ?: error("food_id (or food_name) is required")
+        val hits = libraryFoods(name, 8)
+        val exact = hits.filter { it.exact }
+        if (exact.size == 1 || (exact.isNotEmpty() && exact.map { it.item.name.lowercase() }.distinct().size == 1)) return exact.first().item
+        if (hits.size == 1) return hits.first().item
+        if (hits.isEmpty()) error("No food called \"$name\" in the user's library. Search with salt_search_foods first.")
+        error("Several saved foods could be \"$name\"; pick one by food_id:\n" + hits.joinToString("\n") { "- " + it.item.line() })
+    }
+
     private suspend fun logFood(args: JsonObject): String {
-        val food = findFood(args.s("food_id") ?: error("food_id is required"))
+        val food = foodFor(args)
         val servings = (args.d("quantity") ?: 1.0).toFloat()
         val date = args.s("date") ?: today().toString()
         val meal = (args.s("meal") ?: "Snacks").replaceFirstChar { it.titlecase() }
@@ -249,8 +455,19 @@ class LocalToolBackend(
     }
 
     private suspend fun createFood(args: JsonObject): String {
+        val name = args.s("name") ?: error("name is required")
+        if (args.b("force") != true) {
+            val same = libraryFoods(name, 10).filter { h ->
+                h.exact && (args.s("brand") == null || h.item.brand == null || LibraryMatch.sameName(h.item.brand, args.s("brand")!!))
+            }
+            if (same.isNotEmpty()) {
+                return "Not created: the user's library already has this food. Log it with log_food and this food_id instead:\n" +
+                    same.joinToString("\n") { "- " + it.item.line() } +
+                    "\n(Only if it is really a different food, call create_food again with force=true.)"
+            }
+        }
         val made = foods.createCustomFood(
-            name = args.s("name") ?: error("name is required"), brand = args.s("brand"),
+            name = name, brand = args.s("brand"),
             servingSize = (args.d("serving_size") ?: 100.0).toFloat(), servingUnit = args.s("serving_unit") ?: "g",
             calories = (args.d("calories") ?: error("calories is required")).toFloat(), protein = (args.d("protein") ?: 0.0).toFloat(),
             carbs = (args.d("carbs") ?: 0.0).toFloat(), fat = (args.d("fat") ?: 0.0).toFloat(), fiber = args.d("fiber")?.toFloat(),
@@ -488,6 +705,63 @@ class LocalToolBackend(
         }
     }
 
+    // ----- family ------------------------------------------------------------------------------------------------------
+
+    private suspend fun members() = (family ?: error("Family isn't available.")).members().getOrThrow()
+
+    private suspend fun memberNamed(args: JsonObject): com.bytelog.app.data.remote.FamilyMember {
+        val all = members()
+        if (all.isEmpty()) error("The user has no family members yet.")
+        val key = args.s("member") ?: args.s("member_id") ?: error("member is required (a name from list_members)")
+        all.firstOrNull { it.userId == key }?.let { return it }
+        val k = key.lowercase()
+        val hits = all.filter { m -> m.displayName.lowercase() == k || m.email?.lowercase() == k }
+            .ifEmpty { all.filter { m -> m.displayName.lowercase().startsWith(k) || m.displayName.lowercase().split(' ').any { it == k } } }
+        return when (hits.size) {
+            1 -> hits.first()
+            0 -> error("No family member called \"$key\". Family: " + all.joinToString(", ") { it.displayName })
+            else -> error("Several family members match \"$key\": " + hits.joinToString(", ") { "${it.displayName} (member_id=${it.userId})" })
+        }
+    }
+
+    private suspend fun listMembers(): String {
+        val all = members()
+        if (all.isEmpty()) return "The user has no family members or shared friends yet."
+        return "Family & friends:\n" + all.joinToString("\n") { m ->
+            val can = buildList {
+                if (m.isFamily) add("family")
+                if (m.canViewDiary) add("can see their diary")
+                if (m.canWriteDiary) add("can log food for them")
+                if (m.canUseFoods) add("their foods are in the user's library")
+            }
+            "- ${m.displayName} (member_id=${m.userId}) · ${can.joinToString(", ").ifEmpty { "no access" }}"
+        }
+    }
+
+    private suspend fun memberDiary(args: JsonObject): String {
+        val m = memberNamed(args)
+        if (!m.canViewDiary) error("${m.displayName} hasn't shared their diary.")
+        val date = args.s("date") ?: today().toString()
+        val day = family!!.memberDay(m, date).getOrThrow()
+        if (day.entries.isEmpty()) return "${m.displayName} has nothing logged on $date."
+        return "${m.displayName}'s diary for $date:\n" + day.entries.groupBy { it.mealName }.entries.joinToString("\n") { (meal, es) ->
+            "$meal:\n" + es.joinToString("\n") { "- ${it.foodName} · ${num(it.quantity)} ${it.unit} · ${num(it.calories)} kcal" }
+        } + "\nTotal: " + totals(day.entries)
+    }
+
+    private suspend fun logForMember(args: JsonObject): String {
+        val m = memberNamed(args)
+        if (!m.canWriteDiary) error("${m.displayName} hasn't let the user add food to their diary.")
+        val food = foodFor(args)
+        val servings = (args.d("quantity") ?: 1.0).toFloat()
+        val date = args.s("date") ?: today().toString()
+        val meal = (args.s("meal") ?: "Snacks").replaceFirstChar { it.titlecase() }
+        val out = family!!.logForMember(m, food, servings, date, meal.lowercase(), meal)
+        if (!out.ok) error(out.error ?: "Couldn't log it for ${m.displayName}.")
+        return "Logged ${num(servings * food.servingSize)} ${food.servingUnit} of ${food.name} to ${m.displayName}'s $meal on $date " +
+            "(${num(food.calories * servings)} kcal, P ${num(food.protein * servings)}, C ${num(food.carbs * servings)}, F ${num(food.fat * servings)})."
+    }
+
     // ----- helpers -----------------------------------------------------------------------------------------------------
 
     private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
@@ -509,8 +783,21 @@ class LocalToolBackend(
         }
 
         val SEARCH = ToolSpec(
-            "salt_search_foods", "Search the user's food library and Open Food Facts / USDA for a food. Returns food ids with nutrition per serving.",
-            schema(listOf("query"), "query" to p("string", "What to look for"), "include_online" to p("boolean", "Also search Open Food Facts and USDA (default true)")),
+            "salt_search_foods",
+            "Search everything the user has saved — their own foods, products they've kept, foods synced from family, recipes & meals, " +
+                "and meal-prep batches — by any words of the name, in any order. Always call this before logging or creating a food: " +
+                "when the library has it, log that food_id. Open Food Facts / USDA results are added only when the library has no match " +
+                "(or include_online is true).",
+            schema(listOf("query"), "query" to p("string", "Food name or a few words of it"), "include_online" to p("boolean", "Also search Open Food Facts and USDA (default: only when the library has nothing)")),
+        )
+        val LIBRARY = ToolSpec(
+            "salt_browse_library",
+            "Read through the user's whole food library: kind=foods (default; every saved food, most used first, paged with offset/limit), " +
+                "kind=recipes (saved recipes & meal templates) or kind=favorites. Use it when a search misses, or to see what the user usually eats.",
+            schema(
+                emptyList(), "kind" to actions("foods", "recipes", "favorites"),
+                "offset" to p("number", "Skip this many (default 0)"), "limit" to p("number", "How many (default 150, max 300)"),
+            ),
         )
         val DIARY = ToolSpec(
             "salt_get_food_diary", "The user's food diary for one day, with entry ids, meals and totals.",
@@ -522,9 +809,10 @@ class LocalToolBackend(
         )
         val FOOD = ToolSpec(
             "salt_manage_food",
-            "Change or inspect the diary or food library. log_food: food_id, quantity (servings), meal, date. " +
+            "Change or inspect the diary or food library. log_food: food_id (or food_name of a saved food), quantity (servings), meal, date. " +
                 "update_entry: entry_id and any of quantity (in entry's unit), meal, date. delete_entry: entry_id. " +
-                "create_food: name, brand, serving_size, serving_unit, calories, protein, carbs, fat, fiber (per serving). " +
+                "create_food (only for a food salt_search_foods didn't find; a food already saved under the same name is refused unless force=true): " +
+                "name, brand, serving_size, serving_unit, calories, protein, carbs, fat, fiber (per serving). " +
                 "get_food: food_id. update_food: food_id and any nutrition/name fields to change. delete_food: food_id. toggle_favorite: food_id, favorite (optional).",
             schema(
                 listOf("action"), "action" to actions("log_food", "update_entry", "delete_entry", "create_food", "get_food", "update_food", "delete_food", "toggle_favorite"),
@@ -535,6 +823,8 @@ class LocalToolBackend(
                 "serving_unit" to p("string", "g, ml, cup, piece…"), "calories" to p("number", "kcal per serving"),
                 "protein" to p("number", "g"), "carbs" to p("number", "g"), "fat" to p("number", "g"), "fiber" to p("number", "g"),
                 "favorite" to p("boolean", "Set favorite status (for toggle_favorite)"),
+                "food_name" to p("string", "log_food: name of a food already in the library, when you have no food_id"),
+                "force" to p("boolean", "create_food: create even though a saved food has the same name"),
             ),
         )
         val CHECKIN = ToolSpec(
@@ -598,6 +888,18 @@ class LocalToolBackend(
             "Read Health Connect activity, steps, active calories, sleep, and resting heart rate snapshots.",
             schema(emptyList(), "days" to p("number", "How many recent days to show (default 7, max 30)")),
         )
-        val TOOLS = listOf(SEARCH, DIARY, SUMMARY, FOOD, CHECKIN, GOALS)
+        val FAMILY = ToolSpec(
+            "salt_manage_family",
+            "The user's family & friends in Salt. list_members: who they are and what the user may do. get_member_diary: member, date. " +
+                "log_for_member: log a food from the user's library into a family member's diary — member (name or member_id), " +
+                "food_id (or food_name of a saved food), quantity (servings), meal, date. Search the library first, as for the user's own logging.",
+            schema(
+                listOf("action"), "action" to actions("list_members", "get_member_diary", "log_for_member"),
+                "member" to p("string", "Their name or member_id from list_members"), "food_id" to p("string", "From salt_search_foods"),
+                "food_name" to p("string", "Name of a saved food, when you have no food_id"), "quantity" to p("number", "Servings (default 1)"),
+                "meal" to p("string", "Breakfast, Lunch, Dinner or Snacks"), "date" to p("string", "YYYY-MM-DD, default today"),
+            ),
+        )
+        val TOOLS = listOf(SEARCH, LIBRARY, DIARY, SUMMARY, FOOD, CHECKIN, GOALS)
     }
 }

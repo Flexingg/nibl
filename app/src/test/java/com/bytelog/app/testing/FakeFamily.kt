@@ -13,8 +13,13 @@ import java.util.concurrent.CopyOnWriteArrayList
 class FakeFamily(
     private val people: List<FamilyMember>,
     private val diaries: Map<String, List<FoodEntry>> = emptyMap(),
-    private val goals: UserMacroGoals? = UserMacroGoals(2400f, 180f, 250f, 70f)
+    private val goals: UserMacroGoals? = UserMacroGoals(2400f, 180f, 250f, 70f),
+    /** Each member's food library and recipes, by user id. */
+    private val libraries: Map<String, List<com.bytelog.app.data.local.model.FoodItem>> = emptyMap(),
+    private val recipes: Map<String, List<com.bytelog.app.data.local.model.MealTemplate>> = emptyMap(),
 ) : FamilyBackend {
+    /** How many times a member's library was read. */
+    val libraryReads = java.util.concurrent.atomic.AtomicInteger()
     /** User id whose diary refuses what is sent. */
     @Volatile var refuseFor: String? = null
     /** Entries sent, by user id. */
@@ -31,4 +36,8 @@ class FakeFamily(
         entries.forEach { sent += m.userId to FamilySplit.scale(it, share.percent) }
         ShareOutcome(m, share.percent, entries.size, null)
     }
+
+    override suspend fun sharedFoods(member: FamilyMember) =
+        Result.success(libraries[member.userId].orEmpty()).also { libraryReads.incrementAndGet() }
+    override suspend fun sharedTemplates(member: FamilyMember) = Result.success(recipes[member.userId].orEmpty())
 }

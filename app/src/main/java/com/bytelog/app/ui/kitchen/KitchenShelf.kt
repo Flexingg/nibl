@@ -1,5 +1,8 @@
 package com.bytelog.app.ui.kitchen
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -259,3 +262,17 @@ fun ShelfMenu(expanded: Boolean, item: ShelfItem, onDismiss: () -> Unit, onLog: 
         )
     }
 }
+
+/**
+ * Folds whatever it's on away as the header folds: [fraction] 0 is shown in full, 1 is gone (no height, faded), so a
+ * strip that sits above a list gets out of the way while scrolling down and comes back at the top.
+ */
+fun androidx.compose.ui.Modifier.foldAway(fraction: () -> Float): androidx.compose.ui.Modifier = this
+    .clipToBounds()
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val shown = 1f - fraction().coerceIn(0f, 1f)
+        val h = (placeable.height * shown).toInt()
+        layout(placeable.width, h) { placeable.placeRelative(0, h - placeable.height) }
+    }
+    .graphicsLayer { alpha = (1f - fraction().coerceIn(0f, 1f) * 1.6f).coerceIn(0f, 1f) }

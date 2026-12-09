@@ -123,7 +123,7 @@ object FoodImageReader {
             if (missingPortion > 0) append("$missingPortion food(s) have no portion size: ask the user what the numbers are for.\n")
             r.notes?.let { append("Notes: $it\n") }
             if (r.questions.isNotEmpty()) append("Questions to settle with the user first:\n" + r.questions.joinToString("\n") { "- $it" } + "\n")
-            append("Before creating foods: check the user's library (find_my_foods) for ones that already exist, and ask the user about anything unclear above (and the brand, if none was read) before calling create_foods.")
+            append("Before creating foods: check the user's library (salt_search_foods) for ones that already exist, and ask the user about anything unclear above (and the brand, if none was read) before creating them (salt_manage_food create_food).")
         }.trimEnd()
     }
 

@@ -51,7 +51,7 @@ class RepositoryRecipeBackend(private val repo: RecipeRepository) : RecipeBacken
  *   next recipe with that ingredient matches straight away. Needs approval.
  * - `pantry_gaps`: which everyday ingredients (or ones named) the user's library has no food for yet.
  *
- * Missing foods are made with the food-library tools (create_foods), so every new food is approved like any other.
+ * Missing foods are made with the food-library tools (salt_manage_food create_food), so every new food is approved like any other.
  * One instance serves one question: the last recipe read is kept so saving doesn't need its directions sent back.
  */
 class RecipeTools(private val backend: RecipeBackend) {
@@ -128,7 +128,7 @@ class RecipeTools(private val backend: RecipeBackend) {
                 if (others.isNotEmpty()) append("\n   other options: " + others.joinToString("; ") { foodLine(it) })
                 append('\n')
             }
-            append("Next: for ✗ lines and wrong ? matches, look for the food with find_my_foods; if the user doesn't have it, research it and create it with create_foods. ")
+            append("Next: for ✗ lines and wrong ? matches, look for the food with salt_search_foods; if the user doesn't have it, research it and create it with salt_manage_food create_food. ")
             append("Then run check_recipe, and save_recipe when the totals make sense.")
         }, false)
     }
@@ -150,7 +150,7 @@ class RecipeTools(private val backend: RecipeBackend) {
             val id = item.text("food_id")
             if (id == null) { problems += "\"$line\": no food_id."; continue }
             val food = backend.food(id)
-            if (food == null) { problems += "\"$line\": no food with id $id (create it first, or use an id from find_my_foods)."; continue }
+            if (food == null) { problems += "\"$line\": no food with id $id (create it first, or use an id from salt_search_foods)."; continue }
             val q = item.num("quantity")?.toFloat()?.takeIf { it > 0f }
             if (q == null) { problems += "\"$line\": no quantity."; continue }
             val unit = item.text("unit") ?: food.servingUnit
@@ -252,7 +252,7 @@ class RecipeTools(private val backend: RecipeBackend) {
             else append("No food yet for these ${missing.size}:\n" + missing.joinToString("\n") { "- $it" } + "\n")
             if (have.isNotEmpty()) append("Already covered (${have.size}): " + have.joinToString("; ") { (n, f) -> "$n → ${f!!.name}" } + "\n")
             if (unchecked > 0) append("$unchecked more everyday ingredients not checked yet: call pantry_gaps again (it skips what now exists) for the next batch.\n")
-            if (missing.isNotEmpty()) append("Create the missing ones in ONE create_foods call: generic names as listed, nutrition from USDA FoodData Central (search the web if you need to), " +
+            if (missing.isNotEmpty()) append("Create the missing ones with salt_manage_food create_food (all the calls in one step): generic names as listed, nutrition from USDA FoodData Central (search the web if you need to), " +
                 "a 100 g serving (or 100 ml for liquids) plus the household measures a recipe uses (1 cup, 1 tbsp, 1 large, 1 clove…), and the source in notes.")
         }.trim(), false)
     }
@@ -296,7 +296,7 @@ class RecipeTools(private val backend: RecipeBackend) {
         private val ingredientSchema = obj(
             listOf("line", "food_id", "quantity", "unit"),
             "line" to prop("string", "The recipe's ingredient line, as written."),
-            "food_id" to prop("string", "The food it's made of (from read_recipe, find_my_foods or create_foods)."),
+            "food_id" to prop("string", "The food it's made of (from read_recipe, salt_search_foods or salt_manage_food create_food)."),
             "food_name" to prop("string", "That food's name (shown to the user)."),
             "quantity" to prop("number", "How much the recipe uses, in unit."),
             "unit" to prop("string", "A unit the food has or that converts to it: g, oz, lb, ml, cup, tbsp, tsp, or one of its servings (clove, large…).")

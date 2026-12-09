@@ -1,12 +1,18 @@
 package com.bytelog.app.data.family
 
+import com.bytelog.app.data.local.db.MealTemplateDao
 import com.bytelog.app.data.local.model.FoodEntry
+import com.bytelog.app.data.local.model.FoodItem
+import com.bytelog.app.data.local.model.MealTemplate
 import com.bytelog.app.data.remote.FamilyMember
 import com.bytelog.app.data.remote.UserMacroGoals
 import com.bytelog.app.data.repository.FoodRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.UUID
@@ -37,8 +43,12 @@ enum class ShareMode { SPLIT, COPY }
 /** Family access: who the user can see, their diaries, sending meals into their diaries, and (Play) who sees the user's. */
 class FamilyRepository(
     private val backend: FamilyBackend,
-    private val foodRepository: FoodRepository
+    private val foodRepository: FoodRepository,
+    private val mealTemplateDao: MealTemplateDao? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    @Volatile private var lastLibrarySyncMs: Long? = null
+    private val librarySync = Mutex()
     val managesShares: Boolean get() = backend.managesShares
     val howToJoin: String get() = backend.howToJoin
 
@@ -75,16 +85,64 @@ class FamilyRepository(
     suspend fun removeFriend(friendUid: String): Result<Unit> = backend.removeFriend(friendUid)
     suspend fun deleteMemberEntry(member: FamilyMember, entryId: String): Result<Unit> = backend.deleteMemberEntry(member, entryId)
 
-    /** Imports a family member's custom foods into the signed-in user's local food library (when they granted `foods`). */
+    /**
+     * Brings a family member's foods, recipes and meals into the signed-in user's library (when they let the user use
+     * their foods; family always does). Only what the user doesn't have yet comes in: a food already there by id, or by
+     * the same name and brand, is left as the user keeps it, so nothing is duplicated or overwritten.
+     */
     suspend fun importMemberFoods(member: FamilyMember): Result<Int> = withContext(Dispatchers.IO) {
-        backend.sharedFoods(member).map { foods ->
-            var imported = 0
-            for (f in foods) {
-                foodRepository.rememberFood(f)
-                imported++
+        backend.sharedFoods(member).map { theirs ->
+            val byId = foodRepository.localFoodsByIds(theirs.map { it.id }).map { it.id }.toSet()
+            val fresh = theirs.filter { f ->
+                f.id !in byId && foodRepository.foodsNamed(f.name).none { mine ->
+                    (mine.brand.isNullOrBlank() && f.brand.isNullOrBlank()) || mine.brand.equals(f.brand, ignoreCase = true)
+                }
+            }.distinctBy { it.name.trim().lowercase() to it.brand?.trim()?.lowercase() }
+            // Theirs come in fresh to this library: no use counts or favourites carried over
+            fresh.forEach { foodRepository.rememberFood(it.copy(isFavorite = false, useCount = 0)) }
+            var count = fresh.size
+            val dao = mealTemplateDao
+            if (dao != null) {
+                backend.sharedTemplates(member).getOrNull()?.let { templates ->
+                    val mine = dao.getAllTemplates().first()
+                    val ids = mine.map { it.id }.toSet()
+                    val names = mine.map { it.name.trim().lowercase() }.toSet()
+                    val newOnes = templates.filter { it.id !in ids && it.name.trim().lowercase() !in names }
+                    if (newOnes.isNotEmpty()) dao.insertTemplates(newOnes.map { it.copy(isPublic = false, syncStatus = MealTemplate.SYNC_STATUS_PENDING) })
+                    count += newOnes.size
+                }
             }
-            imported
+            count
         }
+    }
+
+    /**
+     * Keeps the library holding every family member's foods and recipes: imports from each member who shares them, at
+     * most once every [LIBRARY_SYNC_MS] unless [force]. Returns how many things came in.
+     */
+    suspend fun syncFamilyLibraries(members: List<FamilyMember>? = null, force: Boolean = false): Int = librarySync.withLock {
+        val now = clock()
+        val last = lastLibrarySyncMs
+        if (!force && last != null && now - last < LIBRARY_SYNC_MS) return@withLock 0
+        val list = members ?: backend.members().getOrNull() ?: return@withLock 0
+        lastLibrarySyncMs = now
+        list.filter { it.canUseFoods }.sumOf { importMemberFoods(it).getOrDefault(0) }
+    }
+
+    /**
+     * Logs [servings] of [food] straight into [member]'s diary on [date] and meal (needs them to let the user add food).
+     */
+    suspend fun logForMember(
+        member: FamilyMember, food: FoodItem, servings: Float, date: String, mealTypeId: String, mealName: String,
+    ): ShareOutcome = withContext(Dispatchers.IO) {
+        val entry = FoodEntry(
+            id = UUID.randomUUID().toString(), foodId = food.id, foodName = food.name, brandName = food.brand,
+            mealTypeId = mealTypeId, mealName = mealName, quantity = servings * food.servingSize, unit = food.servingUnit,
+            calories = food.calories * servings, protein = food.protein * servings, carbs = food.carbs * servings,
+            fat = food.fat * servings, entryDate = date,
+        )
+        backend.sendMeal(listOf(entry), listOf(Share(member, 100))).firstOrNull()
+            ?: ShareOutcome(member, 100, 0, "Couldn't reach ${member.displayName}'s diary")
     }
 
     /**
@@ -120,5 +178,10 @@ class FamilyRepository(
             )
         }
         foodRepository.commitMultiAdd(copies)
+    }
+
+    companion object {
+        /** How often family libraries are pulled in on their own. */
+        const val LIBRARY_SYNC_MS = 30 * 60 * 1000L
     }
 }
