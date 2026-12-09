@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DinnerDining
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.RestaurantMenu
@@ -102,7 +103,21 @@ fun KitchenScreen(
     val listState = rememberLazyListState()
     val snackbar = remember { SnackbarHostState() }
 
-    val tableDishes by familyTable.dishes.collectAsState()
+    val kitchenDishes by familyTable.dishes.collectAsState()
+    val now = com.bytelog.app.ui.kitchen.rememberNowMs()
+    val tableDishes = remember(kitchenDishes, now) { kitchenDishes.filter { it.onTable(now) } }
+    val fridgeDishes = remember(kitchenDishes, now) { kitchenDishes.filter { it.inFridge(now) }.sortedBy { it.fridgeUntilMs } }
+    fun remove(dish: FamilyTableDish) {
+        scope.launch {
+            val onTable = dish.onTable()
+            familyTable.removeDish(dish)
+            val r = snackbar.showSnackbar(
+                if (onTable) "Cleared ${dish.name} off the table" else "${dish.name} is out of the fridge",
+                actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Short
+            )
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) familyTable.restoreDish(dish)
+        }
+    }
     val discipline by settingsRepository.disciplineConfig.collectAsState(initial = DisciplineConfig())
     val kitchenClosed = discipline.isKitchenClosed(eatenTodayCalories = eatenTodayCalories)
 
@@ -117,7 +132,7 @@ fun KitchenScreen(
         topBar = {
             ScreenHeader(
                 title = "Kitchen",
-                subtitle = if (kitchenClosed) "Kitchen closed until midnight" else "${templates.size} recipes · ${tableDishes.size} on Family Table",
+                subtitle = if (kitchenClosed) "Kitchen closed until midnight" else "${templates.size} recipes · ${tableDishes.size} on the table · ${fridgeDishes.size} in the fridge",
                 onBack = onBack,
                 fraction = rememberScrollFraction(listState),
                 actions = {
@@ -182,7 +197,7 @@ fun KitchenScreen(
                     ) {
                         Text("Nothing on the table right now", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Tap \"Log to Family Table\" on any recipe below to put it out for the next 12 hours so anyone in your family can log a plate in one tap.",
+                            "Tap \"Family Table\" on any recipe below to put it out for the next 12 hours so anyone in your family can log a plate in one tap. After that the leftovers move to the fridge for 10 days.",
                             color = cs.onSurfaceVariant,
                             fontSize = 12.5.sp
                         )
@@ -199,11 +214,37 @@ fun KitchenScreen(
                             }
                         },
                         onOpenRecipe = dish.recipeId?.let { id -> { onOpenRecipe(id) } },
+                        onRemove = { remove(dish) },
+                        nowMs = now,
                     )
                 }
             }
 
-            // 2. Recipes Gallery
+            // 2. The fridge: table dishes move here after 12 hours and stay 10 days, or until marked gone
+            if (fridgeDishes.isNotEmpty()) {
+                item(key = "fridge_header") {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        Icon(Icons.Default.Kitchen, contentDescription = null, tint = cs.primary, modifier = Modifier.size(20.dp))
+                        Text("IN THE FRIDGE (10 DAYS)", color = cs.primary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    }
+                }
+                items(fridgeDishes, key = { "fridge_${it.id}" }) { dish ->
+                    FamilyTableDishCard(
+                        dish = dish,
+                        onLogPortion = { servings ->
+                            scope.launch {
+                                val logged = familyTable.logFromTable(dish, servings)
+                                snackbar.showSnackbar("Logged ${servings}× ${logged.foodName} (${logged.calories.roundToInt()} kcal)")
+                            }
+                        },
+                        onOpenRecipe = dish.recipeId?.let { id -> { onOpenRecipe(id) } },
+                        onRemove = { remove(dish) },
+                        nowMs = now,
+                    )
+                }
+            }
+
+            // 3. Recipes Gallery
             item(key = "recipes_header") {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -269,6 +310,8 @@ fun FamilyTableDishCard(
     onLogPortion: (Float) -> Unit,
     onOpenRecipe: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onRemove: (() -> Unit)? = null,
+    nowMs: Long = System.currentTimeMillis(),
 ) {
     val cs = MaterialTheme.colorScheme
     val extra = LocalByteExtraColors.current
@@ -291,7 +334,7 @@ fun FamilyTableDishCard(
             Column(Modifier.weight(1f)) {
                 Text(dish.name, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "Cooked by ${dish.cookedByName} · ${dish.hoursLeft()}h left on table",
+                    "Cooked by ${dish.cookedByName} · ${dish.whereLabel(nowMs)}",
                     color = cs.onSurfaceVariant,
                     fontSize = 12.sp
                 )
@@ -308,6 +351,14 @@ fun FamilyTableDishCard(
             Text("C ${dish.carbsPerServing.roundToInt()}g", color = extra.carbs, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("F ${dish.fatPerServing.roundToInt()}g", color = extra.fat, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("per serving", color = cs.onSurfaceVariant, fontSize = 12.sp)
+            if (onRemove != null) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (dish.onTable(nowMs)) "Clear" else "Not in fridge",
+                    color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onRemove).padding(horizontal = 6.dp)
+                )
+            }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0.5f to "½×", 1f to "1×", 1.5f to "1.5×", 2f to "2×").forEach { (mult, label) ->

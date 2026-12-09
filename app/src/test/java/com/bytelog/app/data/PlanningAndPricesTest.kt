@@ -80,7 +80,7 @@ class PlanningAndPricesTest {
         db.foodDao().insertFood(FoodItem(yogurtId, "Greek Yogurt", brand = "Fage", servingSize = 170f, servingUnit = "g", calories = 150f, protein = 15f, carbs = 6f, fat = 5f))
     }
 
-    @After fun tearDown() { db.close(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    @After fun tearDown() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); db.close() }
 
     private fun day(n: Int) = today.plusDays(n.toLong()).toString()
 

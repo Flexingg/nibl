@@ -132,8 +132,6 @@ class FastSearchViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Opening the keyboard straight away only helps when there are no suggestions to tap instead. */
-    suspend fun shouldFocusSearchOnOpen(): Boolean = !foodRepository.hasAnyEntries()
-
     // Online search status (USDA and Open Food Facts)
     private val _isSearchingRemote = MutableStateFlow(false)
     val isSearchingRemote: StateFlow<Boolean> = _isSearchingRemote.asStateFlow()

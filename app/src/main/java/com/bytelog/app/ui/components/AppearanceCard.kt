@@ -30,13 +30,13 @@ import androidx.compose.ui.unit.sp
 import com.bytelog.app.ui.theme.ThemeMode
 import com.bytelog.app.ui.theme.supportsDeviceColors
 
-/** Settings card: light/dark/system, and whether to use the device's wallpaper colours. */
+/** Settings card: light/dark/system, size, and the theme colour (wallpaper, built-in or picked). */
 @Composable
 fun AppearanceCard(
     mode: ThemeMode,
-    deviceColors: Boolean,
+    themeColor: com.bytelog.app.ui.theme.ThemeColor,
     onMode: (ThemeMode) -> Unit,
-    onDeviceColors: (Boolean) -> Unit,
+    onThemeColor: (com.bytelog.app.ui.theme.ThemeColor) -> Unit,
     modifier: Modifier = Modifier,
     reduceTransparency: Boolean = false,
     onReduceTransparency: (Boolean) -> Unit = {},
@@ -46,7 +46,11 @@ fun AppearanceCard(
     val cs = MaterialTheme.colorScheme
     val summary = listOfNotNull(
         when (mode) { ThemeMode.SYSTEM -> "System theme"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" },
-        if (deviceColors) "device colours" else null,
+        when (themeColor) {
+            com.bytelog.app.ui.theme.ThemeColor.Device -> if (supportsDeviceColors) "device colours" else null
+            com.bytelog.app.ui.theme.ThemeColor.Default -> null
+            is com.bytelog.app.ui.theme.ThemeColor.Custom -> "custom colour"
+        },
         uiSize.label.takeIf { uiSize != com.bytelog.app.ui.theme.UiSize.DEFAULT }
     ).joinToString(" · ")
     CollapsibleCard("Appearance", androidx.compose.material.icons.Icons.Default.Palette, modifier, summary = summary, spacing = 12.dp) {
@@ -104,20 +108,7 @@ fun AppearanceCard(
             }
         }
         Text("Smaller sizes fit more on screen. Your phone's own text size still applies.", color = cs.onSurfaceVariant, fontSize = 12.sp)
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(enabled = supportsDeviceColors) { onDeviceColors(!deviceColors) }.padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Accent from wallpaper", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (supportsDeviceColors) "Take the accent colour from your wallpaper. Off uses ${com.bytelog.app.Brand.APP}'s tomato."
-                    else "Needs Android 12 or later. Using ${com.bytelog.app.Brand.APP}'s tomato.",
-                    color = cs.onSurfaceVariant, fontSize = 12.sp
-                )
-            }
-            Switch(checked = deviceColors && supportsDeviceColors, onCheckedChange = onDeviceColors, enabled = supportsDeviceColors)
-        }
+        ThemeColorPicker(themeColor, onThemeColor)
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onReduceTransparency(!reduceTransparency) }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically

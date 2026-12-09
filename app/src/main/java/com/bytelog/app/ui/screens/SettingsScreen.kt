@@ -1157,7 +1157,7 @@ fun SettingsScreen(
             // 5. Appearance & App
             sectionHeader("APPEARANCE & APP")
             val themeMode by settingsRepository.themeMode.collectAsState(initial = com.bytelog.app.ui.theme.ThemeMode.SYSTEM)
-            val deviceColors by settingsRepository.useDeviceColors.collectAsState(initial = true)
+            val themeColor by settingsRepository.themeColor.collectAsState(initial = com.bytelog.app.ui.theme.ThemeColor.Device)
             val reduceTransparency by settingsRepository.reduceTransparency.collectAsState(initial = false)
             val uiSize by settingsRepository.uiSize.collectAsState(initial = com.bytelog.app.ui.theme.UiSize.DEFAULT)
             val appSkin by settingsRepository.appSkin.collectAsState(initial = com.bytelog.app.ui.skin.LocalAppSkin.current)
@@ -1165,9 +1165,9 @@ fun SettingsScreen(
 
             com.bytelog.app.ui.components.AppearanceCard(
                 mode = themeMode,
-                deviceColors = deviceColors,
+                themeColor = themeColor,
                 onMode = { scope.launch { settingsRepository.saveThemeMode(it) } },
-                onDeviceColors = { scope.launch { settingsRepository.saveUseDeviceColors(it) } },
+                onThemeColor = { scope.launch { settingsRepository.saveThemeColor(it) } },
                 reduceTransparency = reduceTransparency,
                 onReduceTransparency = { scope.launch { settingsRepository.saveReduceTransparency(it) } },
                 uiSize = uiSize,

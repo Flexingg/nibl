@@ -162,9 +162,11 @@ fun FastSearchScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
-    // The keyboard would cover the suggestions, so it only opens by itself when there is nothing to suggest yet
+    // Search opens ready to type: the field takes focus and the keyboard comes up (not when opened for a photo).
+    // The search sits at the bottom, so the suggestions stay visible above the keyboard.
     LaunchedEffect(Unit) {
-        if (viewModel.shouldFocusSearchOnOpen()) {
+        if (!startWithPhoto) {
+            androidx.compose.runtime.withFrameNanos { }
             runCatching { focusRequester.requestFocus() }
             keyboardController?.show()
         }
@@ -357,7 +359,9 @@ fun FastSearchScreen(
         ) {
             // While typing or reading results, everything but the search gets out of the way: the title, the other ways
             // to add food and the meal chips fold into one slim line (the meal can still be changed from the tray).
-            val focusMode = searchFocused || searchQuery.isNotBlank()
+            // Search opens focused with the keyboard up; the other ways to add food stay in view until something is
+            // typed, and come back when the search is cleared.
+            val focusMode = searchQuery.isNotBlank()
             AnimatedVisibility(
                 visible = focusMode,
                 enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),

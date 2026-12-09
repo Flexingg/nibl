@@ -123,13 +123,15 @@ enum class UiSize(val label: String, val scale: Float) {
 val supportsDeviceColors: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 @Composable
-fun byteColorScheme(darkTheme: Boolean, dynamicColor: Boolean, solid: Boolean = false): ColorScheme {
+fun byteColorScheme(darkTheme: Boolean, dynamicColor: Boolean, solid: Boolean = false, seedColor: Color? = null): ColorScheme {
     val context = LocalContext.current
-    return byteColorSchemeFor(context, darkTheme, dynamicColor, solid)
+    return androidx.compose.runtime.remember(darkTheme, dynamicColor, solid, seedColor) { byteColorSchemeFor(context, darkTheme, dynamicColor, solid, seedColor) }
 }
 
 /** The app's colours without a composition (home screen widgets): device colours when allowed, else the seed theme. */
-fun byteColorSchemeFor(context: android.content.Context, darkTheme: Boolean, dynamicColor: Boolean, solid: Boolean = true): ColorScheme = when {
+fun byteColorSchemeFor(context: android.content.Context, darkTheme: Boolean, dynamicColor: Boolean, solid: Boolean = true, seedColor: Color? = null): ColorScheme = when {
+    // A colour the user picked: its tonal palette supplies the accents, on the same Living Flow neutrals
+    seedColor != null -> fluidize(SeedScheme.scheme(seedColor, darkTheme), darkTheme, solid)
     // The wallpaper supplies the accent; the surfaces stay Living Flow neutrals
     dynamicColor && supportsDeviceColors -> fluidize(if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context), darkTheme, solid)
     darkTheme -> fluidSeedDark(solid)
@@ -141,9 +143,10 @@ fun ByteLogTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     reduceTransparency: Boolean = false,
+    seedColor: Color? = null,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = byteColorScheme(darkTheme, dynamicColor, solid = reduceTransparency)
+    val colorScheme = byteColorScheme(darkTheme, dynamicColor, solid = reduceTransparency, seedColor = seedColor)
     val view = LocalView.current
 
     if (!view.isInEditMode) {

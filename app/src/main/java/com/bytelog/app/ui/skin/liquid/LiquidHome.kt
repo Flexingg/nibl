@@ -115,8 +115,7 @@ import com.bytelog.app.data.repository.FitOption
 import com.bytelog.app.ui.skin.AppSkin
 import com.bytelog.app.ui.skin.FeatureGroup
 import com.bytelog.app.ui.skin.HomeActions
-import com.bytelog.app.ui.skin.LiquidDarkPalette
-import com.bytelog.app.ui.skin.LiquidLightPalette
+import com.bytelog.app.ui.skin.LocalLiquidPalette
 import com.bytelog.app.ui.skin.LiquidPalette
 import com.bytelog.app.ui.skin.SaltDisplay
 import com.bytelog.app.ui.skin.SaltMono
@@ -146,12 +145,13 @@ import kotlin.math.sin
 /** Looking inside the vessels: closed, peeking while held, or locked open (after a long hold) for editing. */
 private enum class Xray { Closed, Peeking, Locked }
 
-private const val LOCK_MS = 1800
+/** How long a hold takes to lock the vessels open: quick enough to feel snappy, long enough not to fire on a peek. */
+internal const val LOCK_MS = 750
 
 /**
  * The Liquid skin's home: calories and protein as two asymmetric vessels that fill with layered liquid (one layer
  * per food), a docked search pill that logs in one tap, carbs and fat as slim tubes, and a hydration tank you swipe
- * a bottle at a time. Hold a vessel to see the foods inside; hold for two seconds to lock it open, then swipe a food
+ * a bottle at a time. Hold a vessel to see the foods inside; keep holding a moment to lock it open, then swipe a food
  * away or tap it for its nutrition. Everything else the app does lives in a drawer pulled up from the bottom.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -160,10 +160,12 @@ fun LiquidHomeScreen(
     viewModel: DiaryViewModel,
     actions: HomeActions,
     entryPhotos: com.bytelog.app.data.remote.EntryPhotos?,
+    recipesViewModel: com.bytelog.app.ui.viewmodel.RecipesViewModel? = null,
+    familyTable: com.bytelog.app.data.family.FamilyTableRepository? = null,
     onPickSkin: (AppSkin) -> Unit
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val p = if (dark) LiquidDarkPalette else LiquidLightPalette
+    val p = LocalLiquidPalette.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
@@ -183,6 +185,17 @@ fun LiquidHomeScreen(
     val sheets = remember { SkinSheets() }
     var pickedMeal by remember { mutableStateOf<MealType?>(null) }
     val logMeal = mealForLogging(pickedMeal, mealTypes)
+    if (recipesViewModel != null) LaunchedEffect(recipesViewModel) { recipesViewModel.messages.collect { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(it) } }
+    // Family Table dishes, fridge leftovers and meal prep, as chips under the search pill
+    val (shelf, shelfItems) = com.bytelog.app.ui.kitchen.rememberKitchenShelf(
+        table = familyTable, recipes = recipesViewModel,
+        onLogged = { undo.announceLogged(com.bytelog.app.data.repository.LoggedBatch(listOf(it), it.mealName)) },
+        onMessage = { msg, action ->
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(msg, action, duration = androidx.compose.material3.SnackbarDuration.Short) == androidx.compose.material3.SnackbarResult.ActionPerformed
+        },
+        onOpenKitchen = actions.kitchen
+    )
 
     var xray by remember { mutableStateOf(Xray.Closed) }
     val holdProgress = remember { Animatable(0f) }
@@ -256,6 +269,20 @@ fun LiquidHomeScreen(
                 onPhoto = { actions.photo(logMeal.first, logMeal.second, date) },
                 onAssistant = actions.chat
             )
+            if (shelfItems.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                KitchenRow(
+                    p = p, items = shelfItems, meal = logMeal.second,
+                    onLog = { item, n -> shelf.log(item, n, date, logMeal.first, logMeal.second) },
+                    onRemove = { shelf.remove(it) },
+                    onOpen = { item ->
+                        when (item) {
+                            is com.bytelog.app.ui.kitchen.ShelfItem.Dish -> item.dish.recipeId?.let(actions.openRecipe) ?: actions.kitchen()
+                            is com.bytelog.app.ui.kitchen.ShelfItem.Prep -> actions.kitchen()
+                        }
+                    }
+                )
+            }
             Spacer(Modifier.height(12.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -315,7 +342,7 @@ fun LiquidHomeScreen(
             snackbar,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 140.dp, start = 18.dp, end = 18.dp)
         ) { data ->
-            Snackbar(data, shape = RoundedCornerShape(24.dp), containerColor = p.ink, contentColor = p.paper, actionColor = if (dark) p.proInk else Color(0xFFD0BCFF))
+            Snackbar(data, shape = RoundedCornerShape(24.dp), containerColor = p.ink, contentColor = p.paper, actionColor = if (dark) p.proInk else p.proEdge.copy(alpha = 1f))
         }
     }
 
@@ -403,6 +430,8 @@ private fun SearchPill(
     var focused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun openSearch() { runCatching { focus.requestFocus() }; keyboard?.show() }
     val recent by viewModel.availableFoods.collectAsState()
     val fits by viewModel.whatFits.collectAsState()
     val results by remember(query) {
@@ -417,7 +446,7 @@ private fun SearchPill(
                 .clip(RoundedCornerShape(28.dp))
                 .background(if (focused) p.card else p.chip)
                 .border(2.dp, if (focused) p.primary else Color.Transparent, RoundedCornerShape(28.dp))
-                .clickable { focus.requestFocus() }
+                .clickable { openSearch() }
                 .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -436,7 +465,7 @@ private fun SearchPill(
                     cursorBrush = SolidColor(p.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) onSearchAll(query.trim()) }),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).focusRequester(focus).onFocusChanged { focused = it.isFocused }
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).focusRequester(focus).onFocusChanged { focused = it.isFocused; if (it.isFocused) keyboard?.show() }
                 )
             }
             if (query.isNotEmpty() || focused) {
@@ -506,7 +535,7 @@ private fun PillText(p: LiquidPalette, text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FoodChip(p: LiquidPalette, emoji: String, name: String, cal: Float, pro: Float, onClick: () -> Unit) {
+private fun FoodChip(p: LiquidPalette, emoji: String, name: String, cal: Float, pro: Float, tag: String? = null, warn: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     var pressed by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.45f, stiffness = 600f), label = "chip")
     Row(
@@ -516,17 +545,60 @@ private fun FoodChip(p: LiquidPalette, emoji: String, name: String, cal: Float, 
             .clip(RoundedCornerShape(20.dp))
             .background(p.chip)
             .border(1.dp, p.chipStrong, RoundedCornerShape(20.dp))
-            .pointerInput(onClick) { detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { onClick() }) }
+            .pointerInput(onClick, onLongClick) {
+                detectTapGestures(
+                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                    onTap = { onClick() },
+                    onLongPress = onLongClick?.let { l -> { _ -> l() } }
+                )
+            }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(emoji, fontSize = 16.sp)
         Spacer(Modifier.width(8.dp))
         Column {
+            if (tag != null) Text(tag, color = if (warn) p.calDeep else p.primary, fontFamily = SaltMono, fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 0.6.sp, maxLines = 1)
             Text(name, color = p.ink, fontFamily = SaltSans, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, maxLines = 1)
             Row {
                 Text("${fmtInt(cal)}kcal • ", color = p.inkMuted, fontFamily = SaltMono, fontSize = 10.sp)
                 Text("${fmtInt(pro)}g", color = p.proDeep, fontFamily = SaltMono, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------------------------------------------
+// Kitchen: the Family Table, the fridge and meal prep, a tap from logging
+// -----------------------------------------------------------------------------------------------------------------
+
+@Composable
+private fun KitchenRow(
+    p: LiquidPalette,
+    items: List<com.bytelog.app.ui.kitchen.ShelfItem>,
+    meal: String,
+    onLog: (com.bytelog.app.ui.kitchen.ShelfItem, Float) -> Unit,
+    onRemove: (com.bytelog.app.ui.kitchen.ShelfItem) -> Unit,
+    onOpen: (com.bytelog.app.ui.kitchen.ShelfItem) -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(vertical = 2.dp),
+        modifier = Modifier.semantics { contentDescription = "From the kitchen: tap to log one to $meal, hold for more" }
+    ) {
+        items(items, key = { it.key }) { item ->
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                FoodChip(
+                    p, item.emoji, shortFoodName(item.name), item.calories, item.protein,
+                    tag = "${item.badge} · ${item.detail}".uppercase(), warn = item.warn,
+                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (item.quickLogs) onLog(item, 1f) else onOpen(item)
+                }
+                com.bytelog.app.ui.kitchen.ShelfMenu(menu, item, onDismiss = { menu = false }, onLog = { onLog(item, it) }, onRemove = { onRemove(item) }, onOpen = { onOpen(item) })
             }
         }
     }
@@ -582,7 +654,7 @@ private fun Vessel(
                 if (locked) return@pointerInput
                 detectTapGestures(onPress = { onPress(); tryAwaitRelease(); onRelease() })
             }
-            .semantics { contentDescription = "$title $valueText $goalText. Hold to see the foods inside; hold for two seconds to lock it open." }
+            .semantics { contentDescription = "$title $valueText $goalText. Hold to see the foods inside; keep holding to lock it open." }
     ) {
         Canvas(Modifier.fillMaxSize()) {
             drawVesselLiquid(level, layers, liquid, deep, time.value, slosh, if (visible) 0.35f else 1f, isCal)
@@ -800,8 +872,8 @@ private fun ActionPill(modifier: Modifier, text: String, bg: Color, fg: Color, o
 @Composable
 private fun MacroTubes(p: LiquidPalette, carbs: Float, carbsTarget: Float, fat: Float, fatTarget: Float, time: State<Float>) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Tube(Modifier.weight(1f), "Carbs", carbs, carbsTarget, Color(0xFFFFCC80), if (p == LiquidDarkPalette) Color(0xFFFFCC80) else Color(0xFF6D4500), p, time)
-        Tube(Modifier.weight(1f), "Fat", fat, fatTarget, Color(0xFFF48FB1), if (p == LiquidDarkPalette) Color(0xFFF8BBD0) else Color(0xFF8E2450), p, time)
+        Tube(Modifier.weight(1f), "Carbs", carbs, carbsTarget, Color(0xFFFFCC80), if (p.dark) Color(0xFFFFCC80) else Color(0xFF6D4500), p, time)
+        Tube(Modifier.weight(1f), "Fat", fat, fatTarget, Color(0xFFF48FB1), if (p.dark) Color(0xFFF8BBD0) else Color(0xFF8E2450), p, time)
     }
 }
 
