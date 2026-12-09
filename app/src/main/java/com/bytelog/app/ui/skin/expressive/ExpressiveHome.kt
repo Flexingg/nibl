@@ -83,6 +83,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -154,6 +162,7 @@ fun ExpressiveHomeScreen(
     actions: HomeActions,
     entryPhotos: com.bytelog.app.data.remote.EntryPhotos?,
     familyTable: com.bytelog.app.data.family.FamilyTableRepository? = null,
+    family: com.bytelog.app.ui.viewmodel.FamilyViewModel? = null,
     onPickSkin: (AppSkin) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -177,7 +186,17 @@ fun ExpressiveHomeScreen(
     val todayList = rememberLazyListState()
     val logMeal = mealForLogging(null, mealTypes)
     val all = remember(actions, date, logMeal) { actions.features(date, { logMeal }, { sheets.weight = true }) }
-    val toolbarShown by todayList.isScrollingUp()
+    // Scrolling down tucks the toolbar into the FAB; scrolling up (or reaching the top) brings it back.
+    val scrollingUp by todayList.isScrollingUp()
+    val toolbarExpanded = scrollingUp || !todayList.canScrollBackward
+    // Hold the FAB to talk (release sends), or tap the mic in the sheet to start and stop
+    var voiceOpen by rememberSaveable { mutableStateOf(false) }
+    var voiceHeld by remember { mutableStateOf(false) }
+    val homeScope = androidx.compose.runtime.rememberCoroutineScope()
+    val familyState = family?.state?.collectAsState()
+    val familyUi = familyState?.value?.takeIf { it.members.isNotEmpty() }?.let { st ->
+        FamilyUi(st.members, st.today, open = actions.family ?: {}, openMember = { id, add -> actions.familyMember?.invoke(id, add) })
+    }
 
     Box(Modifier.fillMaxSize().background(cs.surface)) {
         AnimatedContent(
@@ -190,7 +209,7 @@ fun ExpressiveHomeScreen(
             modifier = Modifier.fillMaxSize()
         ) { t ->
             when (t) {
-                Tab.TODAY -> TodayTab(viewModel, actions, undo, sheets, todayList, KitchenShelfUi(shelf, shelfItems, date, logMeal, actions))
+                Tab.TODAY -> TodayTab(viewModel, actions, undo, sheets, todayList, KitchenShelfUi(shelf, shelfItems, date, logMeal, actions), familyUi)
                 Tab.PLAN -> PlanTab(viewModel, all)
                 Tab.KITCHEN -> KitchenTab(recipesViewModel, actions, all, KitchenShelfUi(shelf, shelfItems, date, logMeal, actions))
                 Tab.YOU -> YouTab(viewModel, all, onPickSkin, onWeight = { sheets.weight = true })
@@ -200,25 +219,168 @@ fun ExpressiveHomeScreen(
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             SnackbarHost(snackbar, Modifier.padding(horizontal = 16.dp)) { Snackbar(it, shape = RoundedCornerShape(20.dp)) }
             AnimatedVisibility(
-                visible = tab == Tab.TODAY && toolbarShown,
+                visible = tab == Tab.TODAY,
                 enter = slideInVertically(bouncy()) { it } + fadeIn(),
                 exit = slideOutVertically(calm()) { it } + fadeOut(),
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 FloatingToolbar(
+                    expanded = toolbarExpanded,
                     onSearch = { actions.search(logMeal.first, logMeal.second, date, "") },
                     onScan = { actions.barcode(logMeal.first, logMeal.second, date) },
                     onPhoto = { actions.photo(logMeal.first, logMeal.second, date) },
                     onWater = { viewModel.logDefaultDrink() },
                     onAssistant = actions.chat,
                     onFab = { actions.search(logMeal.first, logMeal.second, date, "") },
+                    onHold = { voiceHeld = true; voiceOpen = true },
+                    onHoldEnd = { voiceHeld = false },
                     fabLabel = "Add to ${logMeal.second}"
                 )
             }
             FlexibleNavBar(tab) { tab = it }
         }
+
+        // Once the big date scrolls away, a compact pill keeps the day and what's left in view; tap it to go back up.
+        val summary by viewModel.dailySummary.collectAsState()
+        val pinned by remember(todayList) { derivedStateOf { todayList.firstVisibleItemIndex > 0 || todayList.firstVisibleItemScrollOffset > 140 } }
+        AnimatedVisibility(
+            visible = tab == Tab.TODAY && pinned,
+            enter = slideInVertically(bouncy()) { -it } + fadeIn(calm()),
+            exit = slideOutVertically(calm()) { -it } + fadeOut(calm()),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            CompactDayBar(dayLabel(date), summary.totalCalories, summary.targetCalories) { homeScope.launch { todayList.animateScrollToItem(0) } }
+        }
     }
     SharedSkinSheets(sheets, viewModel, actions, undo, entryPhotos)
+    if (voiceOpen) {
+        com.bytelog.app.ui.components.VoiceLogSheet(
+            selectedDate = date,
+            held = voiceHeld,
+            onDismiss = { voiceOpen = false; voiceHeld = false },
+            onLogged = { msg -> voiceOpen = false; snackbar.currentSnackbarData?.dismiss(); homeScope.launch { snackbar.showSnackbar(msg) } },
+            onAskDonkey = { voiceOpen = false; actions.chat() }
+        )
+    }
+}
+
+/** The pill that replaces the big date once it scrolls off: day, a small wavy ring and kcal left. */
+@Composable
+private fun CompactDayBar(day: String, eaten: Float, goal: Float, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val left = goal - eaten
+    val progress by animateFloatAsState(if (goal > 0) (eaten / goal).coerceIn(0f, 1f) else 0f, bouncy(), label = "pin")
+    Row(
+        Modifier.statusBarsPadding().padding(top = 8.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(cs.surfaceContainerHighest)
+            .clickable(onClick = onClick).semantics { contentDescription = "Back to top" }.padding(start = 6.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Canvas(Modifier.size(36.dp).padding(4.dp)) {
+            val w = 4.dp.toPx()
+            val inset = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+            val tl = Offset(w / 2, w / 2)
+            drawArc(cs.onSurface.copy(alpha = 0.12f), 0f, 360f, false, tl, inset, style = Stroke(w))
+            drawArc(if (left >= 0) cs.primary else cs.error, -90f, 360f * progress, false, tl, inset, style = Stroke(w, cap = StrokeCap.Round))
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(day, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+        Text("  ·  ", style = MaterialTheme.typography.titleMedium, color = cs.onSurfaceVariant)
+        Text("${fmtInt(kotlin.math.abs(left))} ${if (left >= 0) "left" else "over"}", style = MaterialTheme.typography.titleMedium, color = if (left >= 0) cs.primary else cs.error)
+    }
+}
+
+/** Everything the Today tab needs to show family: who, their day so far, and where tapping goes. */
+private class FamilyUi(
+    val members: List<com.bytelog.app.data.remote.FamilyMember>,
+    val today: Map<String, com.bytelog.app.ui.viewmodel.MemberToday>,
+    val open: () -> Unit,
+    val openMember: (userId: String, add: Boolean) -> Unit,
+)
+
+/**
+ * Today with family: each person's calories against their goal on a wavy bar, tap to see their day, and a + to put
+ * food straight into their diary (for people who let you).
+ */
+@Composable
+private fun FamilyCard(family: FamilyUi, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(cs.secondaryContainer).padding(vertical = 16.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = family.open).padding(horizontal = 20.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                MorphingBlob(BlobShape.FLOWER8, cs.secondary, Modifier.fillMaxSize())
+                Icon(Icons.Default.Groups, null, tint = cs.onSecondary, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Family today", style = MaterialTheme.typography.titleLarge, color = cs.onSecondaryContainer)
+                Text(
+                    "${family.members.size} ${if (family.members.size == 1) "person" else "people"} · shared library",
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer.copy(alpha = 0.75f)
+                )
+            }
+            Icon(Icons.Default.ChevronRight, "Open family", tint = cs.onSecondaryContainer)
+        }
+        Spacer(Modifier.height(12.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(family.members, key = { it.userId }) { m -> FamilyMemberTile(m, family.today[m.userId], family.openMember) }
+        }
+    }
+}
+
+@Composable
+private fun FamilyMemberTile(m: com.bytelog.app.data.remote.FamilyMember, t: com.bytelog.app.ui.viewmodel.MemberToday?, open: (String, Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val corner by animateDpAsState(if (pressed) 14.dp else 24.dp, bouncy(), label = "fm")
+    Column(
+        Modifier.width(156.dp).clip(RoundedCornerShape(corner)).background(cs.surfaceContainerLowest)
+            .clickable(interactionSource = src, indication = null) { open(m.userId, false) }
+            .semantics { contentDescription = "Open ${m.displayName}'s day" }.padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.bytelog.app.ui.family.Avatar(m, 32)
+            Spacer(Modifier.width(8.dp))
+            Text(m.displayName.substringBefore(' '), style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (m.canWriteDiary) {
+                Box(
+                    Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(cs.primaryContainer)
+                        .clickable { open(m.userId, true) }.semantics { contentDescription = "Add food for ${m.displayName}" },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Default.Add, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(18.dp)) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (t != null) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(fmtInt(t.calories), style = MaterialTheme.typography.headlineSmall, color = cs.onSurface)
+                t.goal?.takeIf { it > 0f }?.let { Text("/${fmtInt(it)}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)) }
+            }
+            Spacer(Modifier.height(6.dp))
+            val goal = t.goal ?: 0f
+            val p by animateFloatAsState(if (goal > 0f) (t.calories / goal).coerceIn(0f, 1f) else 0f, bouncy(), label = "fmp")
+            WavyBar(p, cs.secondary, cs.surfaceContainerHighest, height = 10.dp)
+        } else {
+            Text(if (m.canViewDiary) "Loading…" else "Shares their library", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * Cards near the top lift away as they scroll off: they fade, shrink a touch and trail the list a little (parallax),
+ * so the page feels like it folds under the status bar rather than being cut by it.
+ */
+private fun Modifier.liftAway(list: LazyListState, key: String): Modifier = graphicsLayer {
+    val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+    val f = if (info == null || info.offset >= 0 || info.size == 0) 0f else (-info.offset.toFloat() / info.size).coerceIn(0f, 1f)
+    alpha = (1f - 1.4f * f).coerceIn(0f, 1f)
+    val sc = 1f - 0.08f * f
+    scaleX = sc; scaleY = sc
+    translationY = if (info != null && info.offset < 0) -info.offset * 0.3f else 0f
+    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
 }
 
 // =================================================================================================================
@@ -253,21 +415,38 @@ private fun FlexibleNavBar(selected: Tab, onSelect: (Tab) -> Unit) {
 }
 
 @Composable
-private fun FloatingToolbar(onSearch: () -> Unit, onScan: () -> Unit, onPhoto: () -> Unit, onWater: () -> Unit, onAssistant: () -> Unit, onFab: () -> Unit, fabLabel: String) {
+private fun FloatingToolbar(
+    expanded: Boolean,
+    onSearch: () -> Unit, onScan: () -> Unit, onPhoto: () -> Unit, onWater: () -> Unit, onAssistant: () -> Unit,
+    onFab: () -> Unit, onHold: () -> Unit, onHoldEnd: () -> Unit, fabLabel: String
+) {
     val cs = MaterialTheme.colorScheme
-    Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier.shadow(6.dp, CircleShape).clip(CircleShape).background(cs.primaryContainer).padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp, start = 12.dp, end = 12.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // The toolbar tucks away to the right as you scroll down and springs back out when you scroll up
+        AnimatedVisibility(
+            visible = expanded,
+            enter = androidx.compose.animation.expandHorizontally(bouncy(), expandFrom = Alignment.End) + fadeIn(calm()),
+            exit = androidx.compose.animation.shrinkHorizontally(calm(), shrinkTowards = Alignment.End) + fadeOut(calm())
         ) {
-            ToolbarButton(Icons.Default.Search, "Search foods", onSearch)
-            ToolbarButton(Icons.Default.QrCodeScanner, "Scan a barcode", onScan)
-            ToolbarButton(Icons.Default.PhotoCamera, "Log from a photo", onPhoto)
-            ToolbarButton(Icons.Default.WaterDrop, "Log a drink", onWater)
-            ToolbarButton(Icons.Default.AutoAwesome, "Ask the assistant", onAssistant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.shadow(6.dp, CircleShape).clip(CircleShape).background(cs.primaryContainer).padding(horizontal = 6.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    ToolbarButton(Icons.Default.Search, "Search foods", onSearch)
+                    ToolbarButton(Icons.Default.QrCodeScanner, "Scan a barcode", onScan)
+                    ToolbarButton(Icons.Default.PhotoCamera, "Log from a photo", onPhoto)
+                    ToolbarButton(Icons.Default.WaterDrop, "Log a drink", onWater)
+                    ToolbarButton(Icons.Default.AutoAwesome, "Ask the assistant", onAssistant)
+                }
+                Spacer(Modifier.width(10.dp))
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        MorphFab(fabLabel, onFab)
+        MorphFab(fabLabel, onFab, onHold, onHoldEnd)
     }
 }
 
@@ -284,19 +463,45 @@ private fun ToolbarButton(icon: ImageVector, label: String, onClick: () -> Unit)
     ) { Icon(icon, null, tint = cs.onPrimaryContainer) }
 }
 
-/** The FAB beside the toolbar: a rounded square that squishes toward a circle when pressed. */
+/**
+ * The FAB beside the toolbar: a rounded square that squishes toward a circle when pressed. Tap to search; hold to
+ * talk: it turns into a mic while held and the voice log sends when you let go.
+ */
 @Composable
-private fun MorphFab(label: String, onClick: () -> Unit) {
+private fun MorphFab(label: String, onTapFab: () -> Unit, onHold: () -> Unit, onHoldEnd: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val corner by animateDpAsState(if (pressed) 32.dp else 18.dp, bouncy(), label = "fab")
-    val s by animateFloatAsState(if (pressed) 0.92f else 1f, bouncy(), label = "fabs")
+    val haptic = LocalHapticFeedback.current
+    var pressed by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
+    val corner by animateDpAsState(if (holding) 32.dp else if (pressed) 26.dp else 18.dp, bouncy(), label = "fab")
+    val s by animateFloatAsState(if (holding) 1.12f else if (pressed) 0.92f else 1f, bouncy(), label = "fabs")
+    val bg by animateColorAsState(if (holding) cs.tertiary else cs.primary, calm(), label = "fabc")
     Box(
-        Modifier.scale(s).size(64.dp).shadow(8.dp, RoundedCornerShape(corner)).clip(RoundedCornerShape(corner)).background(cs.primary)
-            .clickable(interactionSource = src, indication = null, onClick = onClick).semantics { contentDescription = label },
+        Modifier.scale(s).size(64.dp).shadow(8.dp, RoundedCornerShape(corner)).clip(RoundedCornerShape(corner)).background(bg)
+            .pointerInput(onTapFab, onHold, onHoldEnd) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                        if (holding) { holding = false; onHoldEnd() }
+                    },
+                    onTap = { onTapFab() },
+                    onLongPress = { holding = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold() }
+                )
+            }
+            .semantics {
+                contentDescription = "$label. Hold to log by voice"
+                role = Role.Button
+                onClick(label) { onTapFab(); true }
+                onLongClick("Log by voice") { onHold(); true }
+            },
         contentAlignment = Alignment.Center
-    ) { Icon(Icons.Default.Add, null, tint = cs.onPrimary, modifier = Modifier.size(28.dp)) }
+    ) {
+        AnimatedContent(holding, transitionSpec = { (scaleIn(bouncy()) + fadeIn()) togetherWith (scaleOut(calm()) + fadeOut()) }, label = "fabi") { h ->
+            Icon(if (h) Icons.Default.Mic else Icons.Default.Add, null, tint = if (h) cs.onTertiary else cs.onPrimary, modifier = Modifier.size(28.dp))
+        }
+    }
 }
 
 @Composable
@@ -318,7 +523,7 @@ private fun LazyListState.isScrollingUp(): androidx.compose.runtime.State<Boolea
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: SkinUndo, sheets: SkinSheets, list: LazyListState, kitchen: KitchenShelfUi) {
+private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: SkinUndo, sheets: SkinSheets, list: LazyListState, kitchen: KitchenShelfUi, family: FamilyUi? = null) {
     val cs = MaterialTheme.colorScheme
     val x = LocalByteExtraColors.current
     val summary by viewModel.dailySummary.collectAsState()
@@ -342,7 +547,7 @@ private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: Skin
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 200.dp)
     ) {
         item("head") {
-            Column(Modifier.statusBarsPadding().padding(top = 20.dp, bottom = 16.dp)) {
+            Column(Modifier.liftAway(list, "head").statusBarsPadding().padding(top = 20.dp, bottom = 16.dp)) {
                 Text(dayLabel(date), style = MaterialTheme.typography.displayMedium, color = cs.onSurface)
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -361,7 +566,7 @@ private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: Skin
             }
         }
         if (kitchen.items.isNotEmpty()) item("kitchen") {
-            Column(Modifier.padding(bottom = 16.dp)) {
+            Column(Modifier.liftAway(list, "kitchen").padding(bottom = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("From the kitchen", style = MaterialTheme.typography.titleMedium, color = cs.onSurface, modifier = Modifier.weight(1f))
                     Text("Tap to log 1 to ${kitchen.meal.second}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
@@ -370,9 +575,9 @@ private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: Skin
                 kitchen.Row()
             }
         }
-        item("hero") { CalorieHero(summary.totalCalories, summary.targetCalories) }
+        item("hero") { CalorieHero(summary.totalCalories, summary.targetCalories, Modifier.liftAway(list, "hero")) }
         item("macros") {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.liftAway(list, "macros").fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MacroCard(Modifier.weight(1f), "Protein", summary.totalProtein, summary.targetProtein, x.protein)
                 MacroCard(Modifier.weight(1f), "Carbs", summary.totalCarbs, summary.targetCarbs, x.carbs)
                 MacroCard(Modifier.weight(1f), "Fat", summary.totalFat, summary.targetFat, x.fat)
@@ -384,6 +589,7 @@ private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: Skin
                 onAdd = { viewModel.logDefaultDrink() }, onUndo = { viewModel.undoLastDrink() }, onMore = { sheets.water = true }
             )
         }
+        if (family != null) item("family") { FamilyCard(family, Modifier.liftAway(list, "family").padding(top = 20.dp)) }
         if (fits.isNotEmpty()) item("fits") {
             Column(Modifier.padding(top = 20.dp)) {
                 Text("Fits what's left", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
@@ -476,7 +682,7 @@ private fun LazyListScope.mealSection(meal: MealType, foods: List<FoodEntry>, on
 
 /** The calorie hero: a shape that morphs as the day fills (cookie, then flower, then a sunny burst past the goal). */
 @Composable
-private fun CalorieHero(eaten: Float, goal: Float) {
+private fun CalorieHero(eaten: Float, goal: Float, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val progress = if (goal > 0) eaten / goal else 0f
     val shape = when {
@@ -489,7 +695,7 @@ private fun CalorieHero(eaten: Float, goal: Float) {
     val phase by rememberWavePhase()
     val left = goal - eaten
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(40.dp)).background(cs.primaryContainer).padding(20.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(40.dp)).background(cs.primaryContainer).padding(20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(156.dp), contentAlignment = Alignment.Center) {

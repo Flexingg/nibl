@@ -306,7 +306,7 @@ fun ByteLogNavHost(
                 val actions = remember(navController) { homeActions(navController, recipesViewModel, hasFamily) }
                 when (skin) {
                     com.bytelog.app.ui.skin.AppSkin.LIQUID -> com.bytelog.app.ui.skin.liquid.LiquidHomeScreen(diaryViewModel, actions, app.entryPhotos, recipesViewModel, app.familyTableRepository, pickSkin)
-                    else -> com.bytelog.app.ui.skin.expressive.ExpressiveHomeScreen(diaryViewModel, recipesViewModel, actions, app.entryPhotos, app.familyTableRepository, pickSkin)
+                    else -> com.bytelog.app.ui.skin.expressive.ExpressiveHomeScreen(diaryViewModel, recipesViewModel, actions, app.entryPhotos, app.familyTableRepository, familyViewModel.takeIf { hasFamily }, pickSkin)
                 }
                 return@page
             }
@@ -578,12 +578,15 @@ fun ByteLogNavHost(
             )
         }
         page(
-            route = "family/{userId}",
-            arguments = listOf(navArgument("userId") { type = NavType.StringType })
+            route = "family/{userId}?add={add}",
+            arguments = listOf(
+                navArgument("userId") { type = NavType.StringType },
+                navArgument("add") { type = NavType.BoolType; defaultValue = false }
+            )
         ) { entry ->
             val userId = entry.arguments?.getString("userId").orEmpty()
             val vm: MemberViewModel = viewModel { MemberViewModel(familyRepo, foodRepo, userId) }
-            com.bytelog.app.ui.family.MemberDiaryScreen(viewModel = vm, onBack = { navController.popBackStack() })
+            com.bytelog.app.ui.family.MemberDiaryScreen(viewModel = vm, onBack = { navController.popBackStack() }, startAdding = entry.arguments?.getBoolean("add") == true)
         }
 
         // 4b. The user's own foods
@@ -787,6 +790,7 @@ private fun homeActions(
         progressPhotos = { go("progress_photos") },
         healthConnect = { go("health_connect_detail") },
         editFood = { id -> go("food/${enc(id)}") },
-        family = if (hasFamily) ({ go("family") }) else null
+        family = if (hasFamily) ({ go("family") }) else null,
+        familyMember = if (hasFamily) ({ id, add -> go("family/${enc(id)}" + if (add) "?add=true" else "") }) else null
     )
 }
