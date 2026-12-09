@@ -290,6 +290,17 @@ fun DiaryScreen(
     val weekShopping by viewModel.weekShopping.collectAsState()
     val plannedEntries by viewModel.plannedEntries.collectAsState()
     val homeTiles by viewModel.homeTiles.collectAsState()
+    val (kitchenShelf, allKitchenItems) = com.bytelog.app.ui.kitchen.rememberKitchenShelf(
+        table = appCtx.familyTableRepository, recipes = recipesViewModel,
+        onLogged = { entry -> showLogged(com.bytelog.app.data.repository.LoggedBatch(listOf(entry), entry.mealName)) },
+        onMessage = { msg, action ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg, actionLabel = action, duration = androidx.compose.material3.SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+        },
+        onOpenKitchen = onOpenKitchen
+    )
+    val leftoversTileShown = homeTiles.visible.any { it.tile == com.bytelog.app.data.repository.HomeTile.LEFTOVERS }
+    val kitchenItems = if (leftoversTileShown) allKitchenItems.filter { it is com.bytelog.app.ui.kitchen.ShelfItem.Dish } else allKitchenItems
     val fabMenuLayout by viewModel.fabMenuLayout.collectAsState()
 
     // Fasting timer: time since food was last eaten, shown on today's diary once it's over an hour
@@ -987,48 +998,23 @@ fun DiaryScreen(
                     }
                 }
             }
-            if (familyTableDishes.isNotEmpty()) {
-                val firstDish = familyTableDishes.first()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ByteTomato.copy(alpha = 0.12f))
-                        .clickable(onClick = onOpenKitchen)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "On the Family Table",
-                            color = ByteTomato,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "${firstDish.name} · ${firstDish.caloriesPerServing.roundToInt()} kcal" +
-                                if (familyTableDishes.size > 1) " (+${familyTableDishes.size - 1} more)" else "",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    }
-                    androidx.compose.material3.Button(
-                        onClick = {
-                            scope.launch {
-                                appCtx.familyTableRepository.logFromTable(firstDish, 1f)
-                                snackbarHostState.showSnackbar("Logged ${firstDish.name} from Family Table")
-                            }
-                        },
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = ByteTomato, contentColor = ByteOnTomato),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Text("Log 1×", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+            // The kitchen: dishes on the Family Table, leftovers in the fridge (and meal prep, when its own tile
+            // isn't on the home screen). Tap one to log a serving to the meal for now; hold for more.
+            if (kitchenItems.isNotEmpty() && quickLogMeal != null) {
+                com.bytelog.app.ui.kitchen.KitchenShelfRow(
+                    items = kitchenItems,
+                    mealName = quickLogMeal.name,
+                    onLog = { item, n -> kitchenShelf.log(item, n, selectedDate, quickLogMeal.id, quickLogMeal.name) },
+                    onRemove = { kitchenShelf.remove(it) },
+                    onOpen = { item ->
+                        when (item) {
+                            is com.bytelog.app.ui.kitchen.ShelfItem.Prep -> openBatch = item.status
+                            is com.bytelog.app.ui.kitchen.ShelfItem.Dish -> item.dish.recipeId?.let { onOpenRecipe(it) } ?: onOpenKitchen()
+                        }
+                    },
+                    modifier = Modifier.padding(top = 6.dp),
+                    cardColor = MaterialTheme.colorScheme.surfaceContainer,
+                )
             }
             Spacer(Modifier.height(8.dp))
 

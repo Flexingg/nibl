@@ -50,6 +50,8 @@ class SettingsRepository(
         val KEY_REDUCE_TRANSPARENCY = androidx.datastore.preferences.core.booleanPreferencesKey("reduce_transparency")
         val KEY_UI_SIZE = stringPreferencesKey("ui_size")
         val KEY_APP_SKIN = stringPreferencesKey("app_skin")
+        /** A colour the user picked for the theme (ARGB); absent when the accent comes from the device or the skin. */
+        val KEY_THEME_SEED = androidx.datastore.preferences.core.intPreferencesKey("theme_seed_color")
         val KEY_PHOTO_UPLOAD_QUALITY = stringPreferencesKey("photo_upload_quality")
         val KEY_HOME_LAYOUT = stringPreferencesKey("home_layout")
         val KEY_HOME_TILES = stringPreferencesKey("home_tiles")
@@ -251,6 +253,29 @@ class SettingsRepository(
         context.dataStore.edit { it[KEY_APP_SKIN] = skin.name }
     }
 
+    /**
+     * Where the accent colour comes from, for every skin (Settings → Appearance → Theme colour): a picked colour wins,
+     * then the wallpaper's colours when [useDeviceColors] is on, else the skin's built-in colours.
+     */
+    val themeColor: Flow<com.bytelog.app.ui.theme.ThemeColor> = context.dataStore.data.map { p ->
+        val seed = p[KEY_THEME_SEED]
+        when {
+            seed != null -> com.bytelog.app.ui.theme.ThemeColor.Custom(seed)
+            p[KEY_DEVICE_COLORS] ?: true -> com.bytelog.app.ui.theme.ThemeColor.Device
+            else -> com.bytelog.app.ui.theme.ThemeColor.Default
+        }
+    }
+
+    suspend fun saveThemeColor(color: com.bytelog.app.ui.theme.ThemeColor) {
+        context.dataStore.edit {
+            when (color) {
+                com.bytelog.app.ui.theme.ThemeColor.Device -> { it[KEY_DEVICE_COLORS] = true; it.remove(KEY_THEME_SEED) }
+                com.bytelog.app.ui.theme.ThemeColor.Default -> { it[KEY_DEVICE_COLORS] = false; it.remove(KEY_THEME_SEED) }
+                is com.bytelog.app.ui.theme.ThemeColor.Custom -> it[KEY_THEME_SEED] = color.argb
+            }
+        }
+    }
+
     /** How much detail photos keep when sent to an AI (Settings → AI photo quality). */
     val photoUploadQuality: Flow<com.bytelog.app.util.PhotoUploadQuality> =
         context.dataStore.data.map { com.bytelog.app.util.PhotoUploadQuality.fromName(it[KEY_PHOTO_UPLOAD_QUALITY]) }
@@ -335,7 +360,7 @@ class SettingsRepository(
     }
 
     suspend fun saveUseDeviceColors(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_DEVICE_COLORS] = enabled }
+        context.dataStore.edit { it[KEY_DEVICE_COLORS] = enabled; it.remove(KEY_THEME_SEED) }
     }
 
     suspend fun saveResearchProvider(provider: com.bytelog.app.research.ProviderId) {

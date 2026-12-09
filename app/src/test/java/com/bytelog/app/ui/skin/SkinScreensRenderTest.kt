@@ -13,8 +13,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.bytelog.app.data.local.db.ByteLogDatabase
@@ -40,6 +43,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -68,6 +73,7 @@ class SkinScreensRenderTest {
     private lateinit var diaryVm: DiaryViewModel
     private lateinit var recipesVm: RecipesViewModel
     private lateinit var water: WaterRepository
+    private lateinit var foodRepo: FoodRepository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val today = LocalDate.now().toString()
     private val opened = mutableListOf<String>()
@@ -86,7 +92,7 @@ class SkinScreensRenderTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
         val settings = SettingsRepository(context)
-        val foodRepo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, settings, scope, db.prepBatchDao())
+        foodRepo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, settings, scope, db.prepBatchDao())
         val templates = MealTemplateRepository(db.mealTemplateDao(), scope, db.foodEntryDao(), foodRepo)
         val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), foodRepo, templates, NoAi, NoFoodSearch)
         recipesVm = RecipesViewModel(recipes, MealPrepRepository(db.prepBatchDao(), foodRepo, scope), templates, foodRepo)
@@ -160,10 +166,17 @@ class SkinScreensRenderTest {
         compose.onNodeWithText("60").assertExists() // 3 x 20 oz
         shot("liquid_light")
 
-        // Hold the calories vessel past two seconds: it locks open showing the foods inside
+        // A short hold only peeks: let go before the lock and the vessels close again
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("Calories", substring = true).performTouchInput { down(center) }
-        compose.mainClock.advanceTimeBy(2100)
+        compose.mainClock.advanceTimeBy(com.bytelog.app.ui.skin.liquid.LOCK_MS / 2L)
+        compose.onNodeWithContentDescription("Calories", substring = true).performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("✓ Done").assertDoesNotExist()
+
+        // Keep holding past the lock time: it locks open showing the foods inside
+        compose.onNodeWithContentDescription("Calories", substring = true).performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(com.bytelog.app.ui.skin.liquid.LOCK_MS + 150L)
         compose.onNodeWithContentDescription("Calories", substring = true).performTouchInput { up() }
         compose.mainClock.autoAdvance = true
         settle()
@@ -232,6 +245,115 @@ class SkinScreensRenderTest {
         compose.onNodeWithText("You").performClick(); settle(); shot("expressive_you")
         compose.onNodeWithText("Reports").performClick()
         assertTrue("shopping" in opened && "reports" in opened)
+    }
+
+    /** A kitchen with lasagna on the Family Table and chili left in the fridge (cooked two days ago). */
+    private fun kitchen(): com.bytelog.app.data.family.FamilyTableRepository = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("salt_family_table", Context.MODE_PRIVATE).edit().clear().commit()
+        var clock = System.currentTimeMillis() - 2 * 24 * 3_600_000L
+        val table = com.bytelog.app.data.family.FamilyTableRepository(context, null, foodRepo, null, clock = { clock })
+        table.postRecipe(com.bytelog.app.data.local.model.MealTemplate("t-chili", "Turkey Chili", totalServings = 6f, calories = 2700f, protein = 240f, carbs = 180f, fat = 90f)).getOrThrow()
+        clock = System.currentTimeMillis()
+        table.postRecipe(com.bytelog.app.data.local.model.MealTemplate("t-lasagna", "Lasagna", totalServings = 8f, calories = 4800f, protein = 320f, carbs = 400f, fat = 200f)).getOrThrow()
+        table
+    }
+
+    @Test
+    fun liquidLogsFromTheTableAndFridgeInOneTap() {
+        val table = kitchen()
+        compose.setContent {
+            ByteLogTheme(darkTheme = false, dynamicColor = false) {
+                SkinTheme(AppSkin.LIQUID, false, deviceColors = false) { LiquidHomeScreen(diaryVm, actions, null, recipesVm, table) {} }
+            }
+        }
+        waitFor { diaryVm.dailySummary.value.totalCalories > 1000f }
+        settle()
+        compose.onNodeWithText("TABLE · 12H LEFT").assertExists()
+        compose.onNodeWithText("FRIDGE · 9 DAYS LEFT").assertExists()
+        shot("liquid_kitchen")
+        compose.onNodeWithText("Turkey Chili").performClick()
+        waitFor { entries().any { it.foodName == "Turkey Chili" && it.brandName == "Fridge · You" } }
+        assertEquals(450f, entries().first { it.foodName == "Turkey Chili" }.calories, 0.5f)
+
+        // Hold for more: say the chili is gone from the fridge
+        compose.onNodeWithText("Turkey Chili").performTouchInput { longClick() }
+        settle()
+        compose.onNodeWithText("Not in the fridge anymore").performClick()
+        waitFor { table.inFridge().isEmpty() }
+        settle()
+        compose.onNodeWithText("Turkey Chili").assertDoesNotExist()
+        compose.onNodeWithText("Lasagna").assertExists()
+    }
+
+    @Test
+    fun expressiveLogsFromTheKitchenOnTodayAndKitchenTabs() {
+        val table = kitchen()
+        compose.setContent {
+            ByteLogTheme(darkTheme = false, dynamicColor = false) {
+                SkinTheme(AppSkin.EXPRESSIVE, false, deviceColors = false) { ExpressiveHomeScreen(diaryVm, recipesVm, actions, null, table) {} }
+            }
+        }
+        waitFor { diaryVm.dailySummary.value.totalCalories > 1000f }
+        settle()
+        // The kitchen comes first on Today, above the calories
+        compose.onNodeWithText("From the kitchen").assertExists()
+        settle()
+        shot("expressive_kitchen_shelf")
+        compose.onNodeWithText("Lasagna").performClick()
+        waitFor { entries().any { it.foodName == "Lasagna" && it.brandName == "Family Table · You" } }
+
+        compose.onNodeWithText("Kitchen").performClick(); settle()
+        compose.onNodeWithText("On the table & in the fridge").assertExists()
+        compose.onAllNodesWithText("Turkey Chili").onFirst().performClick()
+        waitFor { entries().any { it.foodName == "Turkey Chili" } }
+    }
+
+    @Test
+    fun customThemeColourRecoloursBothSkins() {
+        val green = androidx.compose.ui.graphics.Color(0xFF43A047)
+        var skin by androidx.compose.runtime.mutableStateOf(AppSkin.LIQUID)
+        compose.setContent {
+            ByteLogTheme(darkTheme = false, dynamicColor = false, seedColor = green) {
+                SkinTheme(skin, false, deviceColors = false, seedColor = green) {
+                    if (skin == AppSkin.LIQUID) LiquidHomeScreen(diaryVm, actions, null) {} else ExpressiveHomeScreen(diaryVm, recipesVm, actions, null) {}
+                }
+            }
+        }
+        waitFor { diaryVm.dailySummary.value.totalCalories > 1000f }
+        settle()
+        shot("liquid_green")
+        skin = AppSkin.EXPRESSIVE
+        settle()
+        shot("expressive_green")
+        // The scheme really came from the seed: green primaries in both skins
+        val scheme = com.bytelog.app.ui.theme.SeedScheme.scheme(green, false)
+        assertTrue(scheme.primary.green > scheme.primary.red && scheme.primary.green > scheme.primary.blue)
+        val liquid = com.bytelog.app.ui.skin.liquidPaletteFor(green, false)
+        assertTrue(liquid.proDeep.green > liquid.proDeep.red)
+    }
+
+    @Test
+    fun themeColourPickerSwitchesBetweenDeviceBuiltInAndCustom() {
+        var picked by androidx.compose.runtime.mutableStateOf<com.bytelog.app.ui.theme.ThemeColor>(com.bytelog.app.ui.theme.ThemeColor.Default)
+        compose.setContent {
+            val seed = (picked as? com.bytelog.app.ui.theme.ThemeColor.Custom)?.let { androidx.compose.ui.graphics.Color(it.argb) }
+            ByteLogTheme(darkTheme = false, dynamicColor = false, seedColor = seed) {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.surface).padding(16.dp)) {
+                    com.bytelog.app.ui.components.ThemeColorPicker(picked, { picked = it })
+                }
+            }
+        }
+        settle()
+        compose.onNodeWithText("Each skin's own colours.").assertExists()
+        compose.onNodeWithContentDescription("Theme colour #1E88E5").performClick()
+        settle()
+        assertEquals(com.bytelog.app.ui.theme.ThemeColor.Custom(0xFF1E88E5.toInt()), picked)
+        compose.onNodeWithText("Pick any colour").assertExists()
+        compose.onNodeWithText("#1E88E5", substring = true).assertExists()
+        shot("theme_picker")
+        compose.onNodeWithText("Built-in").performClick()
+        assertEquals(com.bytelog.app.ui.theme.ThemeColor.Default, picked)
     }
 
     @Test

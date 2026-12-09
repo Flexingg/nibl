@@ -96,7 +96,7 @@ class SearchRankingTest {
         vm.initContext("breakfast", "Breakfast", "2026-10-29")
     }
 
-    @After fun tearDown() { db.close(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    @After fun tearDown() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); db.close() }
 
     private fun waitFor(timeoutMs: Long = 20_000, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs

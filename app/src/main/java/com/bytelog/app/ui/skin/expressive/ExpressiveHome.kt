@@ -153,11 +153,23 @@ fun ExpressiveHomeScreen(
     recipesViewModel: RecipesViewModel,
     actions: HomeActions,
     entryPhotos: com.bytelog.app.data.remote.EntryPhotos?,
+    familyTable: com.bytelog.app.data.family.FamilyTableRepository? = null,
     onPickSkin: (AppSkin) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val snackbar = remember { SnackbarHostState() }
     val undo = rememberSkinUndo(viewModel, snackbar)
+    LaunchedEffect(recipesViewModel) { recipesViewModel.messages.collect { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(it) } }
+    // Family Table dishes, fridge leftovers and meal prep: one tap logs a serving
+    val (shelf, shelfItems) = com.bytelog.app.ui.kitchen.rememberKitchenShelf(
+        table = familyTable, recipes = recipesViewModel,
+        onLogged = { undo.announceLogged(com.bytelog.app.data.repository.LoggedBatch(listOf(it), it.mealName)) },
+        onMessage = { msg, action ->
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(msg, action, duration = androidx.compose.material3.SnackbarDuration.Short) == androidx.compose.material3.SnackbarResult.ActionPerformed
+        },
+        onOpenKitchen = actions.kitchen
+    )
     val sheets = remember { SkinSheets() }
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     val date by viewModel.selectedDate.collectAsState()
@@ -178,9 +190,9 @@ fun ExpressiveHomeScreen(
             modifier = Modifier.fillMaxSize()
         ) { t ->
             when (t) {
-                Tab.TODAY -> TodayTab(viewModel, actions, undo, sheets, todayList)
+                Tab.TODAY -> TodayTab(viewModel, actions, undo, sheets, todayList, KitchenShelfUi(shelf, shelfItems, date, logMeal, actions))
                 Tab.PLAN -> PlanTab(viewModel, all)
-                Tab.KITCHEN -> KitchenTab(recipesViewModel, actions, all)
+                Tab.KITCHEN -> KitchenTab(recipesViewModel, actions, all, KitchenShelfUi(shelf, shelfItems, date, logMeal, actions))
                 Tab.YOU -> YouTab(viewModel, all, onPickSkin, onWeight = { sheets.weight = true })
             }
         }
@@ -306,7 +318,7 @@ private fun LazyListState.isScrollingUp(): androidx.compose.runtime.State<Boolea
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: SkinUndo, sheets: SkinSheets, list: LazyListState) {
+private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: SkinUndo, sheets: SkinSheets, list: LazyListState, kitchen: KitchenShelfUi) {
     val cs = MaterialTheme.colorScheme
     val x = LocalByteExtraColors.current
     val summary by viewModel.dailySummary.collectAsState()
@@ -346,6 +358,16 @@ private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: Skin
                         )
                     )
                 }
+            }
+        }
+        if (kitchen.items.isNotEmpty()) item("kitchen") {
+            Column(Modifier.padding(bottom = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("From the kitchen", style = MaterialTheme.typography.titleMedium, color = cs.onSurface, modifier = Modifier.weight(1f))
+                    Text("Tap to log 1 to ${kitchen.meal.second}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(8.dp))
+                kitchen.Row()
             }
         }
         item("hero") { CalorieHero(summary.totalCalories, summary.targetCalories) }
@@ -625,12 +647,41 @@ private fun PlanTab(viewModel: DiaryViewModel, all: List<Feature>) {
     }
 }
 
+/** The kitchen shelf, ready to draw: what to log, to which meal and day. */
+private class KitchenShelfUi(
+    val shelf: com.bytelog.app.ui.kitchen.KitchenShelf,
+    val items: List<com.bytelog.app.ui.kitchen.ShelfItem>,
+    val date: String,
+    val meal: Pair<String, String>,
+    val actions: HomeActions,
+) {
+    @Composable
+    fun Row() = com.bytelog.app.ui.kitchen.KitchenShelfRow(
+        items = items, mealName = meal.second,
+        onLog = { item, n -> shelf.log(item, n, date, meal.first, meal.second) },
+        onRemove = { shelf.remove(it) },
+        onOpen = { item ->
+            when (item) {
+                is com.bytelog.app.ui.kitchen.ShelfItem.Dish -> item.dish.recipeId?.let(actions.openRecipe) ?: actions.kitchen()
+                is com.bytelog.app.ui.kitchen.ShelfItem.Prep -> actions.kitchen()
+            }
+        },
+        shape = RoundedCornerShape(28.dp),
+        cardColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    )
+}
+
 @Composable
-private fun KitchenTab(recipesViewModel: RecipesViewModel, actions: HomeActions, all: List<Feature>) {
+private fun KitchenTab(recipesViewModel: RecipesViewModel, actions: HomeActions, all: List<Feature>, kitchen: KitchenShelfUi) {
     val cs = MaterialTheme.colorScheme
     val recipes by recipesViewModel.recipes.collectAsState()
-    val batches by recipesViewModel.activeBatches.collectAsState()
-    TabPage("Kitchen", "Recipes, prep and what's in the fridge") {
+    TabPage("Kitchen", "Recipes, the family table and what's in the fridge") {
+        if (kitchen.items.isNotEmpty()) item("shelf") {
+            Text("On the table & in the fridge", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+            Text("Tap to log a serving to ${kitchen.meal.second} · hold for more", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 10.dp))
+            kitchen.Row()
+            Spacer(Modifier.height(20.dp))
+        }
         if (recipes.isNotEmpty()) item("recipes") {
             Text("Your recipes", style = MaterialTheme.typography.titleLarge, color = cs.onSurface, modifier = Modifier.padding(bottom = 8.dp))
             // A multi-browse carousel: the first recipe large, the rest smaller
@@ -646,18 +697,6 @@ private fun KitchenTab(recipesViewModel: RecipesViewModel, actions: HomeActions,
                         Spacer(Modifier.weight(1f))
                         Text(r.template.name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         per?.let { Text("${fmtInt(it.calories)} kcal · ${fmtInt(it.protein)}g P", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant) }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-        if (batches.isNotEmpty()) item("fridge") {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainerHigh).padding(18.dp)) {
-                Text("In the fridge", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-                batches.take(5).forEach { b ->
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(b.batch.name, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${(b.remainingFraction * 100).roundToInt()}% left", style = MaterialTheme.typography.labelLarge, color = cs.primary)
                     }
                 }
             }

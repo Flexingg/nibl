@@ -13,6 +13,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -37,19 +39,29 @@ import com.bytelog.app.ui.theme.supportsDeviceColors
  * surfaces instead of Living Flow glass, so shared pages (settings, recipes...) read as part of the skin.
  */
 @Composable
-fun SkinTheme(skin: AppSkin, dark: Boolean, deviceColors: Boolean, content: @Composable () -> Unit) {
+fun SkinTheme(skin: AppSkin, dark: Boolean, deviceColors: Boolean, seedColor: Color? = null, content: @Composable () -> Unit) {
     if (skin == AppSkin.CLASSIC) {
         CompositionLocalProvider(LocalAppSkin provides skin, content = content)
         return
     }
     val context = LocalContext.current
-    val scheme = when (skin) {
-        AppSkin.EXPRESSIVE -> when {
-            deviceColors && supportsDeviceColors -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            dark -> ExpressiveDark
-            else -> ExpressiveLight
+    val device = deviceColors && supportsDeviceColors && seedColor == null
+    // Liquid builds its vessels from one accent: the picked colour, else the wallpaper's primary
+    val dynamic = if (device) (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)) else null
+    val liquidSeed = seedColor ?: dynamic?.let { (if (dark) dynamicLightColorScheme(context) else it).primary }
+    val scheme = remember(skin, dark, seedColor, dynamic) {
+        when (skin) {
+            AppSkin.EXPRESSIVE -> when {
+                seedColor != null -> com.bytelog.app.ui.theme.SeedScheme.scheme(seedColor, dark)
+                dynamic != null -> dynamic
+                dark -> ExpressiveDark
+                else -> ExpressiveLight
+            }
+            else -> if (liquidSeed != null) liquidSchemeFor(liquidSeed, dark) else if (dark) LiquidDark else LiquidLight
         }
-        else -> if (dark) LiquidDark else LiquidLight
+    }
+    val palette = remember(dark, liquidSeed) {
+        if (liquidSeed != null) liquidPaletteFor(liquidSeed, dark) else if (dark) LiquidDarkPalette else LiquidLightPalette
     }
     val view = LocalView.current
     if (!view.isInEditMode) SideEffect {
@@ -63,7 +75,8 @@ fun SkinTheme(skin: AppSkin, dark: Boolean, deviceColors: Boolean, content: @Com
         LocalSkinBackground provides scheme.background,
         LocalReduceTransparency provides true,
         LocalFluid provides solidFluid(scheme, dark),
-        LocalByteExtraColors provides if (skin == AppSkin.LIQUID) liquidExtras(dark) else expressiveExtras(dark)
+        LocalLiquidPalette provides palette,
+        LocalByteExtraColors provides if (skin == AppSkin.LIQUID) liquidExtras(dark, palette) else expressiveExtras(dark)
     ) {
         MaterialTheme(
             colorScheme = scheme,
@@ -170,8 +183,12 @@ data class LiquidPalette(
     val calInk: Color, val calDeep: Color, val calTint: Color, val calEdge: Color, val calLiquid: List<Color>,
     val proInk: Color, val proDeep: Color, val proTint: Color, val proEdge: Color, val proLiquid: List<Color>,
     val hydInk: Color, val hydDeep: Color, val hydTint: Color, val hydEdge: Color, val hydLiquid: List<Color>,
-    val label: Color, val primary: Color, val onPrimary: Color, val card: Color
+    val label: Color, val primary: Color, val onPrimary: Color, val card: Color,
+    val dark: Boolean = false
 )
+
+/** The Liquid palette in use: the built-in lavender one, or one grown from the theme colour. */
+val LocalLiquidPalette = staticCompositionLocalOf { LiquidLightPalette }
 
 val LiquidLightPalette = LiquidPalette(
     paper = Color(0xFFFEF7FF), ink = Color(0xFF1D1B20), inkMuted = Color(0xFF625B71), chip = Color(0xFFF3EDF7), chipStrong = Color(0xFFE8DEF8),
@@ -192,8 +209,42 @@ val LiquidDarkPalette = LiquidPalette(
     proLiquid = listOf(Color(0xA67A61C2), Color(0x99654AA8), Color(0x99945BA3), Color(0xA6596BAE)),
     hydInk = Color(0xFFA6EEFF), hydDeep = Color(0xFF4FD8EB), hydTint = Color(0x40002F35), hydEdge = Color(0x80006874),
     hydLiquid = listOf(Color(0x8000838F), Color(0x80009AA8), Color(0xA64FD8EB)),
-    label = Color(0xCC231E2A), primary = Color(0xFFD0BCFF), onPrimary = Color(0xFF381E72), card = Color(0xE62A2431)
+    label = Color(0xCC231E2A), primary = Color(0xFFD0BCFF), onPrimary = Color(0xFF381E72), card = Color(0xE62A2431),
+    dark = true
 )
+
+/**
+ * Liquid in the theme colour: the paper, chips, protein vessel and accents take the colour's tonal palette, while
+ * calories stay warm and water stays teal so the three vessels still read apart at a glance.
+ */
+fun liquidPaletteFor(seed: Color, dark: Boolean): LiquidPalette {
+    val sd = com.bytelog.app.ui.theme.SeedScheme
+    val s = sd.seedOf(seed)
+    val p = sd.primary(s); val sec = sd.secondary(s); val n = sd.neutral(s); val nv = sd.neutralVariant(s)
+    val near = com.bytelog.app.ui.theme.SeedScheme.Palette((s.hue + 28f) % 360f, maxOf(s.chroma, 36f)); val far = com.bytelog.app.ui.theme.SeedScheme.Palette((s.hue + 332f) % 360f, maxOf(s.chroma, 36f))
+    val base = if (dark) LiquidDarkPalette else LiquidLightPalette
+    return if (dark) base.copy(
+        paper = n.tone(7), ink = n.tone(92), inkMuted = nv.tone(76), chip = n.tone(13), chipStrong = sec.tone(24),
+        proInk = p.tone(92), proDeep = p.tone(80), proTint = p.tone(20).copy(alpha = 0.25f), proEdge = p.tone(40).copy(alpha = 0.5f),
+        proLiquid = listOf(p.tone(50).copy(alpha = 0.65f), p.tone(42).copy(alpha = 0.6f), near.tone(50).copy(alpha = 0.6f), far.tone(46).copy(alpha = 0.65f)),
+        label = n.tone(12).copy(alpha = 0.8f), primary = p.tone(80), onPrimary = p.tone(20), card = n.tone(16).copy(alpha = 0.9f)
+    ) else base.copy(
+        paper = n.tone(98), ink = n.tone(10), inkMuted = nv.tone(40), chip = n.tone(94), chipStrong = sec.tone(90),
+        proInk = p.tone(10), proDeep = p.tone(40), proTint = p.tone(90).copy(alpha = 0.55f), proEdge = p.tone(80).copy(alpha = 0.7f),
+        proLiquid = listOf(p.tone(70).copy(alpha = 0.75f), p.tone(60).copy(alpha = 0.7f), near.tone(72).copy(alpha = 0.68f), far.tone(70).copy(alpha = 0.72f)),
+        primary = p.tone(40), onPrimary = p.tone(100), card = Color.White.copy(alpha = 0.9f)
+    )
+}
+
+/** The Liquid colour scheme for shared pages, in the theme colour (calories red and water teal kept). */
+fun liquidSchemeFor(seed: Color, dark: Boolean): ColorScheme {
+    val base = com.bytelog.app.ui.theme.SeedScheme.scheme(seed, dark)
+    val liquid = if (dark) LiquidDark else LiquidLight
+    return base.copy(
+        tertiary = liquid.tertiary, onTertiary = liquid.onTertiary, tertiaryContainer = liquid.tertiaryContainer, onTertiaryContainer = liquid.onTertiaryContainer,
+        errorContainer = liquid.errorContainer, onErrorContainer = liquid.onErrorContainer
+    )
+}
 
 val LiquidLight = ExpressiveLight.copy(
     secondaryContainer = Color(0xFFE8DEF8), tertiary = Color(0xFF006874), onTertiary = Color.White,
@@ -208,11 +259,11 @@ val LiquidDark = ExpressiveDark.copy(
     tertiary = Color(0xFF4FD8EB), onTertiary = Color(0xFF00363D), tertiaryContainer = Color(0xFF004F58), onTertiaryContainer = Color(0xFF97F0FF)
 )
 
-private fun liquidExtras(dark: Boolean) = if (dark) ByteExtraColors(
-    protein = Color(0xFFD0BCFF), carbs = Color(0xFFFFCC80), fat = Color(0xFFF48FB1),
+private fun liquidExtras(dark: Boolean, palette: LiquidPalette) = if (dark) ByteExtraColors(
+    protein = palette.proDeep, carbs = Color(0xFFFFCC80), fat = Color(0xFFF48FB1),
     water = Color(0xFF4FD8EB), waterContainer = Color(0xFF004F58), onWaterContainer = Color(0xFF97F0FF), success = Color(0xFF8BD8A0)
 ) else ByteExtraColors(
-    protein = Color(0xFF6750A4), carbs = Color(0xFF8A5A00), fat = Color(0xFFB3261E),
+    protein = palette.proDeep, carbs = Color(0xFF8A5A00), fat = Color(0xFFB3261E),
     water = Color(0xFF006874), waterContainer = Color(0xFFBCEBF4), onWaterContainer = Color(0xFF00363D), success = Color(0xFF1E6C3B)
 )
 

@@ -88,7 +88,7 @@ class AddModeTest {
         )
     }
 
-    @After fun tearDown() { db.close(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    @After fun tearDown() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); db.close() }
 
     private fun waitFor(timeoutMs: Long = 20_000, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs

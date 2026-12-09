@@ -9,7 +9,30 @@ Expressive **You** tab).
 |---|---|---|
 | **Classic** | The Living Flow diary (unchanged) | Frosted glass, tomato accent |
 | **Expressive** | Tabs: Today, Plan, Kitchen, You. Floating toolbar + FAB, shape-morphing calorie hero with a wavy ring, wavy macro bars, connected button groups, segmented meal lists that swipe away | Material 3 Expressive: tonal violet (or your wallpaper's colours), big shapes, emphasized type, springy motion |
-| **Liquid** | Calories and protein as two vessels of layered liquid (one band per food). Hold a vessel to peek inside; hold two seconds to lock it open, then swipe a food away or tap it for nutrition facts. A docked search pill logs in one tap. Carbs and fat as tubes. Swipe the hydration tank a bottle at a time. Everything else is in a pull-up drawer | Lavender paper, terracotta, royal violet and teal; Fraunces, Plus Jakarta Sans and JetBrains Mono |
+| **Liquid** | Calories and protein as two vessels of layered liquid (one band per food). Hold a vessel to peek inside; keep holding (under a second) to lock it open, then swipe a food away or tap it for nutrition facts. A docked search pill logs in one tap. Carbs and fat as tubes. Swipe the hydration tank a bottle at a time. Everything else is in a pull-up drawer | Lavender paper, terracotta, royal violet and teal; Fraunces, Plus Jakarta Sans and JetBrains Mono |
+
+## Theme colour
+
+**Settings → Appearance → Theme colour** recolours every skin (and the home screen widgets) from one choice:
+
+- **Device**: your wallpaper's colours (Android 12+).
+- **Built-in**: each skin's own colours (Classic tomato, Expressive violet, Liquid lavender).
+- **Custom**: a swatch, or any colour from the hue and vividness sliders.
+
+A picked colour becomes a full tonal scheme (`ui/theme/SeedScheme.kt`): tones are worked in CIE LCh, whose lightness
+is Material's "tone", so tone-40 primaries and tone-90 containers keep their on-colours readable whatever the colour.
+Classic keeps its neutral Living Flow surfaces with the new accent; Expressive takes the whole scheme; Liquid grows
+its paper, chips and protein vessel from the colour while calories stay warm and water stays teal
+(`liquidPaletteFor`). The choice is stored as `theme_seed_color` (absent unless Custom) next to `device_colors`.
+
+## The kitchen in every skin
+
+A dish put on the **Family Table** stays there for 12 hours; then its leftovers move to the **fridge** for 10 days,
+or until someone marks them gone (`FamilyTableDish.stage()`). Every skin shows what's on the table, in the fridge and
+in meal prep as a strip (`ui/kitchen/KitchenShelf.kt`): tap to log a serving to the meal for now, hold for ½, 1½ or
+2 servings, the recipe, or "Not in the fridge anymore" (with undo). Classic shows it under the header, Expressive at
+the top of Today and on the Kitchen tab, Liquid as chips under the search pill. The Kitchen page lists the table and
+the fridge separately.
 
 ## How it fits together
 

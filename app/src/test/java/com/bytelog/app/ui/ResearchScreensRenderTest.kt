@@ -142,7 +142,7 @@ class ResearchScreensRenderTest {
         compose.setContent {
             ByteLogTheme(darkTheme = false, dynamicColor = false) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    com.bytelog.app.ui.components.AppearanceCard(com.bytelog.app.ui.theme.ThemeMode.LIGHT, false, onMode = { mode = it }, onDeviceColors = {})
+                    com.bytelog.app.ui.components.AppearanceCard(com.bytelog.app.ui.theme.ThemeMode.LIGHT, com.bytelog.app.ui.theme.ThemeColor.Default, onMode = { mode = it }, onThemeColor = {})
                 }
             }
         }

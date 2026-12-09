@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
         if (lastAppearance == null) {
             splash.setKeepOnScreenCondition { lastAppearance == null }
             (application as ByteLogApplication).applicationScope.launch {
-                lastAppearance = Appearance(appearance.themeMode.first(), appearance.useDeviceColors.first(), appearance.reduceTransparency.first(), appearance.uiSize.first(), appearance.appSkin.first())
+                lastAppearance = Appearance(appearance.themeMode.first(), appearance.themeColor.first(), appearance.reduceTransparency.first(), appearance.uiSize.first(), appearance.appSkin.first())
             }
         }
         enableEdgeToEdge()
@@ -156,11 +156,13 @@ class MainActivity : ComponentActivity() {
             // the phone's light/dark mode instead of the one chosen in Settings.
             val known = lastAppearance ?: Appearance()
             val themeMode by settingsRepo.themeMode.collectAsState(initial = known.themeMode)
-            val deviceColors by settingsRepo.useDeviceColors.collectAsState(initial = known.deviceColors)
+            val themeColor by settingsRepo.themeColor.collectAsState(initial = known.themeColor)
+            val deviceColors = themeColor == com.bytelog.app.ui.theme.ThemeColor.Device
+            val seedColor = (themeColor as? com.bytelog.app.ui.theme.ThemeColor.Custom)?.let { androidx.compose.ui.graphics.Color(it.argb) }
             val reduceTransparency by settingsRepo.reduceTransparency.collectAsState(initial = known.reduceTransparency)
             val uiSize by settingsRepo.uiSize.collectAsState(initial = known.uiSize)
             val skin by settingsRepo.appSkin.collectAsState(initial = known.skin)
-            androidx.compose.runtime.SideEffect { lastAppearance = Appearance(themeMode, deviceColors, reduceTransparency, uiSize, skin) }
+            androidx.compose.runtime.SideEffect { lastAppearance = Appearance(themeMode, themeColor, reduceTransparency, uiSize, skin) }
             val dark = when (themeMode) {
                 com.bytelog.app.ui.theme.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
                 com.bytelog.app.ui.theme.ThemeMode.LIGHT -> false
@@ -170,11 +172,11 @@ class MainActivity : ComponentActivity() {
             // the see-through pages or during transitions.
             val windowColor = if (dark) android.graphics.Color.BLACK else android.graphics.Color.rgb(0xF2, 0xF3, 0xF5)
             androidx.compose.runtime.SideEffect { window.decorView.setBackgroundColor(windowColor) }
-            ByteLogTheme(darkTheme = dark, dynamicColor = deviceColors, reduceTransparency = reduceTransparency) {
+            ByteLogTheme(darkTheme = dark, dynamicColor = deviceColors, reduceTransparency = reduceTransparency, seedColor = seedColor) {
             // The chosen size scales everything drawn below (and the phone's own font size still applies on top)
             com.bytelog.app.ui.theme.UiScale(uiSize) {
             // The chosen skin redraws the home screen and re-themes every other page (Classic leaves all as is)
-            com.bytelog.app.ui.skin.SkinTheme(skin, dark, deviceColors) {
+            com.bytelog.app.ui.skin.SkinTheme(skin, dark, deviceColors, seedColor) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -303,8 +305,8 @@ fun ByteLogNavHost(
                 val pickSkin: (com.bytelog.app.ui.skin.AppSkin) -> Unit = { s -> scope.launch { settingsRepo.saveAppSkin(s) } }
                 val actions = remember(navController) { homeActions(navController, recipesViewModel, hasFamily) }
                 when (skin) {
-                    com.bytelog.app.ui.skin.AppSkin.LIQUID -> com.bytelog.app.ui.skin.liquid.LiquidHomeScreen(diaryViewModel, actions, app.entryPhotos, pickSkin)
-                    else -> com.bytelog.app.ui.skin.expressive.ExpressiveHomeScreen(diaryViewModel, recipesViewModel, actions, app.entryPhotos, pickSkin)
+                    com.bytelog.app.ui.skin.AppSkin.LIQUID -> com.bytelog.app.ui.skin.liquid.LiquidHomeScreen(diaryViewModel, actions, app.entryPhotos, recipesViewModel, app.familyTableRepository, pickSkin)
+                    else -> com.bytelog.app.ui.skin.expressive.ExpressiveHomeScreen(diaryViewModel, recipesViewModel, actions, app.entryPhotos, app.familyTableRepository, pickSkin)
                 }
                 return@page
             }
@@ -748,7 +750,7 @@ fun ByteLogNavHost(
 /** The appearance settings that pick the theme. */
 private data class Appearance(
     val themeMode: com.bytelog.app.ui.theme.ThemeMode = com.bytelog.app.ui.theme.ThemeMode.SYSTEM,
-    val deviceColors: Boolean = true,
+    val themeColor: com.bytelog.app.ui.theme.ThemeColor = com.bytelog.app.ui.theme.ThemeColor.Device,
     val reduceTransparency: Boolean = false,
     val uiSize: com.bytelog.app.ui.theme.UiSize = com.bytelog.app.ui.theme.UiSize.DEFAULT,
     val skin: com.bytelog.app.ui.skin.AppSkin = com.bytelog.app.ui.skin.AppSkin.DEFAULT

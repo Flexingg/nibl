@@ -88,7 +88,7 @@ class ShoppingRenderTest {
         Unit
     }
 
-    @After fun tearDown() { db.close(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+    @After fun tearDown() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); db.close() }
 
     private fun shot(name: String) {
         val dir = System.getProperty("bytelog.screenshots") ?: return
