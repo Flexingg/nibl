@@ -451,6 +451,30 @@ class DiaryViewModel(
         }
     }
 
+    /**
+     * Foods on this phone matching [query] (ones you've logged first, then saved foods), for the skins' inline
+     * search. Instant and offline; the full search page adds USDA and Open Food Facts.
+     */
+    fun searchFoods(query: String): kotlinx.coroutines.flow.Flow<List<FoodItem>> =
+        foodRepository.searchOnDevice(query).map { (logged, saved) -> (logged + saved).map { it.food }.distinctBy { it.id } }
+
+    /** Logs one [food] at its usual portion to [mealName] on the day shown (the skins' one-tap add). */
+    fun logFood(food: FoodItem, mealTypeId: String, mealName: String, onLogged: (LoggedBatch) -> Unit = {}) {
+        viewModelScope.launch {
+            val p = com.bytelog.app.ui.logging.Portions.defaultFor(food)
+            val m = com.bytelog.app.ui.logging.Portions.macros(food, p)
+            val entry = FoodEntry(
+                id = java.util.UUID.randomUUID().toString(), foodId = food.id, foodName = food.name, brandName = food.brand,
+                mealTypeId = mealTypeId, mealName = mealName, quantity = p.quantity, unit = p.unit,
+                calories = m.calories, protein = m.protein, carbs = m.carbs, fat = m.fat,
+                entryDate = _selectedDate.value, syncStatus = FoodEntry.SYNC_STATUS_PENDING_INSERT
+            )
+            runCatching { foodRepository.rememberFood(food) }
+            foodRepository.commitMultiAdd(listOf(entry))
+            onLogged(LoggedBatch(listOf(entry), mealName))
+        }
+    }
+
     /** The food behind an entry, for changing its amount; rebuilt from the entry when it isn't in the library. */
     suspend fun foodForEntry(entry: FoodEntry): FoodItem =
         entry.foodId?.let { foodRepository.getLocalFood(it) }?.takeIf { it.servingSize > 0f } ?: foodRepository.foodFromEntry(entry)

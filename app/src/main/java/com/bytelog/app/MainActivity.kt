@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
         if (lastAppearance == null) {
             splash.setKeepOnScreenCondition { lastAppearance == null }
             (application as ByteLogApplication).applicationScope.launch {
-                lastAppearance = Appearance(appearance.themeMode.first(), appearance.useDeviceColors.first(), appearance.reduceTransparency.first(), appearance.uiSize.first())
+                lastAppearance = Appearance(appearance.themeMode.first(), appearance.useDeviceColors.first(), appearance.reduceTransparency.first(), appearance.uiSize.first(), appearance.appSkin.first())
             }
         }
         enableEdgeToEdge()
@@ -159,7 +159,8 @@ class MainActivity : ComponentActivity() {
             val deviceColors by settingsRepo.useDeviceColors.collectAsState(initial = known.deviceColors)
             val reduceTransparency by settingsRepo.reduceTransparency.collectAsState(initial = known.reduceTransparency)
             val uiSize by settingsRepo.uiSize.collectAsState(initial = known.uiSize)
-            androidx.compose.runtime.SideEffect { lastAppearance = Appearance(themeMode, deviceColors, reduceTransparency, uiSize) }
+            val skin by settingsRepo.appSkin.collectAsState(initial = known.skin)
+            androidx.compose.runtime.SideEffect { lastAppearance = Appearance(themeMode, deviceColors, reduceTransparency, uiSize, skin) }
             val dark = when (themeMode) {
                 com.bytelog.app.ui.theme.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
                 com.bytelog.app.ui.theme.ThemeMode.LIGHT -> false
@@ -172,6 +173,8 @@ class MainActivity : ComponentActivity() {
             ByteLogTheme(darkTheme = dark, dynamicColor = deviceColors, reduceTransparency = reduceTransparency) {
             // The chosen size scales everything drawn below (and the phone's own font size still applies on top)
             com.bytelog.app.ui.theme.UiScale(uiSize) {
+            // The chosen skin redraws the home screen and re-themes every other page (Classic leaves all as is)
+            com.bytelog.app.ui.skin.SkinTheme(skin, dark, deviceColors) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -212,6 +215,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
             }
         }
@@ -292,6 +296,17 @@ fun ByteLogNavHost(
         page("diary") {
             val diaryViewModel: DiaryViewModel = viewModel {
                 DiaryViewModel(foodRepo, app.waterRepository, settingsRepo, app.weightRepository, app.mealTemplateRepository, app.planRepository, app.priceRepository)
+            }
+            val skin = com.bytelog.app.ui.skin.LocalAppSkin.current
+            if (skin != com.bytelog.app.ui.skin.AppSkin.CLASSIC) {
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val pickSkin: (com.bytelog.app.ui.skin.AppSkin) -> Unit = { s -> scope.launch { settingsRepo.saveAppSkin(s) } }
+                val actions = remember(navController) { homeActions(navController, recipesViewModel, hasFamily) }
+                when (skin) {
+                    com.bytelog.app.ui.skin.AppSkin.LIQUID -> com.bytelog.app.ui.skin.liquid.LiquidHomeScreen(diaryViewModel, actions, app.entryPhotos, pickSkin)
+                    else -> com.bytelog.app.ui.skin.expressive.ExpressiveHomeScreen(diaryViewModel, recipesViewModel, actions, app.entryPhotos, pickSkin)
+                }
+                return@page
             }
             DiaryScreen(
                 viewModel = diaryViewModel,
@@ -735,8 +750,41 @@ private data class Appearance(
     val themeMode: com.bytelog.app.ui.theme.ThemeMode = com.bytelog.app.ui.theme.ThemeMode.SYSTEM,
     val deviceColors: Boolean = true,
     val reduceTransparency: Boolean = false,
-    val uiSize: com.bytelog.app.ui.theme.UiSize = com.bytelog.app.ui.theme.UiSize.DEFAULT
+    val uiSize: com.bytelog.app.ui.theme.UiSize = com.bytelog.app.ui.theme.UiSize.DEFAULT,
+    val skin: com.bytelog.app.ui.skin.AppSkin = com.bytelog.app.ui.skin.AppSkin.DEFAULT
 )
 
 /** The last appearance the app drew with, kept for as long as the process lives. */
 @Volatile private var lastAppearance: Appearance? = null
+
+/** The navigation every skin's home uses: the same routes the Classic diary opens. */
+private fun homeActions(
+    nav: androidx.navigation.NavHostController,
+    recipes: RecipesViewModel,
+    hasFamily: Boolean
+): com.bytelog.app.ui.skin.HomeActions {
+    fun go(route: String) = nav.navigate(route) { launchSingleTop = true }
+    fun enc(s: String) = android.net.Uri.encode(s)
+    return com.bytelog.app.ui.skin.HomeActions(
+        search = { id, name, date, q -> go("search/${enc(id)}/${enc(name)}/$date" + if (q.isNotBlank()) "?q=${enc(q)}" else "") },
+        barcode = { id, name, date -> go("barcode/${enc(id)}/${enc(name)}/$date") },
+        photo = { id, name, date -> go("search/${enc(id)}/${enc(name)}/$date?photo=true") },
+        chat = { go(NavMotion.CHAT) },
+        settings = { go("settings") },
+        recentMeals = { go(NavMotion.RECENT_MEALS) },
+        planner = { go("planner") },
+        shopping = { go("shopping") },
+        kitchen = { go("kitchen") },
+        importRecipe = { recipes.resetImport(); go("import") },
+        openRecipe = { id -> go("recipe/$id") },
+        receipt = { go("receipt") },
+        bestValue = { go("value") },
+        fasting = { go("fasting") },
+        caffeine = { go("caffeine") },
+        reports = { go("reports") },
+        progressPhotos = { go("progress_photos") },
+        healthConnect = { go("health_connect_detail") },
+        editFood = { id -> go("food/${enc(id)}") },
+        family = if (hasFamily) ({ go("family") }) else null
+    )
+}

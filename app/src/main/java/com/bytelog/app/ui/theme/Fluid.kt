@@ -112,6 +112,9 @@ val LocalFluid = staticCompositionLocalOf { LightFluid }
 /** Solid surfaces instead of glass (accessibility setting, or a device without blur). */
 val LocalReduceTransparency = compositionLocalOf { false }
 
+/** A skin's own page background (see ui/skin); when set, [fluidBackdrop] paints it instead of the Living Flow blooms. */
+val LocalSkinBackground = compositionLocalOf<Color?> { null }
+
 /** The content that floating glass on this screen blurs; null where nothing is set up to blur. */
 val LocalHazeState = compositionLocalOf<HazeState?> { null }
 
@@ -218,6 +221,7 @@ fun Modifier.fluidBackdrop(): Modifier = composed {
     val f = LocalFluid.current
     val x = LocalByteExtraColors.current
     val reduce = LocalReduceTransparency.current
+    LocalSkinBackground.current?.let { return@composed this.background(it) }
     if (reduce) return@composed this.background(if (f.dark) Color.Black else Color(0xFFF2F3F5))
     val top = if (f.dark) Color(0xFF0B0A0C) else Color(0xFFFFF3EE)
     val bottom = if (f.dark) Color(0xFF07080B) else Color(0xFFEDF0F7)

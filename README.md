@@ -27,6 +27,9 @@ same build.
   build, **Import food history** (Settings > Health Connect) brings in the food other apps logged there: each record
   becomes a diary entry on the day and meal it was eaten, and each named food is saved to My Foods with its calories
   and macros. Food this app wrote, and food already in your diary that day, isn't added again.
+- Skins: three complete interfaces over the same app (Settings > Skin). **Classic** (the Living Flow diary),
+  **Expressive** (Material 3 Expressive: tabs, a floating toolbar, morphing shapes) and **Liquid** (calories and
+  protein as vessels that fill as you eat; hold to look inside). See [docs/skins.md](docs/skins.md).
 - Widgets, Quick Settings tiles, launcher commands (`salt://ask?q=…`, `salt://food?q=…`; older `nibl://` links still
   work), and a Wear OS app with a tile and complication.
 
