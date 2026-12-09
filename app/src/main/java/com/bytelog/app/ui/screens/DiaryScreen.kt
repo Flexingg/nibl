@@ -368,6 +368,7 @@ fun DiaryScreen(
     val toolbarScroll = remember { com.bytelog.app.ui.diary.ToolbarScrollState() }
     var fabMenuOpen by remember { mutableStateOf(false) }
     var showVoiceLog by remember { mutableStateOf(false) }
+    var voiceHeld by remember { mutableStateOf(false) }
     var heldTile by remember { mutableStateOf<com.bytelog.app.data.repository.HomeTile?>(null) }
     androidx.activity.compose.BackHandler(enabled = fabMenuOpen) { fabMenuOpen = false }
     val allWeights by viewModel.allWeights.collectAsState()
@@ -1254,7 +1255,8 @@ fun DiaryScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 fabMenuOpen = it
             },
-            onLongPress = { showVoiceLog = true },
+            onLongPress = { voiceHeld = true; showVoiceLog = true },
+            onLongPressEnd = { voiceHeld = false },
             items = com.bytelog.app.ui.diary.diaryMenuItems(
                 layout = fabMenuLayout,
                 handlers = buildMap {
@@ -1283,7 +1285,8 @@ fun DiaryScreen(
     if (showVoiceLog) {
         com.bytelog.app.ui.components.VoiceLogSheet(
             selectedDate = selectedDate,
-            onDismiss = { showVoiceLog = false },
+            held = voiceHeld,
+            onDismiss = { showVoiceLog = false; voiceHeld = false },
             onLogged = { msg ->
                 showVoiceLog = false
                 scope.launch { snackbarHostState.showSnackbar(msg) }

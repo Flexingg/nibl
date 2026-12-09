@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.clickable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
@@ -73,6 +75,9 @@ import kotlin.math.roundToInt
 /**
  * Triggered by holding down the Diary FAB: records speech on-device and parses it with
  * Balaam's Donkey local AI (QuickLogRouter / OnDeviceModels) for one-tap logging.
+ *
+ * The user decides when they're done, never a pause: while [held] (finger still on the +) it records and sends on
+ * release; a short hold leaves it recording until the stop button is tapped. The mic button starts and stops too.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +85,8 @@ fun VoiceLogSheet(
     selectedDate: String,
     onDismiss: () -> Unit,
     onLogged: (String) -> Unit,
-    onAskDonkey: (String) -> Unit
+    onAskDonkey: (String) -> Unit,
+    held: Boolean = false,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as? ByteLogApplication
@@ -97,6 +103,8 @@ fun VoiceLogSheet(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var plan by remember { mutableStateOf<QuickLogPlan?>(null) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var session by remember { mutableStateOf<VoiceSession?>(null) }
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     fun parseTranscript(spoken: String) {
         val clean = spoken.trim()
@@ -118,6 +126,45 @@ fun VoiceLogSheet(
         }
     }
 
+    /** One recognizer turn; the session starts another after each pause until the user stops. */
+    fun turn(sr: SpeechRecognizer, t: VoiceSession.Turn): VoiceSession.Handle {
+        sr.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onError(error: Int) {
+                // Silence, nothing recognised or a busy recognizer: just listen again. Anything else ends it.
+                val again = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                    error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+                t.failed(fatal = !again)
+            }
+            override fun onResults(results: Bundle?) {
+                t.finished(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { t.partial(it) }
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            // Ask for long pauses; where the recognizer ignores this, the session simply listens again
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 15_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 15_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 60_000L)
+        }
+        // Started from the recognizer's own callback, so begin on the next main-thread turn
+        main.post { runCatching { sr.startListening(intent) }.onFailure { t.failed(fatal = true) } }
+        return object : VoiceSession.Handle {
+            override fun stop() = sr.stopListening()
+            override fun cancel() = sr.cancel()
+        }
+    }
+
     fun startListening() {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             errorMsg = "Speech recognition isn't available on this phone. Type what you ate below."
@@ -126,44 +173,31 @@ fun VoiceLogSheet(
         }
         errorMsg = null
         plan = null
-        recognizer?.destroy()
-        val sr = SpeechRecognizer.createSpeechRecognizer(context)
-        recognizer = sr
-        sr.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { listening = true }
-            override fun onBeginningOfSpeech() { listening = true }
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() { listening = false }
-            override fun onError(error: Int) {
+        session?.cancel()
+        val sr = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
+        val s = VoiceSession(
+            startTurn = { t -> turn(sr, t) },
+            onFinished = { said ->
                 listening = false
-                if (transcript.isNotBlank()) {
-                    parseTranscript(transcript)
-                } else {
-                    errorMsg = "Didn't catch that. Tap the mic to try again or type below."
-                }
-            }
-            override fun onResults(results: Bundle?) {
-                listening = false
-                val best = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                if (best.isNotBlank()) {
-                    transcript = best
-                    parseTranscript(best)
-                }
-            }
-            override fun onPartialResults(partialResults: Bundle?) {
-                val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (!partial.isNullOrBlank()) transcript = partial
-            }
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-        }
-        sr.startListening(intent)
+                transcript = said
+                if (said.isBlank()) errorMsg = "Didn't catch that. Tap the mic to try again or type below."
+                else parseTranscript(said)
+            },
+            onText = { transcript = it },
+        )
+        session = s
+        transcript = ""
         listening = true
+        s.start()
+    }
+
+    /** The user is done: the last words come in, then it's read. */
+    fun stopListening() {
+        val s = session ?: return
+        if (!s.recording) return
+        s.stop()
+        listening = false
+        main.postDelayed({ s.stopTimedOut() }, 2_500)
     }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -175,8 +209,21 @@ fun VoiceLogSheet(
         if (hasAudioPerm) startListening() else permLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
+    // Hold to talk: lifting the finger sends. A quick hold (a press that only opened this) switches to tap-to-stop.
+    val openedAt = remember { System.currentTimeMillis() }
+    var tapMode by remember { mutableStateOf(!held) }
+    LaunchedEffect(held) {
+        if (!held && !tapMode) {
+            if (System.currentTimeMillis() - openedAt >= HOLD_TO_SEND_MS) stopListening() else tapMode = true
+        }
+    }
+
     DisposableEffect(Unit) {
-        onDispose { recognizer?.destroy() }
+        onDispose {
+            session?.cancel()
+            main.removeCallbacksAndMessages(null)
+            recognizer?.destroy()
+        }
     }
 
     val pulse = rememberInfiniteTransition(label = "micPulse")
@@ -189,7 +236,7 @@ fun VoiceLogSheet(
 
     ModalBottomSheet(
         onDismissRequest = {
-            recognizer?.stopListening()
+            session?.cancel()
             onDismiss()
         },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -220,7 +267,12 @@ fun VoiceLogSheet(
                     .size(64.dp)
                     .scale(if (listening) scale else 1f)
                     .clip(CircleShape)
-                    .background(if (listening) ByteTomato else ByteTomato.copy(alpha = 0.2f)),
+                    .background(if (listening) ByteTomato else ByteTomato.copy(alpha = 0.2f))
+                    .clickable {
+                        if (listening) stopListening()
+                        else if (hasAudioPerm) startListening() else permLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                    .testTag("voice-mic"),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -230,6 +282,15 @@ fun VoiceLogSheet(
                     modifier = Modifier.size(28.dp)
                 )
             }
+
+            Text(
+                when {
+                    listening && held && !tapMode -> "Keep holding while you talk · let go to send"
+                    listening -> "Take your time · tap ■ when you're done"
+                    else -> "Tap the mic to talk, or type below"
+                },
+                color = ByteCreamMuted, fontSize = 12.5.sp,
+            )
 
             OutlinedTextField(
                 value = transcript,
@@ -283,11 +344,7 @@ fun VoiceLogSheet(
             ) {
                 if (listening) {
                     Button(
-                        onClick = {
-                            recognizer?.stopListening()
-                            listening = false
-                            if (transcript.isNotBlank()) parseTranscript(transcript)
-                        },
+                        onClick = { stopListening() },
                         colors = ButtonDefaults.buttonColors(containerColor = ByteTomato),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -362,3 +419,6 @@ fun VoiceLogSheet(
         }
     }
 }
+
+/** Holding the + at least this long after the sheet opens means "send when I let go"; shorter is a tap. */
+internal const val HOLD_TO_SEND_MS = 700L
