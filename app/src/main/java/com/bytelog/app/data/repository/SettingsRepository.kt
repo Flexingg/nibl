@@ -49,6 +49,7 @@ class SettingsRepository(
         val KEY_DEVICE_COLORS = androidx.datastore.preferences.core.booleanPreferencesKey("device_colors")
         val KEY_REDUCE_TRANSPARENCY = androidx.datastore.preferences.core.booleanPreferencesKey("reduce_transparency")
         val KEY_UI_SIZE = stringPreferencesKey("ui_size")
+        val KEY_APP_SKIN = stringPreferencesKey("app_skin")
         val KEY_PHOTO_UPLOAD_QUALITY = stringPreferencesKey("photo_upload_quality")
         val KEY_HOME_LAYOUT = stringPreferencesKey("home_layout")
         val KEY_HOME_TILES = stringPreferencesKey("home_tiles")
@@ -241,6 +242,13 @@ class SettingsRepository(
 
     suspend fun saveUiSize(size: com.bytelog.app.ui.theme.UiSize) {
         context.dataStore.edit { it[KEY_UI_SIZE] = size.name }
+    }
+
+    /** Which skin draws the app (Settings → Appearance → Skin): Classic, Expressive or Liquid. Classic by default. */
+    val appSkin: Flow<com.bytelog.app.ui.skin.AppSkin> = context.dataStore.data.map { com.bytelog.app.ui.skin.AppSkin.fromName(it[KEY_APP_SKIN]) }
+
+    suspend fun saveAppSkin(skin: com.bytelog.app.ui.skin.AppSkin) {
+        context.dataStore.edit { it[KEY_APP_SKIN] = skin.name }
     }
 
     /** How much detail photos keep when sent to an AI (Settings → AI photo quality). */

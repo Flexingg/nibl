@@ -1160,6 +1160,9 @@ fun SettingsScreen(
             val deviceColors by settingsRepository.useDeviceColors.collectAsState(initial = true)
             val reduceTransparency by settingsRepository.reduceTransparency.collectAsState(initial = false)
             val uiSize by settingsRepository.uiSize.collectAsState(initial = com.bytelog.app.ui.theme.UiSize.DEFAULT)
+            val appSkin by settingsRepository.appSkin.collectAsState(initial = com.bytelog.app.ui.skin.LocalAppSkin.current)
+            com.bytelog.app.ui.skin.SkinPickerCard(appSkin, onSkin = { scope.launch { settingsRepository.saveAppSkin(it) } })
+
             com.bytelog.app.ui.components.AppearanceCard(
                 mode = themeMode,
                 deviceColors = deviceColors,
