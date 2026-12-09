@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -112,11 +113,14 @@ class ShoppingRenderTest {
         val vm = ShoppingListViewModel(plans, prices, foods)
         var dark by mutableStateOf(false)
         compose.setContent { ByteLogTheme(darkTheme = dark, dynamicColor = false) { ShoppingListScreen(vm, onBack = {}) } }
-        waitFor { compose.onAllNodes(hasText("Aldi", substring = true), true).fetchSemanticsNodes().isNotEmpty() }
+        // The list opens grouped by aisle; store headers only show in the by-store view
+        waitFor { compose.onAllNodes(hasContentDescription("Got Banana"), true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Got Banana").performClick()
         waitFor { runBlocking { db.foodPriceDao().checks().first().isNotEmpty() } }
         waitFor { compose.onAllNodes(hasText("5 of 6 to get"), true).fetchSemanticsNodes().isNotEmpty() }
         shot("30-shopping-list")
+        vm.setGroupByAisle(false)
+        waitFor { compose.onAllNodes(hasText("Aldi", substring = true), true).fetchSemanticsNodes().isNotEmpty() }
         dark = true
         shot("31-shopping-list-dark")
         assertTrue(vm.shareText().contains("Salmon"))
