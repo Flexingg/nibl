@@ -47,7 +47,7 @@ class FamilyRepository(
     private val mealTemplateDao: MealTemplateDao? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    @Volatile private var lastLibrarySyncMs = 0L
+    @Volatile private var lastLibrarySyncMs: Long? = null
     private val librarySync = Mutex()
     val managesShares: Boolean get() = backend.managesShares
     val howToJoin: String get() = backend.howToJoin
@@ -122,7 +122,8 @@ class FamilyRepository(
      */
     suspend fun syncFamilyLibraries(members: List<FamilyMember>? = null, force: Boolean = false): Int = librarySync.withLock {
         val now = clock()
-        if (!force && now - lastLibrarySyncMs < LIBRARY_SYNC_MS) return@withLock 0
+        val last = lastLibrarySyncMs
+        if (!force && last != null && now - last < LIBRARY_SYNC_MS) return@withLock 0
         val list = members ?: backend.members().getOrNull() ?: return@withLock 0
         lastLibrarySyncMs = now
         list.filter { it.canUseFoods }.sumOf { importMemberFoods(it).getOrDefault(0) }

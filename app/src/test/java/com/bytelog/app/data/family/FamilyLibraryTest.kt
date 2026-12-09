@@ -87,7 +87,7 @@ class FamilyLibraryTest {
     @Test fun familyAndFoodSharersBringTheirLibraryInWithoutDuplicates() = runBlocking {
         val came = family.syncFamilyLibraries()
         // Sam: chili + lasagna (oats, bagel and overnight oats are already the user's); Ana: her wrap; Kim shares nothing
-        assertEquals(4, came)
+        assertEquals(3, came)
         val chili = db.foodDao().getFoodById("sam-chili")!!
         assertEquals("Sam's Chili", chili.name)
         assertFalse("their favourites aren't the user's", chili.isFavorite)

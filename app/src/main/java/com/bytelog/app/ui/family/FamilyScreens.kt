@@ -353,6 +353,17 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit) {
         modifier = Modifier.fluidBackdrop(),
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            if (member?.canWriteDiary == true) {
+                MorphButton({ adding = true }, Modifier.height(56.dp), cs.primary, description = "Add food for ${member.displayName}") {
+                    Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Add, null, tint = cs.onPrimary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add food for ${member.displayName.substringBefore(' ')}", color = cs.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
         topBar = {
             ScreenHeader(
                 title = member?.displayName ?: "Family",
@@ -363,7 +374,7 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit) {
         }
     ) { padding ->
         LazyColumn(
-            state = list, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 40.dp),
+            state = list, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 110.dp),
             modifier = Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "daynav") {
@@ -375,15 +386,6 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit) {
                     )
                     IconButton(onClick = { viewModel.shiftDay(1) }, enabled = !isToday) {
                         Icon(Icons.Default.ChevronRight, "Next day", tint = if (isToday) cs.onSurface.copy(alpha = 0.3f) else cs.onSurface)
-                    }
-                }
-            }
-            if (member?.canWriteDiary == true) item(key = "add-for-them") {
-                MorphButton({ adding = true }, Modifier.fillMaxWidth().height(52.dp), cs.primary, description = "Add food for ${member.displayName}") {
-                    Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Add, null, tint = cs.onPrimary, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Add food for ${member.displayName}", color = cs.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
