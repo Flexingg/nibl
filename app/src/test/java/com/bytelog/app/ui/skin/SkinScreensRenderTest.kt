@@ -10,9 +10,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
@@ -84,7 +86,8 @@ class SkinScreensRenderTest {
         shopping = { opened += "shopping" }, kitchen = { opened += "kitchen" }, importRecipe = { opened += "import" }, openRecipe = { opened += "recipe" },
         receipt = { opened += "receipt" }, bestValue = { opened += "value" }, fasting = { opened += "fasting" }, caffeine = { opened += "caffeine" },
         reports = { opened += "reports" }, progressPhotos = { opened += "photos" }, healthConnect = { opened += "health" },
-        editFood = { opened += "food" }, family = { opened += "family" }
+        editFood = { opened += "food" }, family = { opened += "family" },
+        familyMember = { id, add -> opened += "member:$id:$add" }
     )
 
     @Before
@@ -363,4 +366,59 @@ class SkinScreensRenderTest {
         settle()
         shot("expressive_dark")
     }
+
+    @Test
+    fun expressiveHasFamilyHoldToTalkAndFoldsAsYouScroll() {
+        val today = LocalDate.now().toString()
+        fun e(id: String, name: String, kcal: Float) = FoodEntry(id = id, foodName = name, mealTypeId = "lunch", mealName = "Lunch", quantity = 1f, unit = "bowl", calories = kcal, protein = 30f, carbs = 60f, fat = 20f, entryDate = today)
+        val backend = com.bytelog.app.testing.FakeFamily(
+            listOf(
+                com.bytelog.app.data.remote.FamilyMember("sam", "Sam Rivera", "sam@x.com", mapOf("can_manage_diary" to true)),
+                com.bytelog.app.data.remote.FamilyMember("kim", "Kim Lee", "kim@x.com", mapOf("can_view_reports" to true))
+            ),
+            mapOf("sam" to listOf(e("s1", "Burrito Bowl", 820f)), "kim" to listOf(e("k1", "Salad", 340f)))
+        )
+        val familyVm = com.bytelog.app.ui.viewmodel.FamilyViewModel(com.bytelog.app.data.family.FamilyRepository(backend, foodRepo))
+        compose.setContent {
+            ByteLogTheme(darkTheme = false, dynamicColor = false) {
+                SkinTheme(AppSkin.EXPRESSIVE, false, deviceColors = false) { ExpressiveHomeScreen(diaryVm, recipesVm, actions, null, null, familyVm) {} }
+            }
+        }
+        waitFor { diaryVm.dailySummary.value.totalCalories > 1000f && familyVm.state.value.today.size == 2 }
+        settle()
+
+        // Family today: tap a person for their day, + to add food straight into it (only for people who allow it)
+        shot("expressive_family_top")
+        // Scroll down like a thumb would: the family card rises into view
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performTouchInput { swipeUp(startY = bottom * 0.6f, endY = bottom * 0.4f) }
+        settle()
+        shot("expressive_family")
+        compose.onNodeWithText("820").assertExists()
+        compose.onNodeWithContentDescription("Add food for Sam Rivera").performClick()
+        compose.onNodeWithContentDescription("Add food for Kim Lee").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Open Kim Lee's day").performClick()
+        compose.onNodeWithText("Family today").performClick()
+        assertTrue(opened.toString(), opened.containsAll(listOf("member:sam:true", "member:kim:false", "family")))
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.3f) }
+        settle()
+
+        // Scrolled down: the date folds into a pill and the toolbar tucks into the FAB
+        compose.onNodeWithContentDescription("Back to top").assertExists()
+        compose.onNodeWithContentDescription("Search foods").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Hold to log by voice", substring = true).assertExists()
+        shot("expressive_scrolled")
+        compose.onNodeWithContentDescription("Back to top").performClick()
+        settle()
+        compose.onNodeWithContentDescription("Back to top").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Search foods").assertExists()
+
+        // Tap the FAB to search; hold it to talk
+        compose.onNodeWithContentDescription("Hold to log by voice", substring = true).performClick()
+        assertTrue(opened.any { it.startsWith("search:") })
+        compose.onNodeWithContentDescription("Hold to log by voice", substring = true)
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        settle()
+        compose.onNode(androidx.compose.ui.test.hasTestTag("voice-mic"), useUnmergedTree = true).assertExists()
+    }
+
 }

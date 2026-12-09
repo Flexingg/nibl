@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -326,7 +327,7 @@ private fun MacroDot(letter: String, grams: Float, color: Color) {
 
 /** One family member's diary: a day at a time, their goals, the week, and a button to copy a meal to your own diary. */
 @Composable
-fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit) {
+fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit, startAdding: Boolean = false) {
     val s by viewModel.state.collectAsState()
     val cs = MaterialTheme.colorScheme
     val x = LocalByteExtraColors.current
@@ -337,8 +338,8 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit) {
     val day = s.day
     val isToday = s.date == LocalDate.now().toString()
     val picker by viewModel.picker.collectAsState()
-    var adding by remember { mutableStateOf(false) }
-    if (adding && member != null) {
+    var adding by rememberSaveable { mutableStateOf(startAdding) }
+    if (adding && member != null && member.canWriteDiary) {
         LogForMemberSheet(
             member = member, picker = picker, onSearch = viewModel::searchLibrary,
             onAdd = { food, servings, meal ->
