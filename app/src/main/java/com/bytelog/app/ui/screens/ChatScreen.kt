@@ -170,7 +170,12 @@ fun ChatScreen(
             containerColor = ByteSurfaceDark,
             title = { Text(if (action.items.size > 1) "Allow these changes?" else "Allow this change?", color = ByteCream, fontWeight = FontWeight.Bold) },
             text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                  if (action.cards.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        action.cards.forEach { ChangeCardView(it) }
+                    }
+                  } else {
                     Text(action.summary, color = ByteCream, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     if (action.items.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
@@ -186,7 +191,8 @@ fun ChatScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(action.argsPreview, color = ByteCreamMuted, fontSize = 12.sp)
                     }
-                    Spacer(Modifier.height(8.dp))
+                  }
+                    Spacer(Modifier.height(10.dp))
                     Text(action.note ?: "The assistant wants to change your data.", color = ByteCreamMuted, fontSize = 12.sp)
                 }
             },
@@ -1012,5 +1018,57 @@ fun ThinkingIndicator(status: String? = null, partialAnswer: String? = null) {
                 )
             }
         }
+    }
+}
+
+/** One change the assistant asks to make: what it does, the food, its amount, where it goes, and its macros. */
+@Composable
+internal fun ChangeCardView(card: com.bytelog.app.research.ChangeCard) {
+    val cs = MaterialTheme.colorScheme
+    val accent = if (card.destructive) cs.error else ByteTomato
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ByteCream.copy(alpha = 0.06f))
+            .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(18.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(card.verb.uppercase(), color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, modifier = Modifier.weight(1f))
+            card.where?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = ByteCream, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(accent.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 3.dp))
+            }
+        }
+        Text(card.title, color = ByteCream, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        card.detail?.takeIf { it.isNotBlank() }?.let { Text(it, color = ByteCreamMuted, fontSize = 13.sp) }
+        if (card.calories != null || card.protein != null) {
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                card.calories?.let {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("${kotlin.math.round(it).toInt()}", color = ByteCream, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(" kcal", color = ByteCreamMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 3.dp))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                MacroPill("P", card.protein, com.bytelog.app.ui.theme.MacroProtein)
+                MacroPill("C", card.carbs, com.bytelog.app.ui.theme.MacroCarbs)
+                MacroPill("F", card.fat, com.bytelog.app.ui.theme.MacroFat)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MacroPill(letter: String, grams: Float?, color: androidx.compose.ui.graphics.Color) {
+    if (grams == null) return
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(letter, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(4.dp))
+        val g = if (grams < 10f && grams != kotlin.math.round(grams)) "%.1f".format(grams) else "${kotlin.math.round(grams).toInt()}"
+        Text("$g g", color = ByteCream, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }

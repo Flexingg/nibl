@@ -15,7 +15,9 @@ data class PendingAction(
     val summary: String,
     val argsPreview: String,
     val note: String? = null,
-    val items: List<String> = emptyList()
+    val items: List<String> = emptyList(),
+    /** Each change as a card (food, amount, meal, macros), when the tools could describe it. */
+    val cards: List<ChangeCard> = emptyList(),
 )
 
 data class ResearchResult(
@@ -231,8 +233,18 @@ class ResearchAgent(
         if (isRecipeTool(call.name)) recipeTools!!.approvalLines(call.name, call.args).joinToString("; ")
         else ToolCatalog.humanize(call.name, call.args, today()).first
 
-    /** The approval shown for [calls]: one change, or a list of them. */
-    private fun approvalFor(calls: List<ToolCall>): PendingAction {
+    /** The approval shown for [calls]: one change, or a list of them, with a card for each the tools can describe. */
+    private suspend fun approvalFor(calls: List<ToolCall>): PendingAction {
+        val cards = calls.map { c -> if (isRecipeTool(c.name)) null else runCatching { data.describeChange(c.name, c.args) }.getOrNull() }
+        if (cards.isNotEmpty() && cards.all { it != null }) {
+            val list = cards.filterNotNull()
+            return if (list.size == 1) PendingAction(calls.single().name, list.single().line(), "", cards = list)
+            else PendingAction(calls.joinToString(",") { it.name }, "Make these ${list.size} changes?", "", items = list.map { it.line() }, cards = list)
+        }
+        return plainApprovalFor(calls)
+    }
+
+    private fun plainApprovalFor(calls: List<ToolCall>): PendingAction {
         if (calls.size == 1) {
             val c = calls.single()
             if (isRecipeTool(c.name)) {

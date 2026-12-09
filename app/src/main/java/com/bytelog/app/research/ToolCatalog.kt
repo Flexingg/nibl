@@ -76,7 +76,7 @@ object ToolCatalog {
         if (d == Math.floor(d) && kotlin.math.abs(d) < 1e9) d.toLong().toString() else "%.1f".format(java.util.Locale.US, d).trimEnd('0').trimEnd('.')
     } ?: raw
 
-    private fun dayLabel(raw: String, today: java.time.LocalDate): String {
+    fun dayLabel(raw: String, today: java.time.LocalDate): String {
         val day = runCatching { java.time.LocalDate.parse(raw.take(10)) }.getOrNull() ?: return raw
         return when (day) {
             today -> "today"

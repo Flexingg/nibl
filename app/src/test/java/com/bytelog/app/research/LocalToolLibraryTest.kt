@@ -150,4 +150,31 @@ class LocalToolLibraryTest {
         assertEquals("Yogurt, Greek, plain", hits.first().item)
         assertFalse(hits.any { it.item == "Ice cream" })
     }
+
+    @Test fun approvalCardsShowTheFoodNotItsId() = runBlocking {
+        val log = tools.describeChange("salt_manage_food", args("action" to "log_food", "food_id" to "bowl", "quantity" to 2, "meal" to "lunch", "date" to day.toString()))!!
+        assertEquals("Log", log.verb)
+        assertEquals("Burrito Bowl", log.title)
+        assertEquals("2 bowls", log.detail)
+        assertEquals("Lunch · today", log.where)
+        assertEquals(1300f, log.calories!!, 0.01f)
+        assertEquals(80f, log.protein!!, 0.01f)
+        assertTrue(log.line(), log.line().startsWith("Log: Burrito Bowl"))
+
+        val kept = tools.describeChange("salt_manage_food", args("action" to "log_food", "food_id" to "off_123"))!!
+        assertEquals("Fairlife · 1 serving (414 ml)", kept.detail)
+
+        val forSam = tools.describeChange("salt_manage_family", args("action" to "log_for_member", "member" to "sam", "food_name" to "scrambled eggs", "quantity" to 1.5))!!
+        assertEquals("Log for Sam", forSam.verb)
+        assertEquals("Eggs, scrambled", forSam.title)
+        assertEquals(225f, forSam.calories!!, 0.01f)
+
+        val made = tools.describeChange("salt_manage_food", args("action" to "create_food", "name" to "Peanut butter ball", "serving_size" to 1, "serving_unit" to "ball", "calories" to 95, "protein" to 3))!!
+        assertEquals("New food", made.verb)
+        assertEquals("per 1 ball", made.detail)
+
+        val gone = tools.describeChange("salt_manage_food", args("action" to "delete_food", "food_id" to "eggs"))!!
+        assertTrue(gone.destructive)
+        assertEquals(null, tools.describeChange("salt_manage_food", args("action" to "log_food", "food_id" to "nope")))
+    }
 }

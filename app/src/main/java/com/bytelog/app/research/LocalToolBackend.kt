@@ -141,6 +141,126 @@ class LocalToolBackend(
         ToolOutput(text, false)
     }.recoverCatching { ToolOutput(it.message ?: "The tool failed.", true) }
 
+    // ----- approval cards ----------------------------------------------------------------------------------------------
+
+    override suspend fun describeChange(name: String, args: JsonObject): ChangeCard? = runCatching {
+        val action = args.s("action")?.lowercase()
+        val where = listOfNotNull(
+            args.s("meal")?.replaceFirstChar { it.titlecase() },
+            ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today()),
+        ).joinToString(" · ")
+        when (name) {
+            FOOD.name -> when (action) {
+                "log_food" -> savedFood(args)?.let { f -> logCard("Log", f, args, where) }
+                "create_food" -> ChangeCard(
+                    "New food", args.s("name") ?: return@runCatching null,
+                    listOfNotNull(args.s("brand"), "per ${num(args.d("serving_size") ?: 100.0)} ${args.s("serving_unit") ?: "g"}").joinToString(" · "),
+                    calories = args.d("calories")?.toFloat(), protein = args.d("protein")?.toFloat(),
+                    carbs = args.d("carbs")?.toFloat(), fat = args.d("fat")?.toFloat(),
+                )
+                "update_food" -> foodDao.getFoodById(args.s("food_id") ?: return@runCatching null)?.let { f ->
+                    val changed = listOf("name", "brand", "serving_size", "serving_unit", "calories", "protein", "carbs", "fat", "fiber")
+                        .filter { args[it] != null }
+                    ChangeCard(
+                        "Edit food", f.name, "Changes " + changed.joinToString(", ") { it.replace('_', ' ') }.ifEmpty { "nothing" },
+                        calories = args.d("calories")?.toFloat() ?: f.calories, protein = args.d("protein")?.toFloat() ?: f.protein,
+                        carbs = args.d("carbs")?.toFloat() ?: f.carbs, fat = args.d("fat")?.toFloat() ?: f.fat,
+                    )
+                }
+                "delete_food" -> foodDao.getFoodById(args.s("food_id") ?: return@runCatching null)?.let { f ->
+                    ChangeCard("Delete food", f.name, listOfNotNull(f.brand, "per ${num(f.servingSize)} ${f.servingUnit}").joinToString(" · "),
+                        calories = f.calories, protein = f.protein, carbs = f.carbs, fat = f.fat, destructive = true)
+                }
+                "toggle_favorite" -> foodDao.getFoodById(args.s("food_id") ?: return@runCatching null)?.let { f ->
+                    ChangeCard(if (args.b("favorite") ?: !f.isFavorite) "Favourite" else "Unfavourite", f.name, f.brand)
+                }
+                "update_entry", "delete_entry" -> entries.getEntryById(args.s("entry_id") ?: return@runCatching null)?.let { e ->
+                    val del = action == "delete_entry"
+                    val scale = if (del) 1f else args.d("quantity")?.let { it.toFloat() / e.quantity.coerceAtLeast(0.0001f) } ?: 1f
+                    val q = e.quantity * scale
+                    val meal = if (del) e.mealName else args.s("meal")?.replaceFirstChar { it.titlecase() } ?: e.mealName
+                    val day = if (del) e.entryDate else args.s("date") ?: e.entryDate
+                    ChangeCard(
+                        if (del) "Remove from diary" else "Change entry", e.foodName,
+                        listOfNotNull(e.brandName, amount(q, e.unit)).joinToString(" · "),
+                        "$meal · ${ToolCatalog.dayLabel(day, today())}",
+                        e.calories * scale, e.protein * scale, e.carbs * scale, e.fat * scale, destructive = del,
+                    )
+                }
+                else -> null
+            }
+            FAMILY.name -> if (action == "log_for_member") savedFood(args)?.let { f ->
+                logCard("Log for ${args.s("member")?.replaceFirstChar { it.titlecase() } ?: "family"}", f, args, where)
+            } else null
+            RECIPES.name -> {
+                val t = mealTemplateDao?.getTemplateById(args.s("recipe_id") ?: return@runCatching null)?.first() ?: return@runCatching null
+                val per = 1f / t.totalServings.coerceAtLeast(1f)
+                when (action) {
+                    "log_recipe" -> {
+                        val n = (args.d("servings") ?: args.d("quantity") ?: 1.0).toFloat()
+                        ChangeCard("Log recipe", t.name, "${num(n)} serving${if (n == 1f) "" else "s"} of ${num(t.totalServings)}",
+                            listOfNotNull(args.s("meal")?.replaceFirstChar { it.titlecase() } ?: "Dinner", ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today())).joinToString(" · "),
+                            t.calories * per * n, t.protein * per * n, t.carbs * per * n, t.fat * per * n)
+                    }
+                    "delete_recipe" -> ChangeCard("Delete recipe", t.name, "${num(t.totalServings)} servings", destructive = true)
+                    else -> null
+                }
+            }
+            BATCHES.name -> {
+                val b = mealPrep?.getBatch(args.s("batch_id") ?: return@runCatching null) ?: return@runCatching null
+                when (action) {
+                    "log_batch_portion" -> {
+                        val portions = args.d("portions")?.toFloat()
+                        val grams = args.d("grams")?.toFloat()
+                        val share = when {
+                            portions != null && b.portions != null -> portions / b.portions
+                            grams != null && b.cookedWeightG != null && b.cookedWeightG > 0f -> grams / b.cookedWeightG
+                            grams == null && b.portions != null -> 1f / b.portions
+                            else -> null
+                        }
+                        ChangeCard("Log from the ${b.location}", b.name,
+                            grams?.let { "${num(it)} g" } ?: "${num(portions ?: 1f)} portion${if ((portions ?: 1f) == 1f) "" else "s"}",
+                            listOfNotNull(args.s("meal")?.replaceFirstChar { it.titlecase() } ?: "Lunch", ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today())).joinToString(" · "),
+                            share?.let { b.calories * it }, share?.let { b.protein * it }, share?.let { b.carbs * it }, share?.let { b.fat * it })
+                    }
+                    "delete_batch" -> ChangeCard("Remove batch", b.name, "from the ${b.location}", destructive = true)
+                    else -> null
+                }
+            }
+            CHECKIN.name -> when (action) {
+                "log_weight" -> ChangeCard("Log weight", "${num(args.d("weight") ?: return@runCatching null)} ${args.s("unit") ?: settings.weightUnit.first()}",
+                    args.d("body_fat_percentage")?.let { "${num(it)}% body fat" }, ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today()))
+                "log_water" -> ChangeCard("Log water", args.d("ml")?.let { "${num(it)} ml" } ?: args.d("oz")?.let { "${num(it)} fl oz" } ?: return@runCatching null,
+                    where = ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today()))
+                else -> null
+            }
+            else -> null
+        }
+    }.getOrNull()
+
+    /** The saved food a log call means, from the phone only (no web lookups to draw a card). */
+    private suspend fun savedFood(args: JsonObject): FoodItem? =
+        args.s("food_id")?.let { foodDao.getFoodById(it) } ?: runCatching { foodFor(args) }.getOrNull()
+
+    private fun logCard(verb: String, f: FoodItem, args: JsonObject, where: String): ChangeCard {
+        val n = (args.d("quantity") ?: 1.0).toFloat()
+        val servings = if (n == 1f) "1 serving" else "${num(n)} servings"
+        val unit = f.servingUnit.trim()
+        val measured = unit.lowercase() in setOf("g", "ml", "oz", "fl oz", "kg", "l", "lb", "mg")
+        val amountText = when {
+            unit.lowercase() in setOf("serving", "servings") -> servings
+            // A food served one piece at a time reads as pieces: "1 ball", "2 bowls"
+            f.servingSize == 1f && !measured -> "${num(n)} " + if (n != 1f && unit.isNotEmpty() && !unit.endsWith("s")) unit + "s" else unit
+            else -> "$servings (${amount(n * f.servingSize, unit)})"
+        }
+        return ChangeCard(
+            verb, f.name, listOfNotNull(f.brand, amountText).joinToString(" · "),
+            where, f.calories * n, f.protein * n, f.carbs * n, f.fat * n,
+        )
+    }
+
+    private fun amount(q: Float, unit: String) = "${num(q)} $unit"
+
     // ----- food --------------------------------------------------------------------------------------------------------
 
     private fun FoodItem.line() = "id=$id · $name${brand?.let { " ($it)" }.orEmpty()} · per ${num(servingSize)} $servingUnit: " +
