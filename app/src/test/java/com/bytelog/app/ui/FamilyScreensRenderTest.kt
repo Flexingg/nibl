@@ -37,6 +37,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -55,6 +57,7 @@ class FamilyScreensRenderTest {
     private lateinit var db: ByteLogDatabase
     private lateinit var family: FamilyRepository
     private lateinit var food: FoodRepository
+    private lateinit var backend: com.bytelog.app.testing.FakeFamily
 
     @Before
     fun setUp() {
@@ -62,7 +65,7 @@ class FamilyScreensRenderTest {
             id = id, foodName = name, mealTypeId = meal.lowercase(), mealName = meal, quantity = qty, unit = unit,
             calories = kcal, protein = p, carbs = c, fat = f, entryDate = today
         )
-        val backend = com.bytelog.app.testing.FakeFamily(
+        backend = com.bytelog.app.testing.FakeFamily(
             listOf(
                 com.bytelog.app.data.remote.FamilyMember(sam, "Sam Rivera", "sam@x.com", mapOf("can_manage_diary" to true)),
                 com.bytelog.app.data.remote.FamilyMember(kim, "Kim Lee", "kim@x.com", mapOf("can_view_reports" to true))
@@ -121,6 +124,35 @@ class FamilyScreensRenderTest {
         waitFor { runCatching { kotlinx.coroutines.runBlocking { db.foodEntryDao().getEntriesForDateOnce(today) } }.getOrNull()?.size == 1 }
         val copied = kotlinx.coroutines.runBlocking { db.foodEntryDao().getEntriesForDateOnce(today) }.single()
         assertEquals("Chicken Burrito Bowl", copied.foodName)
+    }
+
+    @Test fun addsFoodFromMyLibraryStraightIntoTheirDiary() {
+        kotlinx.coroutines.runBlocking {
+            db.foodDao().insertFood(com.bytelog.app.data.local.model.FoodItem("chili", "Family Chili", servingSize = 1f, servingUnit = "bowl", calories = 520f, protein = 38f, useCount = 5))
+            db.foodDao().insertFood(com.bytelog.app.data.local.model.FoodItem("toast", "Sourdough Toast", servingSize = 1f, servingUnit = "slice", calories = 90f))
+        }
+        val vm = MemberViewModel(family, food, sam)
+        compose.setContent { ByteLogTheme(darkTheme = true) { MemberDiaryScreen(vm, {}) } }
+        waitFor { vm.state.value.day != null }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Add food for Sam Rivera").performClick()
+        compose.waitForIdle()
+        waitFor { vm.picker.value.results.size == 2 }
+        compose.onNodeWithTag("member-food-search").performTextInput("chili")
+        waitFor { vm.picker.value.results.map { it.id } == listOf("chili") }
+        compose.waitForIdle()
+        shot("family_add_for_member_search")
+        compose.onNodeWithText("Family Chili").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("More servings").performClick()
+        compose.waitForIdle()
+        shot("family_add_for_member_amount")
+        compose.onNodeWithText("Add to Sam Rivera's", substring = true).performClick()
+        waitFor { backend.sent.isNotEmpty() }
+        val (to, entry) = backend.sent.single()
+        assertEquals(sam, to)
+        assertEquals("Family Chili", entry.foodName)
+        assertEquals(780f, entry.calories, 0.01f)
     }
 
     @Test fun theShareSheetSplitsByPercentWithMyShareShrinking() {

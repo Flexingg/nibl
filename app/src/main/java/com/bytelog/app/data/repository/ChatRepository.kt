@@ -344,6 +344,13 @@ class ChatRepository(
                     append("- Left today: ${(kcal - eK).roundToInt()} kcal, protein ${(p - eP).roundToInt()} g, carbs ${(c - eC).roundToInt()} g, fat ${(f - eF).roundToInt()} g.\n")
                 }
             }
+            runCatching {
+                val usual = foodRepository.mostUsedFoods(40).filter { it.useCount > 0 || it.isFavorite }
+                if (usual.isNotEmpty()) {
+                    append("- Their library has ${foodRepository.libraryCount()} foods. The ones they log most (reuse these, don't recreate them): ")
+                    append(usual.joinToString("; ") { f -> f.name + (f.brand?.let { " ($it)" } ?: "") + " [food_id=${f.id}]" }).append(".\n")
+                }
+            }
         }.trim().ifEmpty { null }
     }
 

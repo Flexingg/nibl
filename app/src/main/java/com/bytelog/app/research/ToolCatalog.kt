@@ -15,7 +15,7 @@ object ToolCatalog {
     private val readActionPrefixes = listOf(
         "search", "lookup", "list", "get", "find", "read", "view", "show", "check", "calculate", "preview", "estimate", "compare", "query", "inspect"
     )
-    private val readToolPrefixes = listOf("salt_get_", "salt_list_", "salt_search_")
+    private val readToolPrefixes = listOf("salt_get_", "salt_list_", "salt_search_", "salt_browse_")
 
     /** True when the call can only read data. Anything unrecognised counts as a write. */
     fun isRead(toolName: String, args: JsonObject): Boolean {

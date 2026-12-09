@@ -173,7 +173,7 @@ class ByteLogApplication : Application() {
 
     val familyRepository by lazy {
         com.bytelog.app.data.family.FamilyRepository(
-            com.bytelog.app.cloud.CloudFlavor.familyBackend(accountManager), foodRepository
+            com.bytelog.app.cloud.CloudFlavor.familyBackend(accountManager), foodRepository, database.mealTemplateDao()
         )
     }
 
@@ -217,6 +217,7 @@ class ByteLogApplication : Application() {
                 caffeine = caffeineRepository,
                 mealPrep = mealPrepRepository,
                 healthSync = healthConnectExtendedSync,
+                family = familyRepository,
             ),
             appName = getString(R.string.app_name),
             historyFile = java.io.File(filesDir, "assistant_chat.json"),

@@ -354,10 +354,14 @@ class ResearchAgent(
         append("- For anything about the user's own history, foods, goals or diary, use their data first, not the web.\n")
         append("- For numbers from the web, name the source and say when something is an estimate. Give nutrition per serving.\n")
         if (hasDataTools) {
-            append("- To log food: first search the user's library for it (search_food) and reuse a match. Otherwise create it (create_food) with the nutrition per ONE serving and the serving size and unit, then log it.\n")
+            append("- The user's food library is theirs to reuse: every food they've made, kept or synced from family, plus their recipes and meal-prep batches. ")
+            append("To log food: ALWAYS search it first with salt_search_foods (try a shorter name or other words if nothing comes up, or read salt_browse_library). ")
+            append("When the library has the food, even under a slightly different name or brand, log that food_id (or log_recipe / log_batch_portion). ")
+            append("Never create a food the library already has. Only when nothing saved fits, create it (salt_manage_food create_food) with the nutrition per ONE serving and the serving size and unit, then log it.\n")
             append("  Log by servings of that food. If the user ate a different amount, convert it to servings of the food's own serving size (for example 200 g of a food whose serving is 100 g is quantity 2).\n")
             append("  Say the meal and date when you log. Default to today, and to the meal that fits the user's local time when they don't say. Afterwards tell the user exactly what was logged: food, amount, meal, calories and macros.\n")
             append("  When logging several foods, send all the log calls together in one step: the user approves them in one go.\n")
+            append("- To log food for someone in the user's family (\"log a banana for Sam\"), use salt_manage_family log_for_member with a food from the user's library, found the same way.\n")
             append("- Earlier answers may end with a note of what you did then (tools, ids). Use those ids for follow-ups such as \"make that 2 servings\" or \"delete it\" instead of searching again.\n")
             append("- Only change the user's data when they asked for it. Never delete or edit anything you weren't asked to.\n")
         }

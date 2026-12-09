@@ -87,6 +87,10 @@ interface FoodDao {
     @Query("SELECT COUNT(*) FROM foods")
     suspend fun getCount(): Int
 
+    /** The whole library a page at a time, most used first (favourites ahead), for the assistant to read through. */
+    @Query("SELECT * FROM foods ORDER BY isFavorite DESC, useCount DESC, lastUsedAt DESC, name COLLATE NOCASE LIMIT :limit OFFSET :offset")
+    suspend fun pageFoods(limit: Int, offset: Int): List<FoodItem>
+
     @Query("DELETE FROM foods")
     suspend fun clearAllFoods()
 

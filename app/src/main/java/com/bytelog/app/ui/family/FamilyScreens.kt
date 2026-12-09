@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
@@ -335,6 +336,18 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit) {
     val member = s.member
     val day = s.day
     val isToday = s.date == LocalDate.now().toString()
+    val picker by viewModel.picker.collectAsState()
+    var adding by remember { mutableStateOf(false) }
+    if (adding && member != null) {
+        LogForMemberSheet(
+            member = member, picker = picker, onSearch = viewModel::searchLibrary,
+            onAdd = { food, servings, meal ->
+                adding = false
+                viewModel.logForThem(food, servings, meal) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+            },
+            onDismiss = { adding = false },
+        )
+    }
 
     Scaffold(
         modifier = Modifier.fluidBackdrop(),
@@ -365,6 +378,15 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit) {
                     }
                 }
             }
+            if (member?.canWriteDiary == true) item(key = "add-for-them") {
+                MorphButton({ adding = true }, Modifier.fillMaxWidth().height(52.dp), cs.primary, description = "Add food for ${member.displayName}") {
+                    Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Add, null, tint = cs.onPrimary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add food for ${member.displayName}", color = cs.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             when {
                 s.loading && day == null -> item(key = "loading") {
                     Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { LoadingSpinner(Modifier.size(32.dp)) }
@@ -377,13 +399,13 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit) {
                 }
                 day != null -> {
                     item(key = "totals") { DayTotals(day, x.protein, x.carbs, x.fat) }
-                    if (member?.permissions?.get("can_use_foods") == true) {
+                    if (member?.canUseFoods == true) {
                         item(key = "import-foods") {
                             androidx.compose.material3.OutlinedButton(
                                 onClick = { viewModel.importTheirFoods { msg -> scope.launch { snackbar.showSnackbar(msg) } } },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Sync ${member.displayName}'s foods & recipes to my library")
+                                Text("Sync ${member.displayName}'s foods & recipes now")
                             }
                         }
                     }
@@ -622,10 +644,18 @@ private fun Cor925FriendsCard(s: com.bytelog.app.ui.viewmodel.FamilyState, viewM
                             Text(if (g.family) "Remove from Family" else "Add to Family", fontSize = 12.sp)
                         }
                     }
-                    GrantToggle("See all my diary", g.viewDiary) { viewModel.updateSaltGrants(friend.uid, g.copy(viewDiary = it)) }
-                    GrantToggle("Edit my diary", g.editDiary) { viewModel.updateSaltGrants(friend.uid, g.copy(editDiary = it, viewDiary = if (it) true else g.viewDiary)) }
-                    GrantToggle("Split meals with me", g.splitMeals) { viewModel.updateSaltGrants(friend.uid, g.copy(splitMeals = it)) }
-                    GrantToggle("Use my foods, meals & recipes", g.foods) { viewModel.updateSaltGrants(friend.uid, g.copy(foods = it)) }
+                    if (g.family) {
+                        // Family shares everything; the single switches are for friends
+                        Text(
+                            "Sees and adds to your diary, splits meals with you, and has your whole food library, meals & recipes.",
+                            color = cs.onSurfaceVariant, fontSize = 12.5.sp,
+                        )
+                    } else {
+                        GrantToggle("See all my diary", g.viewDiary) { viewModel.updateSaltGrants(friend.uid, g.copy(viewDiary = it)) }
+                        GrantToggle("Edit my diary", g.editDiary) { viewModel.updateSaltGrants(friend.uid, g.copy(editDiary = it, viewDiary = if (it) true else g.viewDiary)) }
+                        GrantToggle("Split meals with me", g.splitMeals) { viewModel.updateSaltGrants(friend.uid, g.copy(splitMeals = it)) }
+                        GrantToggle("Use my foods, meals & recipes", g.foods) { viewModel.updateSaltGrants(friend.uid, g.copy(foods = it)) }
+                    }
                 }
             }
         }

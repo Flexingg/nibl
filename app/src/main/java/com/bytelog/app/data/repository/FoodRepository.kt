@@ -137,6 +137,20 @@ class FoodRepository(
         return foodDao.searchFoodsByToken(words[0], words.getOrElse(1) { words[0] }, words.getOrElse(2) { words[0] }, 300).first()
     }
 
+    /** The foods the user logs most (favourites first), for the assistant to know what's in the library. */
+    suspend fun mostUsedFoods(limit: Int): List<FoodItem> = withContext(Dispatchers.IO) { foodDao.pageFoods(limit, 0) }
+
+    /** Saved foods with these ids (those that exist). */
+    suspend fun localFoodsByIds(ids: List<String>): List<FoodItem> = withContext(Dispatchers.IO) {
+        ids.distinct().chunked(500).flatMap { foodDao.getFoodsByIds(it) }
+    }
+
+    /** Saved foods with exactly this name (any case). */
+    suspend fun foodsNamed(name: String): List<FoodItem> = withContext(Dispatchers.IO) { foodDao.getFoodsNamed(name) }
+
+    /** How many foods the library holds. */
+    suspend fun libraryCount(): Int = withContext(Dispatchers.IO) { foodDao.getCount() }
+
     suspend fun rememberFood(food: FoodItem) = withContext(Dispatchers.IO) {
         cacheFoods(listOf(food))
     }

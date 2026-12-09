@@ -153,6 +153,12 @@ data class FamilyMember(
     /** Can add and change things in their diary (needed to share a meal with them). */
     val canWriteDiary: Boolean get() = permissions["can_manage_diary"] == true
 
+    /** In the user's family: family members share everything (diary, adding food, foods & recipes). */
+    val isFamily: Boolean get() = permissions["is_family"] == true
+
+    /** The user may use their foods, meals and recipes (always for family). */
+    val canUseFoods: Boolean get() = isFamily || permissions["can_use_foods"] == true
+
     /** Can read their diary. Allowed with diary management or report viewing. */
     val canViewDiary: Boolean get() = canWriteDiary || permissions["can_view_reports"] == true
 }
