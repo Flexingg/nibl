@@ -187,17 +187,47 @@ class FoodRepository(
 
     /**
      * A food opened for editing: [food] as it reads now. [owned] foods (made on this phone) are edited in place; a
-     * product kept from search becomes the user's own copy.
+     * product kept from search becomes the user's own copy. [aliases] are other ids the diary logged this food under
+     * (an entry whose food isn't in the library any more, or never was): saving gathers those entries onto the food.
+     * [logged] is how many diary entries a save can update.
      */
-    data class EditableFood(val local: FoodItem?, val food: LibraryFood?, val owned: Boolean) {
+    data class EditableFood(
+        val local: FoodItem?, val food: LibraryFood?, val owned: Boolean,
+        val aliases: Set<String> = emptySet(), val logged: Int = 0
+    ) {
         val name get() = food?.name ?: local?.name.orEmpty()
     }
 
+    /**
+     * Opens a food for editing. Diary entries can point at a food the library doesn't hold (logged from the fridge,
+     * by family or the assistant, or kept from an old copy), so when the id isn't in the library this finds the
+     * entry it came from: a library food of the same name and brand opens in its place, and failing that the food
+     * is rebuilt from the entry (its amount as the serving) so it can be saved as the user's own.
+     */
     suspend fun loadFoodForEditing(foodId: String): Result<EditableFood> = withContext(Dispatchers.IO) {
-        val local = foodDao.getFoodById(foodId)
-        // Every food on the phone is the user's to edit: their own in place, a product from search as their copy
-        if (local == null) Result.failure(IllegalStateException("Food not found"))
-        else Result.success(EditableFood(local, local.toLibraryFood(), owned = isOwnFood(local.id)))
+        foodDao.getFoodById(foodId)?.let { local ->
+            return@withContext Result.success(EditableFood(local, local.toLibraryFood(), owned = isOwnFood(local.id), logged = instancesOf(local, emptySet()).size))
+        }
+        val entry = foodEntryDao.latestEntryOf(foodId)
+            ?: return@withContext Result.failure(IllegalStateException("This food isn't in your library or diary any more"))
+        val aliases = setOfNotNull(foodId, entry.foodId)
+        val match = foodDao.getFoodsNamed(entry.foodName)
+            .filter { (it.brand.orEmpty()).equals(entry.brandName.orEmpty(), ignoreCase = true) }
+            .maxByOrNull { it.useCount }
+        if (match != null) {
+            return@withContext Result.success(
+                EditableFood(match, match.toLibraryFood(), owned = isOwnFood(match.id), aliases = aliases, logged = instancesOf(match, aliases).size)
+            )
+        }
+        val q = entry.quantity.takeIf { it > 0f } ?: 1f
+        val rebuilt = FoodItem(
+            id = foodId, name = entry.foodName, brand = entry.brandName,
+            servingSize = q, servingUnit = entry.unit.ifBlank { "serving" },
+            calories = entry.calories, protein = entry.protein, carbs = entry.carbs, fat = entry.fat
+        )
+        Result.success(
+            EditableFood(null, rebuilt.toLibraryFood().copy(isCustom = true), owned = false, aliases = aliases, logged = instancesOf(rebuilt, aliases).size)
+        )
     }
 
     suspend fun getLocalFood(id: String): FoodItem? = withContext(Dispatchers.IO) { foodDao.getFoodById(id) }
@@ -207,15 +237,34 @@ class FoodRepository(
         withContext(Dispatchers.IO) { Result.success(foodDao.getOwnFoods(search.trim()).map { it.toLibraryFood() }) }
 
     /**
-     * Saves an edit. The user's own food is changed in place (and, if asked, their past diary entries of it are
-     * rewritten); a product kept from search (Open Food Facts, USDA) becomes their own copy, which takes the
-     * product's place (its past entries point at the copy). Returns the food as now stored.
+     * Every diary entry of [food]: those pointing at it or at one of its [aliases], plus those logged under its name
+     * and brand whose own food is gone from the library (or that were logged without one). Entries of a different
+     * food that happens to share the name are left alone.
+     */
+    private suspend fun instancesOf(food: FoodItem, aliases: Set<String>): List<FoodEntry> {
+        val ids = aliases + food.id
+        val linked = ids.flatMap { foodEntryDao.getEntriesForFood(it) }
+        val named = foodEntryDao.getEntriesNamed(food.name).filter { e ->
+            e.brandName.orEmpty().equals(food.brand.orEmpty(), ignoreCase = true) &&
+                (e.foodId == null || e.foodId in ids || foodDao.getFoodById(e.foodId) == null)
+        }
+        return (linked + named).distinctBy { it.id }
+    }
+
+    /**
+     * Saves an edit. The user's own food is changed in place; a product kept from search (Open Food Facts, USDA), or
+     * a food rebuilt from a diary entry, becomes their own copy. Either way every diary entry of it (see
+     * [instancesOf]) then points at the saved food, and with [updatePastEntries] takes its new name and nutrition at
+     * the amount logged. Returns the food as now stored.
      */
     suspend fun saveFoodEdit(
         original: EditableFood, name: String, brand: String?, barcode: String?, nutrients: FoodNutrients, updatePastEntries: Boolean
     ): Result<FoodItem> = withContext(Dispatchers.IO) { runCatching {
         val base = original.local
         val inPlace = base != null && original.owned
+        // Entries of the food as it was, found before the name changes
+        val before = original.food?.toFoodItem(base) ?: base
+        val instances = before?.let { instancesOf(it, original.aliases) }.orEmpty()
         val edited = (base ?: FoodItem(id = UUID.randomUUID().toString(), name = name)).copy(
             id = if (inPlace) base!!.id else UUID.randomUUID().toString(),
             name = name, brand = brand?.ifBlank { null }, barcode = barcode?.ifBlank { null },
@@ -224,11 +273,18 @@ class FoodRepository(
             fiber = nutrients.fiber ?: 0f
         )
         foodDao.insertFood(edited)
-        if (base != null && base.id != edited.id) {
-            foodEntryDao.relinkFood(base.id, edited.id)
-            foodDao.deleteFood(base.id)
+        if (base != null && base.id != edited.id) foodDao.deleteFood(base.id)
+        instances.forEach { e ->
+            val linked = e.copy(foodId = edited.id)
+            foodEntryDao.updateEntry(
+                if (!updatePastEntries) linked
+                else linked.copy(
+                    foodName = edited.name, brandName = edited.brand,
+                    calories = edited.caloriesFor(e.quantity, e.unit), protein = edited.proteinFor(e.quantity, e.unit),
+                    carbs = edited.carbsFor(e.quantity, e.unit), fat = edited.fatFor(e.quantity, e.unit)
+                )
+            )
         }
-        if (updatePastEntries) rewriteLocalEntries(edited)
         edited
     } }
 
@@ -240,19 +296,6 @@ class FoodRepository(
         nutrients = FoodNutrients(servingSize, servingUnit, calories, protein, carbs, fat, fiber?.takeIf { it > 0f }),
         households = com.bytelog.app.recipes.HouseholdServings.decode(householdServings)
     )
-
-    /** Past entries of [food] on the phone take its new name and nutrition, keeping their amounts. */
-    private suspend fun rewriteLocalEntries(food: FoodItem) {
-        foodEntryDao.getEntriesForFood(food.id).forEach { e ->
-            foodEntryDao.updateEntry(
-                e.copy(
-                    foodName = food.name, brandName = food.brand,
-                    calories = food.caloriesFor(e.quantity, e.unit), protein = food.proteinFor(e.quantity, e.unit),
-                    carbs = food.carbsFor(e.quantity, e.unit), fat = food.fatFor(e.quantity, e.unit)
-                )
-            )
-        }
-    }
 
     /** Hides a food from search, or deletes it from the library (diary entries are kept either way). */
     suspend fun deleteFood(foodId: String, hideOnly: Boolean): Result<Unit> = withContext(Dispatchers.IO) {

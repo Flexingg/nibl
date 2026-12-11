@@ -100,7 +100,8 @@ data class FoodEditorState(
     val food: FoodRepository.EditableFood? = null,
     val form: FoodForm = FoodForm(),
     val original: FoodForm = FoodForm(),
-    val updatePastEntries: Boolean = false,
+    /** Edits reach every diary entry of the food unless turned off. */
+    val updatePastEntries: Boolean = true,
     val saving: Boolean = false,
     val saveError: String? = null,
     /** Set once saved or deleted: the food as stored now (null after a delete). */
@@ -205,7 +206,7 @@ class FoodEditorViewModel(
                 brand = f.brand.trim().ifBlank { null },
                 barcode = f.barcode.trim().ifBlank { null },
                 nutrients = f.nutrients(),
-                updatePastEntries = s.owned && s.updatePastEntries
+                updatePastEntries = s.updatePastEntries
             ).onSuccess { saved ->
                 _state.update { it.copy(saving = false, finished = true, savedFood = saved) }
             }.onFailure { e ->
