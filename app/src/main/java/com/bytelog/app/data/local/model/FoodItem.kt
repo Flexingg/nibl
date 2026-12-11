@@ -34,8 +34,25 @@ data class FoodItem(
     val lastUsedAt: Long = System.currentTimeMillis(),
     val mealTypeAffinity: String? = null, // e.g. "breakfast", "dinner"
     /** Household measures of the food ("cookie|0.5|2"), see [com.bytelog.app.recipes.HouseholdServings]. */
-    val householdServings: String? = null
+    val householdServings: String? = null,
+    // Label details kept with the food (null: not recorded)
+    val sugars: Float? = null,
+    val saturatedFat: Float? = null,
+    /** mg */
+    val sodium: Float? = null,
+    /** mg */
+    val cholesterol: Float? = null,
+    /** mg */
+    val potassium: Float? = null,
+    /** More barcodes for the same food (other sizes, multipacks), comma-separated. */
+    val extraBarcodes: String? = null,
+    val notes: String? = null,
+    /** A photo of the food, as a file on this phone (not synced: the file isn't on other devices). */
+    val imagePath: String? = null
 ) {
+    /** Every barcode the food answers to. */
+    val allBarcodes: List<String> get() = (listOfNotNull(barcode) + extraBarcodes.orEmpty().split(',')).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
     /**
      * Ratio of [quantity] [unit] to this food's reference serving, converting units
      * (oz → g, cup → ml, …) where possible. "1 serving" means one reference serving.

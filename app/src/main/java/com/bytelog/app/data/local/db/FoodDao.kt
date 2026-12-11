@@ -46,7 +46,8 @@ interface FoodDao {
     """)
     fun getSuggestedFoodsForMeal(affinity: String, limit: Int = 20): Flow<List<FoodItem>>
 
-    @Query("SELECT * FROM foods WHERE barcode = :barcode LIMIT 1")
+    /** The food with this barcode, as its main one or one of its extra barcodes. */
+    @Query("SELECT * FROM foods WHERE barcode = :barcode OR (',' || REPLACE(IFNULL(extraBarcodes, ''), ' ', '') || ',') LIKE '%,' || :barcode || ',%' ORDER BY barcode = :barcode DESC LIMIT 1")
     suspend fun getFoodByBarcode(barcode: String): FoodItem?
 
     @Query("SELECT * FROM foods WHERE id IN (:ids)")

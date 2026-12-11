@@ -118,6 +118,10 @@ fun MyFoodsScreen(viewModel: MyFoodsViewModel, onBack: () -> Unit, onOpenFood: (
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (!food.imagePath.isNullOrBlank()) {
+                                FoodThumb(food.imagePath, 44.dp)
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+                            }
                             Column(Modifier.weight(1f)) {
                                 Text(food.name, color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(

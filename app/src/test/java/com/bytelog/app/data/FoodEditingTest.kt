@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.bytelog.app.data.local.db.ByteLogDatabase
@@ -212,6 +213,67 @@ class FoodEditingTest {
 
     @Test fun nothingAnywhereSaysSo() = runBlocking {
         assertTrue(repo.loadFoodForEditing("nope").exceptionOrNull()!!.message!!.contains("isn't in your library"))
+    }
+
+    /** Other servings, more barcodes, notes, label details and a photo all stay with the food. */
+    @Test fun everythingAboutAFoodIsSavedAndComesBack() = runBlocking {
+        val f = repo.loadFoodForEditing("oats").getOrThrow()
+        val photo = java.io.File.createTempFile("oats", ".jpg").apply { writeText("jpeg") }
+        val form = FoodForm.from(f.food!!).copy(
+            sugars = "1", sodium = "5",
+            servings = listOf(com.bytelog.app.ui.viewmodel.ServingRow("cup", "80", "0.5")),
+            extraBarcodes = listOf("0099887766554"), notes = "Steel-cut, from the co-op", imagePath = photo.absolutePath
+        )
+        assertNull(form.problem)
+        assertEquals(300f, form.caloriesPer(form.servings.single())!!, 0.01f)   // 80 g at 150 kcal / 40 g
+        repo.saveFoodEdit(f, form.name, form.brand, "", form.nutrients(), updatePastEntries = false, details = form.details()).getOrThrow()
+
+        val stored = db.foodDao().getFoodById("oats")!!
+        assertEquals(1f, stored.sugars)
+        assertEquals(5f, stored.sodium)
+        assertEquals(600f, stored.caloriesFor(2f, "cup"), 0.01f)   // household measure is used when logging
+        assertEquals("oats", db.foodDao().getFoodByBarcode("0099887766554")!!.id)
+        assertEquals(photo.absolutePath, stored.imagePath)
+
+        val again = FoodForm.from(repo.loadFoodForEditing("oats").getOrThrow().food!!)
+        assertEquals(listOf(com.bytelog.app.ui.viewmodel.ServingRow("cup", "80", "0.5")), again.servings)
+        assertEquals(listOf("0099887766554"), again.extraBarcodes)
+        assertEquals("Steel-cut, from the co-op", again.notes)
+        assertEquals("1", again.sugars)
+
+        // Removing the photo deletes its file
+        val f2 = repo.loadFoodForEditing("oats").getOrThrow()
+        repo.saveFoodEdit(f2, "Rolled Oats", "Acme", null, f2.food!!.nutrients, false, details = again.copy(imagePath = null).details()).getOrThrow()
+        assertFalse(photo.exists())
+    }
+
+    @Test fun servingRowsAreChecked() {
+        val ok = FoodForm(name = "Bread", servingSize = "100", servingUnit = "g", calories = "250")
+        assertEquals("Each extra serving needs a name and an amount", ok.copy(servings = listOf(com.bytelog.app.ui.viewmodel.ServingRow("slice", ""))).problem)
+        assertEquals("Two servings have the same name", ok.copy(servings = listOf(com.bytelog.app.ui.viewmodel.ServingRow("G", "5"))).problem)
+        val slice = ok.copy(servings = listOf(com.bytelog.app.ui.viewmodel.ServingRow("slice", "30", "2")))
+        assertNull(slice.problem)
+        val h = slice.details().households.single()
+        assertEquals(0.3f, h.perUnit, 0.0001f)
+        assertEquals(2f, h.quantity)
+    }
+
+    @Test fun editorAddsAServingSize() {
+        val vm = FoodEditorViewModel(repo, "oats")
+        var finished: FoodItem? = null
+        compose.setContent { ByteLogTheme(darkTheme = false) { FoodEditorScreen(vm, {}, { finished = it }) } }
+        waitFor { !vm.state.value.loading }
+        compose.onNodeWithText("+ cup").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Amount in one cup").performTextReplacement("80")
+        compose.waitForIdle()
+        compose.onNodeWithText("300 kcal each").assertExists()
+        compose.onNodeWithContentDescription("Scan a barcode").assertExists()
+        compose.onNodeWithContentDescription("Take a photo").assertExists()
+        shot("food_editor_servings")
+        compose.onNodeWithText("Save").performClick()
+        waitFor { compose.waitForIdle(); finished != null }
+        assertEquals(2f, runBlocking { db.foodDao().getFoodById("oats") }!!.servingRatio(1f, "cup"), 0.001f)
     }
 
     private fun waitFor(timeoutMs: Long = 30_000, condition: () -> Boolean) {

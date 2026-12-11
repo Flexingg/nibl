@@ -1,5 +1,12 @@
 package com.bytelog.app.ui.foods
 
+import com.bytelog.app.ui.viewmodel.ServingRow
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.graphics.Color
 import com.bytelog.app.ui.theme.fluidBackdrop
@@ -83,6 +90,9 @@ import kotlinx.coroutines.launch
 
 private val COMMON_UNITS = listOf("g", "ml", "oz", "cup", "tbsp", "tsp", "piece", "slice", "serving")
 
+/** Measures people often log a food by, offered as one-tap rows. */
+private val SERVING_IDEAS = listOf("slice", "piece", "cup", "tbsp", "tsp", "scoop", "bowl", "plate", "bar", "can", "bottle", "packet", "small", "medium", "large")
+
 /**
  * Edit a food in the library: name, brand, barcode, its serving and the nutrition for that serving.
  * A product kept from search (Open Food Facts, USDA) is saved as the user's own copy.
@@ -99,6 +109,15 @@ fun FoodEditorScreen(
     val scroll = rememberScrollState()
     var showMore by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var cameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        cameraUri?.takeIf { ok }?.let { viewModel.setPhoto(context, it) }
+    }
+    val gallery = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let { viewModel.setPhoto(context, it) }
+    }
 
     LaunchedEffect(s.finished) { if (s.finished) onFinished(s.savedFood) }
     // Open the extra nutrients when the food already has some
@@ -186,10 +205,52 @@ fun FoodEditorScreen(
                     Banner("This food came from an online database and isn't in your library yet. Saving adds your edited version to it.")
                 }
 
+                FoodPhotoCard(
+                    path = f.imagePath,
+                    onCamera = {
+                        val uri = FoodPhotos.cameraUri(context)
+                        cameraUri = uri
+                        runCatching { camera.launch(uri) }.onFailure {
+                            gallery.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                    },
+                    onGallery = { gallery.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onRemove = viewModel::removePhoto
+                )
+
                 Section("Food") {
                     Field("Name", f.name, { v -> viewModel.edit { it.copy(name = v) } }, capitalize = true)
                     Field("Brand", f.brand, { v -> viewModel.edit { it.copy(brand = v) } }, placeholder = "Optional", capitalize = true)
-                    Field("Barcode", f.barcode, { v -> viewModel.edit { it.copy(barcode = v.filter(Char::isDigit)) } }, placeholder = "Optional", keyboard = KeyboardType.Number)
+                }
+
+                Section("Barcodes") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Field("Barcode", f.barcode, { v -> viewModel.edit { it.copy(barcode = v.filter(Char::isDigit)) } }, placeholder = "Optional", keyboard = KeyboardType.Number, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer)
+                                .clickable { scanning = true }.semantics { contentDescription = "Scan a barcode" },
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.QrCodeScanner, null, tint = cs.onPrimaryContainer) }
+                    }
+                    f.extraBarcodes.forEachIndexed { i, code ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHighest).padding(start = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(code, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { viewModel.edit { it.copy(extraBarcodes = it.extraBarcodes.filterIndexed { j, _ -> j != i }) } }) {
+                                Icon(Icons.Default.Close, "Remove barcode $code", tint = cs.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    var typed by remember { mutableStateOf("") }
+                    if (f.barcode.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Field("Another barcode", typed, { typed = it.filter(Char::isDigit) }, placeholder = "Other sizes, multipacks…", keyboard = KeyboardType.Number, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = { viewModel.addBarcode(typed); typed = "" }, enabled = typed.isNotBlank()) { Text("Add") }
+                    }
+                    Text("Scanning any of these finds this food.", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                 }
 
                 Section("Serving") {
@@ -206,6 +267,43 @@ fun FoodEditorScreen(
                                     .clickable { viewModel.edit { it.copy(servingUnit = u) } }
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
                             ) { Text(u, color = if (sel) cs.onSecondaryContainer else cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+
+                Section("Other serving sizes") {
+                    Text(
+                        "Log it by the slice, cup or scoop: say what one weighs in ${f.servingUnit.ifBlank { "the serving unit" }}.",
+                        color = cs.onSurfaceVariant, fontSize = 12.5.sp
+                    )
+                    f.servings.forEachIndexed { i, row ->
+                        ServingRowEditor(
+                            row = row, baseUnit = f.servingUnit, kcal = f.caloriesPer(row),
+                            onChange = { r -> viewModel.edit { it.copy(servings = it.servings.mapIndexed { j, o -> if (j == i) r else o }) } },
+                            onRemove = { viewModel.edit { it.copy(servings = it.servings.filterIndexed { j, _ -> j != i }) } }
+                        )
+                    }
+                    val taken = (f.servings.map { it.unit.trim().lowercase() } + f.servingUnit.trim().lowercase()).toSet()
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(end = 8.dp)) {
+                        item("add") {
+                            Row(
+                                Modifier.clip(RoundedCornerShape(50)).background(cs.primary)
+                                    .clickable { viewModel.edit { it.copy(servings = it.servings + ServingRow()) } }
+                                    .semantics { contentDescription = "Add a serving size" }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Add, null, tint = cs.onPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Add", color = cs.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        items(SERVING_IDEAS.filter { it !in taken }, key = { "idea-$it" }) { u ->
+                            Box(
+                                Modifier.clip(RoundedCornerShape(50)).background(cs.surfaceContainerHighest)
+                                    .clickable { viewModel.edit { it.copy(servings = it.servings + ServingRow(unit = u)) } }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) { Text("+ $u", color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -251,6 +349,10 @@ fun FoodEditorScreen(
                             }
                         }
                     }
+                }
+
+                Section("Notes") {
+                    Field("Notes", f.notes, { v -> viewModel.edit { it.copy(notes = v) } }, placeholder = "Where it's from, how you make it…", capitalize = false, singleLine = false)
                 }
 
                 if (viewModel.hasPrices && s.food != null) {
@@ -299,6 +401,14 @@ fun FoodEditorScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    if (scanning) {
+        com.bytelog.app.ui.components.BarcodeScanOverlay(
+            title = "Scan a barcode for ${s.form.name.ifBlank { "this food" }}",
+            onCode = { code -> scanning = false; viewModel.addBarcode(code) },
+            onClose = { scanning = false }
+        )
     }
 
     if (confirmDelete) {
@@ -355,7 +465,9 @@ private fun Field(
     keyboard: KeyboardType = KeyboardType.Text,
     capitalize: Boolean = false,
     big: Boolean = false,
-    accent: androidx.compose.ui.graphics.Color? = null
+    accent: androidx.compose.ui.graphics.Color? = null,
+    singleLine: Boolean = true,
+    description: String = label
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
@@ -371,14 +483,15 @@ private fun Field(
                 BasicTextField(
                     value = value,
                     onValueChange = { raw -> onValue(if (keyboard == KeyboardType.Decimal) raw.replace(',', '.').filter { it.isDigit() || it == '.' } else raw) },
-                    singleLine = true,
+                    singleLine = singleLine,
+                    minLines = if (singleLine) 1 else 3,
                     textStyle = TextStyle(color = cs.onSurface, fontSize = if (big) 24.sp else 16.sp, fontWeight = if (big) FontWeight.SemiBold else FontWeight.SemiBold),
                     cursorBrush = SolidColor(cs.primary),
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = keyboard, imeAction = ImeAction.Next,
-                        capitalization = if (capitalize) KeyboardCapitalization.Words else KeyboardCapitalization.None
+                        keyboardType = keyboard, imeAction = if (singleLine) ImeAction.Next else ImeAction.Default,
+                        capitalization = if (capitalize) KeyboardCapitalization.Words else if (singleLine) KeyboardCapitalization.None else KeyboardCapitalization.Sentences
                     ),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = description }
                 )
             }
             if (suffix != null) Text(suffix, color = cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
@@ -394,3 +507,66 @@ private fun jpegFrom(context: android.content.Context, uri: android.net.Uri): By
         out.toByteArray()
     }
 }.getOrNull()
+
+/** "1 [slice] = [28] g · 75 kcal", with how many make the usual amount, and a remove button. */
+@Composable
+private fun ServingRowEditor(row: ServingRow, baseUnit: String, kcal: Float?, onChange: (ServingRow) -> Unit, onRemove: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainerHigh).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("1", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Field("Measure", row.unit, { onChange(row.copy(unit = it)) }, placeholder = "slice", modifier = Modifier.weight(1.2f), description = "Serving name ${row.unit}".trim())
+            Text("=", color = cs.onSurfaceVariant, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Field("Weighs", row.amount, { onChange(row.copy(amount = it)) }, keyboard = KeyboardType.Decimal, suffix = baseUnit.ifBlank { null }, modifier = Modifier.weight(1f), description = "Amount in one ${row.unit.ifBlank { "serving" }}")
+            IconButton(onClick = onRemove) { Icon(Icons.Default.Close, "Remove ${row.unit.ifBlank { "serving" }}", tint = cs.onSurfaceVariant) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                kcal?.let { "${it.roundToInt()} kcal each" } ?: "Enter what one weighs",
+                color = if (kcal != null) cs.primary else cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
+            )
+            Text("Usually log", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
+            Spacer(Modifier.width(6.dp))
+            Field("", row.usual, { onChange(row.copy(usual = it)) }, keyboard = KeyboardType.Decimal, modifier = Modifier.width(64.dp), description = "Usual number of ${row.unit.ifBlank { "servings" }}")
+        }
+    }
+}
+
+/** The food's photo, big, with camera, gallery and remove; or a prompt to add one. */
+@Composable
+private fun FoodPhotoCard(path: String?, onCamera: () -> Unit, onGallery: () -> Unit, onRemove: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, path) { value = FoodPhotos.load(path, 900) }
+    Box(
+        Modifier.fillMaxWidth().height(if (bitmap != null) 200.dp else 96.dp).clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
+    ) {
+        bitmap?.let {
+            androidx.compose.foundation.Image(
+                it.asImageBitmap(), contentDescription = "Food photo",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()
+            )
+        }
+        Row(
+            Modifier.align(if (bitmap != null) Alignment.BottomEnd else Alignment.Center).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (bitmap == null) Text("Add a photo", color = cs.onSurfaceVariant, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 4.dp))
+            PhotoButton(Icons.Default.PhotoCamera, "Take a photo", onCamera)
+            PhotoButton(Icons.Default.Image, "Choose a photo", onGallery)
+            if (bitmap != null) PhotoButton(Icons.Default.Delete, "Remove photo", onRemove)
+        }
+    }
+}
+
+@Composable
+private fun PhotoButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(cs.secondaryContainer.copy(alpha = 0.92f))
+            .clickable(onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, null, tint = cs.onSecondaryContainer) }
+}
