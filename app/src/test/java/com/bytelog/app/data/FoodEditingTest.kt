@@ -153,10 +153,12 @@ class FoodEditingTest {
         shot("food_editor_copy")
     }
 
+    /** Older the higher its number: c1 is the latest, so the food is rebuilt from it. */
     private fun entry(id: String, foodId: String?, name: String, brand: String? = null, qty: Float = 1f, unit: String = "bowl", kcal: Float = 450f) = FoodEntry(
         id = id, foodId = foodId, foodName = name, brandName = brand, mealTypeId = "dinner", mealName = "Dinner",
         quantity = qty, unit = unit, calories = kcal, protein = 30f, carbs = 40f, fat = 15f,
-        entryDate = "2026-12-0${id.last()}", syncStatus = FoodEntry.SYNC_STATUS_SYNCED
+        entryDate = "2026-12-0${id.last()}", syncStatus = FoodEntry.SYNC_STATUS_SYNCED,
+        createdAt = 1_800_000_000_000L - id.last().digitToInt() * 60_000L
     )
 
     /** Logged from the fridge, by family or the assistant: the entry's food was never in this library. */
