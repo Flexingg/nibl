@@ -82,7 +82,7 @@ object SyncSchema {
 
     /** Synced tables, in the order they are pulled (foods before the entries that use them). */
     val TABLES: List<SyncTable> = listOf(
-        SyncTable(FOODS, "foods", "id", booleans = setOf("isFavorite"), changedAt = "lastUsedAt"),
+        SyncTable(FOODS, "foods", "id", booleans = setOf("isFavorite"), changedAt = "lastUsedAt", localOnly = setOf("imagePath")),
         SyncTable(
             ENTRIES, "food_entries", "id",
             localOnly = setOf("syncStatus"), appliedValues = mapOf("syncStatus" to "synced"),

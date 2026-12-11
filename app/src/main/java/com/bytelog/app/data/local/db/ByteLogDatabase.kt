@@ -42,7 +42,7 @@ import java.util.UUID
         com.bytelog.app.data.local.model.FastEntity::class,
         com.bytelog.app.data.local.model.UserPref::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class ByteLogDatabase : RoomDatabase() {
@@ -172,6 +172,18 @@ abstract class ByteLogDatabase : RoomDatabase() {
             }
         }
 
+        /** More of a food's label (sugars, sodium, ...), extra barcodes, notes and a photo. Additive only. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("sugars", "saturatedFat", "sodium", "cholesterol", "potassium").forEach {
+                    db.execSQL("ALTER TABLE `foods` ADD COLUMN `$it` REAL")
+                }
+                listOf("extraBarcodes", "notes", "imagePath").forEach {
+                    db.execSQL("ALTER TABLE `foods` ADD COLUMN `$it` TEXT")
+                }
+            }
+        }
+
         /** Food planned for days ahead. Additive only. */
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -284,7 +296,7 @@ abstract class ByteLogDatabase : RoomDatabase() {
         }
 
         val ALL_MIGRATIONS: Array<Migration>
-            get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+            get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
 
         /**
          * [syncTriggers]: record every change of a synced table for the cloud mirror (Google Play build); without it

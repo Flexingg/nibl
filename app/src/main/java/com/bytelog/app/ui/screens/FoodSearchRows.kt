@@ -233,6 +233,10 @@ internal fun FoodSearchRowContent(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (!food.imagePath.isNullOrBlank()) {
+            com.bytelog.app.ui.foods.FoodThumb(food.imagePath, 40.dp)
+            Spacer(Modifier.width(10.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

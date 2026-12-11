@@ -258,7 +258,9 @@ class FoodRepository(
      * the amount logged. Returns the food as now stored.
      */
     suspend fun saveFoodEdit(
-        original: EditableFood, name: String, brand: String?, barcode: String?, nutrients: FoodNutrients, updatePastEntries: Boolean
+        original: EditableFood, name: String, brand: String?, barcode: String?, nutrients: FoodNutrients, updatePastEntries: Boolean,
+        /** Null keeps the food's servings, extra barcodes, notes and photo as they are. */
+        details: FoodDetails? = null
     ): Result<FoodItem> = withContext(Dispatchers.IO) { runCatching {
         val base = original.local
         val inPlace = base != null && original.owned
@@ -270,10 +272,26 @@ class FoodRepository(
             name = name, brand = brand?.ifBlank { null }, barcode = barcode?.ifBlank { null },
             servingSize = nutrients.servingSize, servingUnit = nutrients.servingUnit,
             calories = nutrients.calories, protein = nutrients.protein, carbs = nutrients.carbs, fat = nutrients.fat,
-            fiber = nutrients.fiber ?: 0f
-        )
+            fiber = nutrients.fiber ?: 0f,
+            sugars = nutrients.sugars, saturatedFat = nutrients.saturatedFat, sodium = nutrients.sodium,
+            cholesterol = nutrients.cholesterol, potassium = nutrients.potassium
+        ).let { f ->
+            // A food rebuilt from the diary or kept from search has no row yet: take what was shown in the editor
+            val shown = original.food
+            val d = details ?: if (base != null) null else shown?.let { FoodDetails(it.households, it.extraBarcodes, it.notes, it.imagePath) }
+            if (d == null) f
+            else f.copy(
+                householdServings = com.bytelog.app.recipes.HouseholdServings.encode(d.households),
+                extraBarcodes = d.extraBarcodes.map { it.trim() }.filter { it.isNotEmpty() && it != f.barcode }.distinct()
+                    .takeIf { it.isNotEmpty() }?.joinToString(","),
+                notes = d.notes?.trim()?.ifBlank { null },
+                imagePath = d.imagePath
+            )
+        }
         foodDao.insertFood(edited)
         if (base != null && base.id != edited.id) foodDao.deleteFood(base.id)
+        // A photo replaced or removed: drop the old file
+        base?.imagePath?.takeIf { it != edited.imagePath }?.let { runCatching { java.io.File(it).delete() } }
         instances.forEach { e ->
             val linked = e.copy(foodId = edited.id)
             foodEntryDao.updateEntry(
@@ -293,12 +311,29 @@ class FoodRepository(
 
     private fun FoodItem.toLibraryFood() = LibraryFood(
         id = id, name = name, brand = brand, barcode = barcode, isCustom = isOwnFood(id),
-        nutrients = FoodNutrients(servingSize, servingUnit, calories, protein, carbs, fat, fiber?.takeIf { it > 0f }),
-        households = com.bytelog.app.recipes.HouseholdServings.decode(householdServings)
+        nutrients = FoodNutrients(
+            servingSize, servingUnit, calories, protein, carbs, fat, fiber?.takeIf { it > 0f },
+            sugars = sugars, saturatedFat = saturatedFat, sodium = sodium, cholesterol = cholesterol, potassium = potassium
+        ),
+        households = com.bytelog.app.recipes.HouseholdServings.decode(householdServings),
+        extraBarcodes = allBarcodes.drop(if (barcode.isNullOrBlank()) 0 else 1),
+        notes = notes, imagePath = imagePath
+    )
+
+    /**
+     * Everything about a food beyond its name and nutrition, as set in the food editor: its other servings
+     * ("1 slice = 28 g"), more barcodes, notes and a photo.
+     */
+    data class FoodDetails(
+        val households: List<com.bytelog.app.recipes.HouseholdServing> = emptyList(),
+        val extraBarcodes: List<String> = emptyList(),
+        val notes: String? = null,
+        val imagePath: String? = null
     )
 
     /** Hides a food from search, or deletes it from the library (diary entries are kept either way). */
     suspend fun deleteFood(foodId: String, hideOnly: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        foodDao.getFoodById(foodId)?.imagePath?.let { runCatching { java.io.File(it).delete() } }
         Result.success(foodDao.deleteFood(foodId))
     }
 
