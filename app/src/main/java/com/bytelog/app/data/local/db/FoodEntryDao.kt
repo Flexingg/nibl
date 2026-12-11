@@ -50,6 +50,14 @@ interface FoodEntryDao {
     @Query("SELECT * FROM food_entries WHERE foodId = :foodId AND syncStatus != 'pending_delete'")
     suspend fun getEntriesForFood(foodId: String): List<FoodEntry>
 
+    /** The latest entry of a food (or, for an entry logged without one, the entry itself). */
+    @Query("SELECT * FROM food_entries WHERE (foodId = :id OR id = :id) AND syncStatus != 'pending_delete' ORDER BY createdAt DESC LIMIT 1")
+    suspend fun latestEntryOf(id: String): FoodEntry?
+
+    /** Entries logged under this name, whatever food they point at. */
+    @Query("SELECT * FROM food_entries WHERE foodName = :name COLLATE NOCASE AND syncStatus != 'pending_delete'")
+    suspend fun getEntriesNamed(name: String): List<FoodEntry>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEntries(entries: List<FoodEntry>)
 

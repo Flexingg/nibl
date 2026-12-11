@@ -134,13 +134,15 @@ class FoodEditingTest {
         compose.setContent { ByteLogTheme(darkTheme = true) { FoodEditorScreen(vm, {}, { finished = it }) } }
         waitFor { compose.onAllNodesWithText("Rolled Oats").fetchSemanticsNodes().isNotEmpty() && !vm.state.value.loading }
         compose.onNodeWithContentDescription("Calories").performTextReplacement("165")
-        compose.onNodeWithContentDescription("Update past diary entries").performScrollTo().performClick()
-        waitFor { vm.state.value.updatePastEntries }
+        // On by default: the edit reaches every time the food was logged
+        compose.onNodeWithText("Update the 1 logged entry").performScrollTo()
+        assertTrue(vm.state.value.updatePastEntries)
         compose.waitForIdle()
         shot("food_editor")
         compose.onNodeWithText("Save").performClick()
         waitFor { compose.waitForIdle(); finished != null }
         assertEquals(165f, runBlocking { db.foodDao().getFoodById("oats") }!!.calories)
+        assertEquals(330f, runBlocking { db.foodEntryDao().getEntriesForFood("oats") }.single().calories, 0.01f)
     }
 
     @Test fun editorExplainsCopyForSharedFood() {
@@ -149,6 +151,65 @@ class FoodEditingTest {
         waitFor { !vm.state.value.loading }
         assertEquals(2, compose.onAllNodesWithText("Save as my food").fetchSemanticsNodes().size) // title and button
         shot("food_editor_copy")
+    }
+
+    private fun entry(id: String, foodId: String?, name: String, brand: String? = null, qty: Float = 1f, unit: String = "bowl", kcal: Float = 450f) = FoodEntry(
+        id = id, foodId = foodId, foodName = name, brandName = brand, mealTypeId = "dinner", mealName = "Dinner",
+        quantity = qty, unit = unit, calories = kcal, protein = 30f, carbs = 40f, fat = 15f,
+        entryDate = "2026-12-0${id.last()}", syncStatus = FoodEntry.SYNC_STATUS_SYNCED
+    )
+
+    /** Logged from the fridge, by family or the assistant: the entry's food was never in this library. */
+    @Test fun aFoodOnlyInTheDiaryOpensAndSavingFixesEveryEntryOfIt() = runBlocking {
+        db.foodEntryDao().insertEntries(
+            listOf(
+                entry("c1", "gone-chili", "Turkey Chili"), entry("c2", "gone-chili", "Turkey Chili", qty = 2f, kcal = 900f),
+                entry("c3", null, "turkey chili"),                       // logged without a food at all
+                entry("c4", null, "Turkey Chili", brand = "Can Co")       // another product with the same name
+            )
+        )
+        val f = repo.loadFoodForEditing("gone-chili").getOrThrow()
+        assertFalse(f.owned)
+        assertEquals("Turkey Chili", f.name)
+        assertEquals(450f, f.food!!.nutrients.calories)
+        assertEquals(1f, f.food!!.nutrients.servingSize)
+        assertEquals("bowl", f.food!!.nutrients.servingUnit)
+        assertEquals(3, f.logged)
+
+        val saved = repo.saveFoodEdit(f, "Turkey Chili", null, null, f.food!!.nutrients.copy(calories = 500f), updatePastEntries = true).getOrThrow()
+        assertTrue(f.owned.not() && db.foodDao().getFoodById(saved.id) != null)
+        val mine = db.foodEntryDao().getEntriesForFood(saved.id).associateBy { it.id }
+        assertEquals(setOf("c1", "c2", "c3"), mine.keys)
+        assertEquals(500f, mine.getValue("c1").calories, 0.01f)
+        assertEquals(1000f, mine.getValue("c2").calories, 0.01f)
+        assertEquals("Turkey Chili", mine.getValue("c3").foodName)
+        val other = db.foodEntryDao().getEntriesNamed("Turkey Chili").single { it.id == "c4" }
+        assertNull("a different brand is a different food", other.foodId)
+        assertEquals(450f, other.calories)
+    }
+
+    @Test fun anEntryLoggedWithoutAFoodOpensByItsOwnId() = runBlocking {
+        db.foodEntryDao().insertEntry(entry("s1", null, "Side Salad", kcal = 120f))
+        val f = repo.loadFoodForEditing("s1").getOrThrow()
+        assertEquals("Side Salad", f.name)
+        assertEquals(1, f.logged)
+    }
+
+    /** The same food logged under an old id (a copy since replaced) opens as the library food and joins it. */
+    @Test fun anOldIdOfALibraryFoodOpensThatFood() = runBlocking {
+        db.foodEntryDao().insertEntry(entry("o1", "oats-old-copy", "Rolled Oats", brand = "Acme", qty = 40f, unit = "g", kcal = 140f))
+        val f = repo.loadFoodForEditing("oats-old-copy").getOrThrow()
+        assertTrue(f.owned)
+        assertEquals("oats", f.local!!.id)
+        assertEquals(2, f.logged)
+        repo.saveFoodEdit(f, "Rolled Oats", "Acme", null, f.food!!.nutrients.copy(calories = 160f), updatePastEntries = true).getOrThrow()
+        val entries = db.foodEntryDao().getEntriesForFood("oats").associateBy { it.id }
+        assertEquals(setOf("e1", "o1"), entries.keys)
+        assertEquals(160f, entries.getValue("o1").calories, 0.01f)
+    }
+
+    @Test fun nothingAnywhereSaysSo() = runBlocking {
+        assertTrue(repo.loadFoodForEditing("nope").exceptionOrNull()!!.message!!.contains("isn't in your library"))
     }
 
     private fun waitFor(timeoutMs: Long = 30_000, condition: () -> Boolean) {

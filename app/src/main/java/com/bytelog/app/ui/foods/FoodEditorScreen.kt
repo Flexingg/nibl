@@ -113,7 +113,7 @@ fun FoodEditorScreen(
         topBar = {
             ScreenHeader(
                 title = when {
-                    s.loading -> "Food"
+                    s.loading || s.food == null -> "Food"
                     s.owned -> "Edit food"
                     else -> "Save as my food"
                 },
@@ -269,7 +269,8 @@ fun FoodEditorScreen(
                     }
                 }
 
-                if (s.owned) {
+                val logged = s.food?.logged ?: 0
+                if (logged > 0) {
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
                             .clickable { viewModel.setUpdatePastEntries(!s.updatePastEntries) }
@@ -277,9 +278,13 @@ fun FoodEditorScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Update past diary entries", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                "Entries already logged keep their old numbers unless this is on. Amounts stay the same.",
+                                if (logged == 1) "Update the 1 logged entry" else "Update all $logged logged entries",
+                                color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                if (s.updatePastEntries) "Every time you've logged this food takes the new name and nutrition. Amounts stay the same."
+                                else "Entries already logged keep their old numbers.",
                                 color = cs.onSurfaceVariant, fontSize = 12.5.sp
                             )
                         }
