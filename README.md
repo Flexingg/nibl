@@ -18,7 +18,8 @@ same build.
 ## Features
 
 - Logging: search what you've logged before first, then your foods, then USDA FoodData Central and Open Food Facts;
-  barcode scanning, nutrition-label scanning, meal photos, a multi-add tray, saved meals and recipes.
+  barcode scanning (with the camera or from a saved picture), nutrition-label scanning, meal photos, a multi-add
+  tray, saved meals and recipes.
 - The assistant: chat with your own AI model (Claude, Gemini, OpenAI, DeepSeek… with your own key, set in
   Settings > Research assistant). It can read and change your diary and foods, asking before each change, and can
   search the web.

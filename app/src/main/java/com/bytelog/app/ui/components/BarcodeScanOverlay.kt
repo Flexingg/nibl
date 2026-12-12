@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -69,6 +70,14 @@ fun BarcodeScanOverlay(title: String, onCode: (String) -> Unit, onClose: () -> U
     val executor = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(Unit) { onDispose { executor.shutdown(); scanner.close() } }
     BackHandler(onBack = onClose)
+    // Or the barcode in a saved picture; a picture with none says so in place of the hint for a moment
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(problem) { if (problem != null) { kotlinx.coroutines.delay(2500); problem = null } }
+    val pickImage = com.bytelog.app.ui.logging.rememberBarcodeImagePicker { result ->
+        if (result is com.bytelog.app.ui.logging.BarcodeImageResult.Found) {
+            if (!done) { done = true; latest.value(result.code) }
+        } else problem = result.problem()
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (granted) {
@@ -108,16 +117,19 @@ fun BarcodeScanOverlay(title: String, onCode: (String) -> Unit, onClose: () -> U
                     .border(3.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(20.dp))
             )
         }
-        Column(
+        androidx.compose.foundation.layout.Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = onClose, modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))) {
                 Icon(Icons.Default.Close, contentDescription = "Close the scanner", tint = Color.White)
             }
+            IconButton(onClick = pickImage, modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))) {
+                Icon(Icons.Default.PhotoLibrary, contentDescription = "Read a barcode from a picture", tint = Color.White)
+            }
         }
         Text(
-            if (granted) title else "Camera permission is needed to scan barcodes.",
+            problem ?: if (granted) title else "Camera permission is needed to scan barcodes. You can read one from a picture instead.",
             color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp)
                 .clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 12.dp)

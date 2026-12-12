@@ -30,7 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -109,6 +109,27 @@ fun BarcodeScannerScreen(
         onDispose {
             cameraExecutor.shutdown()
             barcodeScanner.close()
+        }
+    }
+
+    // A code read by the camera or from a picture: look it up, add it to the tray, say what happened
+    fun onBarcode(code: String) {
+        scope.launch {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            val food = viewModel.handleScannedBarcode(code)
+            scannedNotification = if (food != null) "Added ${food.name}" else "Product not found: $code"
+            delay(2000)
+            scannedNotification = null
+        }
+    }
+    fun notify(message: String) {
+        scope.launch { scannedNotification = message; delay(2000); scannedNotification = null }
+    }
+    // A barcode in a saved picture (a screenshot, an earlier photo); taking it from the gallery skips the scan gate
+    val pickBarcodeImage = com.bytelog.app.ui.logging.rememberBarcodeImagePicker { result ->
+        when (result) {
+            is com.bytelog.app.ui.logging.BarcodeImageResult.Found -> onBarcode(result.code)
+            else -> result.problem()?.let(::notify)
         }
     }
 
@@ -198,17 +219,7 @@ fun BarcodeScannerScreen(
                                             if (!firstBarcode.isNullOrBlank()) {
                                                 // One scan per code held in view; again only after it leaves and returns
                                                 if (scanGate.accept(firstBarcode, System.currentTimeMillis())) {
-                                                    scope.launch {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        val food = viewModel.handleScannedBarcode(firstBarcode)
-                                                        scannedNotification = if (food != null) {
-                                                            "Added ${food.name}"
-                                                        } else {
-                                                            "Product not found: $firstBarcode"
-                                                        }
-                                                        delay(2000)
-                                                        scannedNotification = null
-                                                    }
+                                                    onBarcode(firstBarcode)
                                                 }
                                             }
                                         }
@@ -244,12 +255,20 @@ fun BarcodeScannerScreen(
                         .background(ByteInkDark),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Camera permission required for continuous scanning.",
-                        color = ByteCream,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Camera permission required for continuous scanning.",
+                            color = ByteCream,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        androidx.compose.material3.TextButton(onClick = pickBarcodeImage) {
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = ByteTomato, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Read a barcode from a picture", color = ByteTomato, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
 
@@ -286,7 +305,19 @@ fun BarcodeScannerScreen(
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
 
-                Spacer(modifier = Modifier.size(40.dp))
+                IconButton(
+                    onClick = pickBarcodeImage,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.6f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PhotoLibrary,
+                        contentDescription = "Read a barcode from a picture",
+                        tint = ByteCream
+                    )
+                }
             }
 
             // Target Viewfinder Reticle

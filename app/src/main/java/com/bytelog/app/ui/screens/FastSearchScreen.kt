@@ -178,13 +178,15 @@ fun FastSearchScreen(
     val photoState by viewModel.photoState.collectAsState()
     val photoCapture = com.bytelog.app.ui.logging.rememberMealPhotoCapture(
         onPhoto = { focusManager.clearFocus(); viewModel.estimatePhoto(it) },
-        onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+        onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+        title = "Log from a photo"
     )
     // Nutrition label: the photo is read by the user's AI model and fills the custom food form
     val labelScan by viewModel.labelScan.collectAsState()
     val labelCapture = com.bytelog.app.ui.logging.rememberMealPhotoCapture(
         onPhoto = { viewModel.scanLabel(it) },
-        onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+        onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+        title = "Nutrition label"
     )
     var photoStarted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(startWithPhoto) {
