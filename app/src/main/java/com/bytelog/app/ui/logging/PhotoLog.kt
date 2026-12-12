@@ -76,15 +76,23 @@ import com.bytelog.app.util.ImageUtils
 import java.io.File
 import kotlin.math.roundToInt
 
-/** Starts the camera (asking for permission first if needed) or the gallery, and hands back the photo. */
+/**
+ * Opens the in-app camera (asking for permission first if needed), which has the gallery in its top corner, or the
+ * gallery directly, and hands back the photo. If the in-app camera can't start, the system camera app is used.
+ */
 class MealPhotoCapture internal constructor(val takePhoto: () -> Unit, val pickFromGallery: () -> Unit)
 
 @Composable
-fun rememberMealPhotoCapture(onPhoto: (Bitmap) -> Unit, onError: (String) -> Unit): MealPhotoCapture {
+fun rememberMealPhotoCapture(
+    onPhoto: (Bitmap) -> Unit,
+    onError: (String) -> Unit,
+    title: String = "Take a photo"
+): MealPhotoCapture {
     val context = LocalContext.current
     val latestPhoto = rememberUpdatedState(onPhoto)
     val latestError = rememberUpdatedState(onError)
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
+    var showCamera by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     fun deliver(uri: Uri) {
         val bmp = ImageUtils.loadScaledFromUri(context, uri)
@@ -97,19 +105,33 @@ fun rememberMealPhotoCapture(onPhoto: (Bitmap) -> Unit, onError: (String) -> Uni
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(::deliver) }
 
-    fun launchCamera() {
+    // The system camera app: only when the in-app camera can't start
+    fun launchSystemCamera() {
         val uri = photoUri(context)
         pendingUri = uri
         runCatching { camera.launch(uri) }.onFailure { gallery.launch("image/*") }
     }
     // The app declares the camera permission (for the barcode scanner), so the camera app needs it granted too
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) launchCamera() else latestError.value("Camera permission is needed to take a photo. You can pick one from your gallery instead.")
+        if (granted) showCamera = true
+        else latestError.value("Camera permission is needed to take a photo. You can pick one from your gallery instead.")
     }
+
+    if (showCamera) {
+        PhotoCameraDialog(
+            title = title,
+            output = photoFile(context),
+            onPhoto = { showCamera = false; deliver(it) },
+            onGallery = { showCamera = false; gallery.launch("image/*") },
+            onUnavailable = { showCamera = false; launchSystemCamera() },
+            onClose = { showCamera = false }
+        )
+    }
+
     return remember {
         MealPhotoCapture(
             takePhoto = {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) showCamera = true
                 else permission.launch(Manifest.permission.CAMERA)
             },
             pickFromGallery = { gallery.launch("image/*") }
@@ -117,11 +139,10 @@ fun rememberMealPhotoCapture(onPhoto: (Bitmap) -> Unit, onError: (String) -> Uni
     }
 }
 
-private fun photoUri(context: Context): Uri {
-    val dir = File(context.cacheDir, "meal_photos").apply { mkdirs() }
-    val file = File(dir, "meal.jpg")
-    return FileProvider.getUriForFile(context, "${context.packageName}.photos", file)
-}
+private fun photoFile(context: Context): File = File(File(context.cacheDir, "meal_photos").apply { mkdirs() }, "meal.jpg")
+
+private fun photoUri(context: Context): Uri =
+    FileProvider.getUriForFile(context, "${context.packageName}.photos", photoFile(context))
 
 /** The estimate as a bottom sheet over the search screen. */
 @OptIn(ExperimentalMaterial3Api::class)
