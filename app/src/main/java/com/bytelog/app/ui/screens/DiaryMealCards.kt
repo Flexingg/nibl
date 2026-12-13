@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
@@ -93,6 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bytelog.app.data.local.model.FoodEntry
@@ -160,6 +162,8 @@ fun MealCard(
     onBatchMove: (List<FoodEntry>) -> Unit,
     onBatchCopy: (List<FoodEntry>) -> Unit,
     onBatchDelete: (List<FoodEntry>) -> Unit,
+    /** Puts foods on the Family Table (one held, or those selected as one plate). Null hides the option. */
+    onFamilyTable: ((List<FoodEntry>) -> Unit)? = null,
     /** Amount editor opened under a food by tapping it: (entry, close, delete). Null opens [onEditEntry] instead. */
     inlineEditor: (@Composable (FoodEntry, () -> Unit, () -> Unit) -> Unit)? = null,
     /** The meal's time has passed: its foods start folded away under the header; a tap on the header opens them. */
@@ -428,6 +432,7 @@ fun MealCard(
                             onCopy = { onCopyEntry(entry) },
                             onDuplicate = { onDuplicateEntry(entry) },
                             onQuickIncrement = { onQuickIncrementEntry(entry) },
+                            onFamilyTable = onFamilyTable?.let { post -> { post(listOf(entry)) } },
                             onDelete = { onDeleteEntry(entry) }
                         )
                         androidx.compose.animation.AnimatedVisibility(
@@ -541,6 +546,41 @@ fun MealCard(
                     }
                 }
 
+                // Family Table button: the selected foods go on as one plate
+                if (onFamilyTable != null) Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (count > 0) ByteSurfaceDark else ByteSurfaceDark.copy(alpha = 0.5f))
+                        .clickable(enabled = count > 0) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onFamilyTable(selectedEntries)
+                            isSelectionMode = false
+                            selectedIds = emptySet()
+                        }
+                        .semantics { contentDescription = "Put ${if (count > 0) "$count " else ""}on the Family Table" }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Restaurant,
+                            contentDescription = null,
+                            tint = if (count > 0) ByteTomato else ByteCreamMuted,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Table",
+                            color = if (count > 0) ByteCream else ByteCreamMuted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
                 // Delete button
                 Box(
                     modifier = Modifier
@@ -595,7 +635,9 @@ fun SwipeableFoodEntryRow(
     onQuickIncrement: () -> Unit,
     onDelete: () -> Unit,
     /** The full edit sheet, from the item menu (a tap opens the amount editor in place). */
-    onEditFull: () -> Unit = onEdit
+    onEditFull: () -> Unit = onEdit,
+    /** Puts this food on the Family Table; null hides the option. */
+    onFamilyTable: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     var itemMenuExpanded by remember { mutableStateOf(false) }
@@ -840,6 +882,22 @@ fun SwipeableFoodEntryRow(
                                 onClick = {
                                     itemMenuExpanded = false
                                     onDuplicate()
+                                }
+                            )
+
+                            if (onFamilyTable != null) DropdownMenuItem(
+                                text = { Text("Put on the Family Table", color = ByteCream) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Restaurant,
+                                        contentDescription = null,
+                                        tint = ByteTomato,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    itemMenuExpanded = false
+                                    onFamilyTable()
                                 }
                             )
 

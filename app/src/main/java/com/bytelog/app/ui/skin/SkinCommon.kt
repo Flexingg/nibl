@@ -90,6 +90,19 @@ class SkinUndo(private val vm: DiaryViewModel, private val host: SnackbarHostSta
             }
         }
     }
+
+    /** Puts logged food on the Family Table for 12 hours, with Undo. */
+    fun putOnTable(table: com.bytelog.app.data.family.FamilyTableRepository, entries: List<FoodEntry>) {
+        if (entries.isEmpty()) return
+        scope.launch {
+            host.currentSnackbarData?.dismiss()
+            table.postEntries(entries)
+                .onSuccess { dish ->
+                    if (host.showSnackbar("${dish.name} is on the Family Table for 12 hours", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) table.removeDish(dish)
+                }
+                .onFailure { host.showSnackbar("Couldn't put that on the Family Table", duration = SnackbarDuration.Short) }
+        }
+    }
 }
 
 @Composable

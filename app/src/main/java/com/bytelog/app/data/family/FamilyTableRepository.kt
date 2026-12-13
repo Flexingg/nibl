@@ -204,31 +204,7 @@ class FamilyTableRepository(
                 fridgeUntilMs = now + FamilyTableDish.KITCHEN_MS,
             )
             saveLocal(_dishes.value + dish)
-
-            if (me != null) {
-                runCatching {
-                    PlayFirebase.init(context)
-                    PlayFirebase.firestore.collection("users").document(me.uid)
-                        .collection("apps").document("salt").collection("familyTable").document(dish.id)
-                        .set(
-                            mapOf(
-                                "recipeId" to dish.recipeId,
-                                "name" to dish.name,
-                                "cookedByUid" to dish.cookedByUid,
-                                "cookedByName" to dish.cookedByName,
-                                "caloriesPerServing" to dish.caloriesPerServing,
-                                "proteinPerServing" to dish.proteinPerServing,
-                                "carbsPerServing" to dish.carbsPerServing,
-                                "fatPerServing" to dish.fatPerServing,
-                                "imageUrl" to dish.imageUrl,
-                                "servingsMade" to dish.servingsMade,
-                                "postedAtMs" to dish.postedAtMs,
-                                "expiresAtMs" to dish.expiresAtMs,
-                                "fridgeUntilMs" to dish.fridgeUntilMs,
-                            )
-                        ).await()
-                }
-            }
+            upload(dish)
             dish
         }
     }
@@ -257,21 +233,73 @@ class FamilyTableRepository(
     suspend fun restoreDish(dish: FamilyTableDish) = withContext(Dispatchers.IO) {
         prefs.edit().putString("gone", json.encodeToString(hidden() - dish.id)).apply()
         saveLocal(_dishes.value + dish)
-        val me = accountManager?.account?.value ?: return@withContext
-        if (dish.cookedByUid.isBlank() || dish.cookedByUid == me.uid) {
-            runCatching {
-                PlayFirebase.init(context)
-                PlayFirebase.firestore.collection("users").document(me.uid)
-                    .collection("apps").document("salt").collection("familyTable").document(dish.id)
-                    .set(
-                        mapOf(
-                            "recipeId" to dish.recipeId, "name" to dish.name, "cookedByUid" to dish.cookedByUid, "cookedByName" to dish.cookedByName,
-                            "caloriesPerServing" to dish.caloriesPerServing, "proteinPerServing" to dish.proteinPerServing,
-                            "carbsPerServing" to dish.carbsPerServing, "fatPerServing" to dish.fatPerServing, "imageUrl" to dish.imageUrl,
-                            "servingsMade" to dish.servingsMade, "postedAtMs" to dish.postedAtMs, "expiresAtMs" to dish.expiresAtMs,
-                            "fridgeUntilMs" to dish.fridgeUntilMs,
-                        )
-                    ).await()
+        upload(dish)
+    }
+
+    /**
+     * Puts food you logged on the Family Table for the next 12 hours (then the fridge), so the family can log a plate
+     * of it in one tap. One food goes on as itself; several go on as one plate named after them. A serving is what
+     * you logged: the same amount and nutrition.
+     */
+    suspend fun postEntries(entries: List<FoodEntry>): Result<FamilyTableDish> = withContext(Dispatchers.IO) {
+        runCatching {
+            val dish = dishFromEntries(entries, me = accountManager?.account?.value, now = clock())
+            saveLocal(_dishes.value + dish)
+            upload(dish)
+            dish
+        }
+    }
+
+    /** Saves [dish] to your Firestore kitchen so the family sees it; nothing without an account. */
+    private suspend fun upload(dish: FamilyTableDish) {
+        val me = accountManager?.account?.value ?: return
+        if (dish.cookedByUid.isNotBlank() && dish.cookedByUid != me.uid) return
+        runCatching {
+            PlayFirebase.init(context)
+            PlayFirebase.firestore.collection("users").document(me.uid)
+                .collection("apps").document("salt").collection("familyTable").document(dish.id)
+                .set(
+                    mapOf(
+                        "recipeId" to dish.recipeId, "name" to dish.name, "cookedByUid" to dish.cookedByUid, "cookedByName" to dish.cookedByName,
+                        "caloriesPerServing" to dish.caloriesPerServing, "proteinPerServing" to dish.proteinPerServing,
+                        "carbsPerServing" to dish.carbsPerServing, "fatPerServing" to dish.fatPerServing, "imageUrl" to dish.imageUrl,
+                        "servingsMade" to dish.servingsMade, "postedAtMs" to dish.postedAtMs, "expiresAtMs" to dish.expiresAtMs,
+                        "fridgeUntilMs" to dish.fridgeUntilMs,
+                    )
+                ).await()
+        }
+    }
+
+    companion object {
+        /** The dish [entries] make: one serving is everything logged in them, added up. */
+        internal fun dishFromEntries(entries: List<FoodEntry>, me: com.bytelog.app.cloud.Account?, now: Long): FamilyTableDish {
+            require(entries.isNotEmpty()) { "Nothing to put on the table" }
+            return FamilyTableDish(
+                id = UUID.randomUUID().toString(),
+                // Not a recipe: the kitchen opens recipeId as one, so a logged food leaves it empty
+                recipeId = null,
+                name = plateName(entries.map { it.foodName }),
+                cookedByUid = me?.uid.orEmpty(),
+                cookedByName = me?.displayName?.takeIf { it.isNotBlank() } ?: me?.email?.substringBefore('@') ?: "You",
+                caloriesPerServing = entries.sumOf { it.calories.toDouble() }.toFloat(),
+                proteinPerServing = entries.sumOf { it.protein.toDouble() }.toFloat(),
+                carbsPerServing = entries.sumOf { it.carbs.toDouble() }.toFloat(),
+                fatPerServing = entries.sumOf { it.fat.toDouble() }.toFloat(),
+                servingsMade = 1f,
+                postedAtMs = now,
+                expiresAtMs = now + FamilyTableDish.TWELVE_HOURS_MS,
+                fridgeUntilMs = now + FamilyTableDish.KITCHEN_MS,
+            )
+        }
+
+        /** "Chili", "Chili & cornbread", "Chili, cornbread & salad", or the first three and "+2 more". */
+        internal fun plateName(names: List<String>): String {
+            val clean = names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            return when {
+                clean.isEmpty() -> "Family Meal"
+                clean.size == 1 -> clean[0]
+                clean.size <= 3 -> clean.dropLast(1).joinToString(", ") + " & " + clean.last()
+                else -> clean.take(3).joinToString(", ") + " +${clean.size - 3} more"
             }
         }
     }

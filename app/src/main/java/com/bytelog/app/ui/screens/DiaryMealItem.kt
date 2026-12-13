@@ -56,6 +56,18 @@ internal fun DiaryMealItem(
         }
     }
 
+    val table = (androidx.compose.ui.platform.LocalContext.current.applicationContext as com.bytelog.app.ByteLogApplication).familyTableRepository
+    /** Puts [entries] on the Family Table for 12 hours, with Undo. */
+    fun putOnTable(entries: List<FoodEntry>) {
+        if (entries.isEmpty()) return
+        thud()
+        scope.launch {
+            table.postEntries(entries)
+                .onSuccess { dish -> undoable("${dish.name} is on the Family Table for 12 hours") { scope.launch { table.removeDish(dish) } } }
+                .onFailure { snackbarHostState.showSnackbar("Couldn't put that on the Family Table") }
+        }
+    }
+
     MealCard(
         mealName = group.mealName,
         mealCalories = group.calories,
@@ -97,6 +109,7 @@ internal fun DiaryMealItem(
             viewModel.deleteEntry(entry)
             undoable("Deleted ${entry.foodName}") { viewModel.duplicateEntryToNow(entry) }
         },
+        onFamilyTable = ::putOnTable,
         onBatchMove = { selected -> overlays.activeMoveCopy = someFoods(selected, MoveCopyMode.MOVE) },
         onBatchCopy = { selected -> overlays.activeMoveCopy = someFoods(selected, MoveCopyMode.COPY) },
         onBatchDelete = { selected ->

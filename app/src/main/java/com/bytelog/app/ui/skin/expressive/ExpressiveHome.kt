@@ -18,6 +18,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Person
@@ -621,12 +623,23 @@ private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: Skin
                 PillButton("Eat all", cs.primary, cs.onPrimary) { viewModel.eatPlanned(planned) }
             }
         }
-        byMeal.forEach { (meal, foods) -> mealSection(meal, foods, onAdd = { actions.search(meal.id, meal.name, date, "") }, onOpen = { sheets.editing = it }, onRemove = { undo.removeWithUndo(listOf(it)) }) }
+        val table = kitchen.shelf.table
+        byMeal.forEach { (meal, foods) ->
+            mealSection(
+                meal, foods, onAdd = { actions.search(meal.id, meal.name, date, "") }, onOpen = { sheets.editing = it },
+                onRemove = { undo.removeWithUndo(listOf(it)) },
+                onFamilyTable = table?.let { t -> { e -> undo.putOnTable(t, listOf(e)) } }
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-private fun LazyListScope.mealSection(meal: MealType, foods: List<FoodEntry>, onAdd: () -> Unit, onOpen: (FoodEntry) -> Unit, onRemove: (FoodEntry) -> Unit) {
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun LazyListScope.mealSection(
+    meal: MealType, foods: List<FoodEntry>, onAdd: () -> Unit, onOpen: (FoodEntry) -> Unit, onRemove: (FoodEntry) -> Unit,
+    /** Hold a food for its menu: put it on the Family Table. Null: holding does nothing. */
+    onFamilyTable: ((FoodEntry) -> Unit)? = null
+) {
     item("meal-" + meal.id) {
         val cs = MaterialTheme.colorScheme
         val kcal = foods.sumOf { it.calories.toDouble() }.toFloat()
@@ -661,10 +674,25 @@ private fun LazyListScope.mealSection(meal: MealType, foods: List<FoodEntry>, on
                         }
                     }
                 ) {
+                    var menu by remember { mutableStateOf(false) }
+                    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                     Row(
-                        Modifier.fillMaxWidth().clip(shape).background(cs.surfaceContainer).clickable { onOpen(e) }.padding(horizontal = 20.dp, vertical = 14.dp),
+                        Modifier.fillMaxWidth().clip(shape).background(cs.surfaceContainer)
+                            .combinedClickable(
+                                onClick = { onOpen(e) },
+                                onLongClickLabel = if (onFamilyTable != null) "Food options" else null,
+                                onLongClick = onFamilyTable?.let { { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true } }
+                            )
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (onFamilyTable != null) androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Put on the Family Table") },
+                                leadingIcon = { Icon(Icons.Default.Restaurant, null) },
+                                onClick = { menu = false; onFamilyTable(e) }
+                            )
+                        }
                         Column(Modifier.weight(1f)) {
                             Text(e.foodName, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
