@@ -34,6 +34,28 @@ in meal prep as a strip (`ui/kitchen/KitchenShelf.kt`): tap to log a serving to 
 the top of Today and on the Kitchen tab, Liquid as chips under the search pill. The Kitchen page lists the table and
 the fridge separately.
 
+## Expressive has everything Classic has
+
+Expressive's **Today** tab follows the same home tiles as the Classic diary (change them with **Arrange Today** at the
+bottom of the tab: move a card up or down, hide it, bring it back). Each tile is drawn the Expressive way: the
+calorie hero with the weekly calorie bank under it, water, weight, the weekly review, fasting and caffeine, leftovers,
+family, planned food, the meal plan, shopping, what fits, a "log a whole meal" card (yesterday's or your usual,
+templates), the weight-vs-calories trend, and cards for reports, progress photos and Health Connect. Hold a tile for
+its quick actions (the same list as Classic, `ui/screens/HomeTileHoldActions.kt`).
+
+The meals have Classic's actions too:
+
+- **Meal menu** (tap the header or ⋮): copy yesterday's meal, templates, select its foods, copy or move the meal,
+  save it as a template, put it on the Family Table, share it with family, clear it.
+- **Add button**: tap to search, hold to scan a barcode.
+- **Food**: tap to edit, swipe to remove, hold for a menu: select, add a serving, duplicate, move, copy, edit the
+  food, put it on the Family Table, remove.
+- **Selecting**: with foods picked, the floating toolbar turns into move, copy, Family Table and delete.
+
+Also on Today: swipe sideways to change day, the "fasting since your last meal" chip, the update banner, the
+kitchen-closed card with Reopen, sync messages, and the widget's "share this meal" request. The sheets and dialogs
+are Classic's own (`DiaryOverlays`), so editing, moving, templates, sharing and goal changes work the same in both.
+
 ## How it fits together
 
 ```

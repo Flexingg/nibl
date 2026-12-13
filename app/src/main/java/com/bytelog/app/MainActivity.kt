@@ -311,7 +311,17 @@ fun ByteLogNavHost(
                 val actions = remember(navController) { homeActions(navController, recipesViewModel, hasFamily) }
                 when (skin) {
                     com.bytelog.app.ui.skin.AppSkin.LIQUID -> com.bytelog.app.ui.skin.liquid.LiquidHomeScreen(diaryViewModel, actions, app.entryPhotos, recipesViewModel, app.familyTableRepository, pickSkin)
-                    else -> com.bytelog.app.ui.skin.expressive.ExpressiveHomeScreen(diaryViewModel, recipesViewModel, actions, app.entryPhotos, app.familyTableRepository, familyViewModel.takeIf { hasFamily }, pickSkin)
+                    else -> com.bytelog.app.ui.skin.expressive.ExpressiveHomeScreen(
+                        diaryViewModel, recipesViewModel, actions, app.entryPhotos, app.familyTableRepository, familyViewModel.takeIf { hasFamily },
+                        fastingRepository = app.fastingRepository,
+                        caffeineRepository = app.caffeineRepository,
+                        updateBanner = if (BuildConfig.SELF_UPDATE) { modifier -> com.bytelog.app.ui.components.UpdateBanner(app.appUpdater, settingsRepo, modifier) } else null,
+                        shareRequest = shareRequest,
+                        onShareRequestHandled = { shareRequest = null },
+                        progressPhotos = app.progressPhotoRepository.photos,
+                        healthSummary = remember { homeHealthSummary(app, settingsRepo) },
+                        onPickSkin = pickSkin
+                    )
                 }
                 return@page
             }
@@ -363,18 +373,7 @@ fun ByteLogNavHost(
                 updateBanner = if (BuildConfig.SELF_UPDATE) { modifier -> com.bytelog.app.ui.components.UpdateBanner(app.appUpdater, settingsRepo, modifier) } else null,
                 progressPhotos = app.progressPhotoRepository.photos,
                 loadPhoto = { item -> app.progressPhotoRepository.loadBitmap(item, maxDim = 320) },
-                healthSummary = remember {
-                    kotlinx.coroutines.flow.combine(
-                        settingsRepo.healthConnectWrite, app.healthConnectSync.status, app.healthConnectExtendedSync.snapshots
-                    ) { on, st, snaps ->
-                        val today = snaps[java.time.LocalDate.now().toString()]
-                        com.bytelog.app.ui.dashboard.HealthSummary(
-                            on, st.lastRun, st.written, st.error,
-                            steps = today?.steps, activeKcal = today?.activeCaloriesKcal, sleepMinutes = today?.sleepMinutes,
-                            restingHr = today?.restingHrBpm, distanceMeters = today?.distanceMeters
-                        )
-                    }
-                }
+                healthSummary = remember { homeHealthSummary(app, settingsRepo) }
             )
         }
 
@@ -776,6 +775,21 @@ private data class Appearance(
 
 /** The last appearance the app drew with, kept for as long as the process lives. */
 @Volatile private var lastAppearance: Appearance? = null
+
+/** Health Connect for the home screen's tile: whether it writes, the last sync, and today's steps, sleep and so on. */
+private fun homeHealthSummary(
+    app: ByteLogApplication,
+    settingsRepo: com.bytelog.app.data.repository.SettingsRepository
+): kotlinx.coroutines.flow.Flow<com.bytelog.app.ui.dashboard.HealthSummary> = kotlinx.coroutines.flow.combine(
+    settingsRepo.healthConnectWrite, app.healthConnectSync.status, app.healthConnectExtendedSync.snapshots
+) { on, st, snaps ->
+    val today = snaps[java.time.LocalDate.now().toString()]
+    com.bytelog.app.ui.dashboard.HealthSummary(
+        on, st.lastRun, st.written, st.error,
+        steps = today?.steps, activeKcal = today?.activeCaloriesKcal, sleepMinutes = today?.sleepMinutes,
+        restingHr = today?.restingHrBpm, distanceMeters = today?.distanceMeters
+    )
+}
 
 /** The navigation every skin's home uses: the same routes the Classic diary opens. */
 private fun homeActions(

@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.logging
 
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
@@ -96,7 +98,13 @@ class SearchRankingTest {
         vm.initContext("breakfast", "Breakfast", "2026-10-29")
     }
 
-    @After fun tearDown() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); db.close() }
+    @After fun tearDown() {
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        // Stop the view model's own searches first: one still running against a closed database throws, and the
+        // error surfaces in whichever test runs next
+        vm.viewModelScope.cancel()
+        db.close()
+    }
 
     private fun waitFor(timeoutMs: Long = 20_000, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs

@@ -125,14 +125,13 @@ import com.bytelog.app.ui.skin.Feature
 import com.bytelog.app.ui.skin.FeatureGroup
 import com.bytelog.app.ui.skin.HomeActions
 import com.bytelog.app.ui.skin.LocalAppSkin
-import com.bytelog.app.ui.skin.SharedSkinSheets
-import com.bytelog.app.ui.skin.SkinSheets
 import com.bytelog.app.ui.skin.SkinUndo
 import com.bytelog.app.ui.skin.dayLabel
 import com.bytelog.app.ui.skin.features
 import com.bytelog.app.ui.skin.fmtInt
 import com.bytelog.app.ui.skin.mealForLogging
 import com.bytelog.app.ui.skin.rememberSkinUndo
+import com.bytelog.app.ui.screens.holdActions
 import com.bytelog.app.ui.theme.LocalByteExtraColors
 import com.bytelog.app.ui.viewmodel.DiaryViewModel
 import com.bytelog.app.ui.viewmodel.RecipesViewModel
@@ -149,8 +148,8 @@ private enum class Tab(val label: String, val on: ImageVector, val off: ImageVec
 }
 
 /** Expressive motion: spatial springs that overshoot a little, effects that don't. */
-private fun <T> bouncy() = spring<T>(dampingRatio = 0.6f, stiffness = 380f)
-private fun <T> calm() = spring<T>(dampingRatio = 1f, stiffness = 1600f)
+internal fun <T> bouncy() = spring<T>(dampingRatio = 0.6f, stiffness = 380f)
+internal fun <T> calm() = spring<T>(dampingRatio = 1f, stiffness = 1600f)
 
 /**
  * The Material 3 Expressive skin: a tabbed app (Today, Plan, Kitchen, You) with a flexible navigation bar, a
@@ -165,12 +164,22 @@ fun ExpressiveHomeScreen(
     entryPhotos: com.bytelog.app.data.remote.EntryPhotos?,
     familyTable: com.bytelog.app.data.family.FamilyTableRepository? = null,
     family: com.bytelog.app.ui.viewmodel.FamilyViewModel? = null,
+    fastingRepository: com.bytelog.app.data.fasting.FastingRepository? = null,
+    caffeineRepository: com.bytelog.app.data.caffeine.CaffeineRepository? = null,
+    /** Shown at the top of Today when a new version of the app is available. */
+    updateBanner: (@Composable (Modifier) -> Unit)? = null,
+    /** A widget asked to share this meal with family: its share sheet opens once the meal is on the day. */
+    shareRequest: String? = null,
+    onShareRequestHandled: () -> Unit = {},
+    progressPhotos: kotlinx.coroutines.flow.StateFlow<List<com.bytelog.app.data.photos.ProgressPhotoItem>>? = null,
+    healthSummary: kotlinx.coroutines.flow.Flow<com.bytelog.app.ui.dashboard.HealthSummary>? = null,
     onPickSkin: (AppSkin) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val snackbar = remember { SnackbarHostState() }
     val undo = rememberSkinUndo(viewModel, snackbar)
     LaunchedEffect(recipesViewModel) { recipesViewModel.messages.collect { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(it) } }
+    LaunchedEffect(viewModel) { viewModel.syncMessage.collect { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(it) } }
     // Family Table dishes, fridge leftovers and meal prep: one tap logs a serving
     val (shelf, shelfItems) = com.bytelog.app.ui.kitchen.rememberKitchenShelf(
         table = familyTable, recipes = recipesViewModel,
@@ -181,24 +190,41 @@ fun ExpressiveHomeScreen(
         },
         onOpenKitchen = actions.kitchen
     )
-    val sheets = remember { SkinSheets() }
+    LaunchedEffect(familyTable) { familyTable?.refresh() }
+    // Every sheet and dialog the Classic diary has (edit, move/copy, templates, share, goals, water, weight...)
+    val overlays = com.bytelog.app.ui.screens.rememberDiaryOverlayState()
+    val selection = remember { EntrySelection() }
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     val date by viewModel.selectedDate.collectAsState()
     val mealTypes by viewModel.mealTypes.collectAsState()
+    val entries by viewModel.entriesForDate.collectAsState()
+    LaunchedEffect(date) { selection.clear() }
+    androidx.activity.compose.BackHandler(enabled = selection.active) { selection.clear() }
     val todayList = rememberLazyListState()
     val logMeal = mealForLogging(null, mealTypes)
-    val all = remember(actions, date, logMeal) { actions.features(date, { logMeal }, { sheets.weight = true }) }
+    val all = remember(actions, date, logMeal) { actions.features(date, { logMeal }, { overlays.showWeightDialog = true }) }
     // Scrolling down tucks the toolbar into the FAB; scrolling up (or reaching the top) brings it back.
     val scrollingUp by todayList.isScrollingUp()
     val toolbarExpanded = scrollingUp || !todayList.canScrollBackward
     // Hold the FAB to talk (release sends), or tap the mic in the sheet to start and stop
     var voiceOpen by rememberSaveable { mutableStateOf(false) }
     var voiceHeld by remember { mutableStateOf(false) }
+    var heldTile by remember { mutableStateOf<com.bytelog.app.data.repository.HomeTile?>(null) }
+    var arranging by rememberSaveable { mutableStateOf(false) }
+    var copyPlanFrom by remember { mutableStateOf<List<com.bytelog.app.data.local.model.PlannedEntry>?>(null) }
     val homeScope = androidx.compose.runtime.rememberCoroutineScope()
-    val familyState = family?.state?.collectAsState()
-    val familyUi = familyState?.value?.takeIf { it.members.isNotEmpty() }?.let { st ->
+    val familyState = (family?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(com.bytelog.app.ui.viewmodel.FamilyState(loading = false)) }).collectAsState()
+    val familyUi = familyState.value.takeIf { family != null && it.members.isNotEmpty() }?.let { st ->
         FamilyUi(st.members, st.today, open = actions.family ?: {}, openMember = { id, add -> actions.familyMember?.invoke(id, add) })
     }
+    val env = TodayEnv(
+        viewModel = viewModel, recipesViewModel = recipesViewModel, actions = actions, undo = undo, overlays = overlays,
+        selection = selection, family = familyUi, familyTable = familyTable,
+        canShare = familyState.value.members.any { it.canWriteDiary },
+        fastingRepository = fastingRepository, caffeineRepository = caffeineRepository, updateBanner = updateBanner,
+        progressPhotos = progressPhotos, healthSummary = healthSummary, snackbar = snackbar, scope = homeScope,
+        onHoldTile = { heldTile = it }, onArrange = { arranging = true }, onCopyPlan = { copyPlanFrom = it }
+    )
 
     Box(Modifier.fillMaxSize().background(cs.surface)) {
         AnimatedContent(
@@ -211,17 +237,34 @@ fun ExpressiveHomeScreen(
             modifier = Modifier.fillMaxSize()
         ) { t ->
             when (t) {
-                Tab.TODAY -> TodayTab(viewModel, actions, undo, sheets, todayList, KitchenShelfUi(shelf, shelfItems, date, logMeal, actions), familyUi)
+                Tab.TODAY -> TodayTab(env, todayList, KitchenShelfUi(shelf, shelfItems, date, logMeal, actions))
                 Tab.PLAN -> PlanTab(viewModel, all)
                 Tab.KITCHEN -> KitchenTab(recipesViewModel, actions, all, KitchenShelfUi(shelf, shelfItems, date, logMeal, actions))
-                Tab.YOU -> YouTab(viewModel, all, onPickSkin, onWeight = { sheets.weight = true })
+                Tab.YOU -> YouTab(viewModel, all, onPickSkin, onWeight = { overlays.showWeightDialog = true })
             }
         }
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             SnackbarHost(snackbar, Modifier.padding(horizontal = 16.dp)) { Snackbar(it, shape = RoundedCornerShape(20.dp)) }
+            // Foods picked on Today: the toolbar becomes what to do with them
+            val picked = remember(entries, selection.ids) { entries.filter { it.id in selection.ids } }
             AnimatedVisibility(
-                visible = tab == Tab.TODAY,
+                visible = tab == Tab.TODAY && picked.isNotEmpty(),
+                enter = slideInVertically(bouncy()) { it } + fadeIn(),
+                exit = slideOutVertically(calm()) { it } + fadeOut(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SelectionToolbar(
+                    count = picked.size,
+                    onMove = { overlays.activeMoveCopy = someFoods(picked, com.bytelog.app.ui.components.MoveCopyMode.MOVE); selection.clear() },
+                    onCopy = { overlays.activeMoveCopy = someFoods(picked, com.bytelog.app.ui.components.MoveCopyMode.COPY); selection.clear() },
+                    onTable = familyTable?.let { t -> { undo.putOnTable(t, picked); selection.clear() } },
+                    onDelete = { undo.removeWithUndo(picked); selection.clear() },
+                    onClose = { selection.clear() }
+                )
+            }
+            AnimatedVisibility(
+                visible = tab == Tab.TODAY && picked.isEmpty(),
                 enter = slideInVertically(bouncy()) { it } + fadeIn(),
                 exit = slideOutVertically(calm()) { it } + fadeOut(),
                 modifier = Modifier.fillMaxWidth()
@@ -254,7 +297,68 @@ fun ExpressiveHomeScreen(
             CompactDayBar(dayLabel(date), summary.totalCalories, summary.targetCalories) { homeScope.launch { todayList.animateScrollToItem(0) } }
         }
     }
-    SharedSkinSheets(sheets, viewModel, actions, undo, entryPhotos)
+
+    val quickMeal = com.bytelog.app.ui.viewmodel.RecipesViewModel.mealForNow(mealTypes)
+    com.bytelog.app.ui.screens.DiaryOverlays(
+        state = overlays, viewModel = viewModel, recipesViewModel = recipesViewModel, familyViewModel = family,
+        family = familyState.value, selectedDate = date, mealTypes = mealTypes, quickLogMeal = quickMeal,
+        snackbarHostState = snackbar, scope = homeScope, entryPhotos = entryPhotos, onEditFood = actions.editFood,
+        onOpenRecipe = actions.openRecipe, onImportRecipe = actions.importRecipe
+    )
+    heldTile?.let { tile ->
+        val review by viewModel.weeklyReview.collectAsState()
+        val batches by recipesViewModel.activeBatches.collectAsState()
+        val holdActions = com.bytelog.app.ui.screens.TileHoldEnv(
+            viewModel = viewModel, overlays = overlays,
+            currentMeal = quickMeal ?: mealTypes.firstOrNull() ?: MealType.DEFAULT_MEAL_TYPES.first(),
+            selectedDate = date, weeklyReview = review, fastingRepository = fastingRepository, caffeineRepository = caffeineRepository,
+            activeBatches = batches, familyViewModel = family, scope = homeScope, snackbarHostState = snackbar,
+            ctx = androidx.compose.ui.platform.LocalContext.current,
+            onNavigateToSearch = { id, name, d -> actions.search(id, name, d, "") }, onNavigateToChat = actions.chat,
+            onOpenReports = actions.reports, onOpenFasting = actions.fasting, onOpenCaffeine = actions.caffeine,
+            onOpenProgressPhotos = actions.progressPhotos, onOpenHealthConnect = actions.healthConnect,
+            onOpenFamily = actions.family ?: {}, onOpenPlanner = actions.planner, onOpenShoppingList = actions.shopping
+        ).holdActions(tile)
+        com.bytelog.app.ui.dashboard.HomeTileHoldSheet(
+            tile = tile, actions = holdActions,
+            onCustomizeHome = { heldTile = null; arranging = true },
+            onDismiss = { heldTile = null }
+        )
+    }
+    if (arranging) {
+        val tiles by viewModel.homeTiles.collectAsState()
+        ArrangeTodaySheet(tiles, onChange = viewModel::saveHomeTiles, onDismiss = { arranging = false })
+    }
+    copyPlanFrom?.let { from ->
+        com.bytelog.app.ui.components.PlanDaysDialog(
+            title = "Copy this plan to…",
+            note = "${from.size} planned food${if (from.size == 1) "" else "s"}, same meals and amounts, go on each day you pick.",
+            initial = emptySet(),
+            exclude = from.firstOrNull()?.entryDate,
+            confirmLabel = { n -> "Copy to $n day${if (n == 1) "" else "s"}" },
+            onConfirm = { days ->
+                copyPlanFrom = null
+                if (days.isNotEmpty()) viewModel.copyPlanned(from, days) { n ->
+                    homeScope.launch { snackbar.showSnackbar("Copied $n food${if (n == 1) "" else "s"} to ${days.size} day${if (days.size == 1) "" else "s"}") }
+                }
+            },
+            onDismiss = { copyPlanFrom = null }
+        )
+    }
+    // A widget asked to share a meal: open its share sheet once that meal shows up in the day
+    LaunchedEffect(shareRequest, entries) {
+        val wanted = shareRequest ?: return@LaunchedEffect
+        val foods = entries.filter { it.mealName.trim().equals(wanted.trim(), ignoreCase = true) }
+        if (foods.isNotEmpty()) {
+            val meal = mealTypes.firstOrNull { it.name.equals(foods.first().mealName.trim(), ignoreCase = true) }
+            overlays.shareTarget = mealGroup(meal?.id ?: foods.first().mealTypeId, foods.first().mealName.trim(), foods, meal?.defaultHour)
+            onShareRequestHandled()
+        } else {
+            kotlinx.coroutines.delay(2500)   // the day may still be loading; if the meal never appears there's nothing to share
+            onShareRequestHandled()
+            snackbar.showSnackbar("Log $wanted first, then share it with family")
+        }
+    }
     if (voiceOpen) {
         com.bytelog.app.ui.components.VoiceLogSheet(
             selectedDate = date,
@@ -292,7 +396,7 @@ private fun CompactDayBar(day: String, eaten: Float, goal: Float, onClick: () ->
 }
 
 /** Everything the Today tab needs to show family: who, their day so far, and where tapping goes. */
-private class FamilyUi(
+internal class FamilyUi(
     val members: List<com.bytelog.app.data.remote.FamilyMember>,
     val today: Map<String, com.bytelog.app.ui.viewmodel.MemberToday>,
     val open: () -> Unit,
@@ -304,7 +408,7 @@ private class FamilyUi(
  * food straight into their diary (for people who let you).
  */
 @Composable
-private fun FamilyCard(family: FamilyUi, modifier: Modifier = Modifier) {
+internal fun FamilyCard(family: FamilyUi, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(cs.secondaryContainer).padding(vertical = 16.dp)) {
         Row(
@@ -375,7 +479,7 @@ private fun FamilyMemberTile(m: com.bytelog.app.data.remote.FamilyMember, t: com
  * Cards near the top lift away as they scroll off: they fade, shrink a touch and trail the list a little (parallax),
  * so the page feels like it folds under the status bar rather than being cut by it.
  */
-private fun Modifier.liftAway(list: LazyListState, key: String): Modifier = graphicsLayer {
+internal fun Modifier.liftAway(list: LazyListState, key: String): Modifier = graphicsLayer {
     val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
     val f = if (info == null || info.offset >= 0 || info.size == 0) 0f else (-info.offset.toFloat() / info.size).coerceIn(0f, 1f)
     alpha = (1f - 1.4f * f).coerceIn(0f, 1f)
@@ -453,7 +557,7 @@ private fun FloatingToolbar(
 }
 
 @Composable
-private fun ToolbarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+internal fun ToolbarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
@@ -519,198 +623,9 @@ private fun LazyListState.isScrollingUp(): androidx.compose.runtime.State<Boolea
     }
 }
 
-// =================================================================================================================
-// Today
-// =================================================================================================================
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TodayTab(viewModel: DiaryViewModel, actions: HomeActions, undo: SkinUndo, sheets: SkinSheets, list: LazyListState, kitchen: KitchenShelfUi, family: FamilyUi? = null) {
-    val cs = MaterialTheme.colorScheme
-    val x = LocalByteExtraColors.current
-    val summary by viewModel.dailySummary.collectAsState()
-    val entries by viewModel.entriesForDate.collectAsState()
-    val date by viewModel.selectedDate.collectAsState()
-    val mealTypes by viewModel.mealTypes.collectAsState()
-    val water by viewModel.waterTotalOz.collectAsState()
-    val waterTarget by viewModel.targetWaterOz.collectAsState()
-    val cup by viewModel.defaultContainerOz.collectAsState()
-    val fits by viewModel.whatFits.collectAsState()
-    val planned by viewModel.plannedEntries.collectAsState()
-    val byMeal = remember(entries, mealTypes) {
-        val known = mealTypes.associateBy { it.id }
-        val groups = entries.groupBy { e -> mealTypes.firstOrNull { it.id == e.mealTypeId || it.name.equals(e.mealName, true) }?.id ?: e.mealName }
-        mealTypes.map { it to groups[it.id].orEmpty() } + groups.filterKeys { it !in known }.map { (k, v) -> MealType(k, v.first().mealName, 99) to v }
-    }
-
-    LazyColumn(
-        state = list,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 200.dp)
-    ) {
-        item("head") {
-            Column(Modifier.liftAway(list, "head").statusBarsPadding().padding(top = 20.dp, bottom = 16.dp)) {
-                Text(dayLabel(date), style = MaterialTheme.typography.displayMedium, color = cs.onSurface)
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        runCatching { java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")) }.getOrDefault(date),
-                        style = MaterialTheme.typography.titleMedium, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f)
-                    )
-                    ButtonGroup(
-                        listOf(
-                            GroupItem(icon = Icons.Default.ChevronLeft, label = "Previous day") { viewModel.changeDay(-1) },
-                            GroupItem(text = "Today", selected = dayLabel(date) == "Today") { viewModel.setDate(java.time.LocalDate.now().toString()) },
-                            GroupItem(icon = Icons.Default.ChevronRight, label = "Next day") { viewModel.changeDay(1) }
-                        )
-                    )
-                }
-            }
-        }
-        if (kitchen.items.isNotEmpty()) item("kitchen") {
-            Column(Modifier.liftAway(list, "kitchen").padding(bottom = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("From the kitchen", style = MaterialTheme.typography.titleMedium, color = cs.onSurface, modifier = Modifier.weight(1f))
-                    Text("Tap to log 1 to ${kitchen.meal.second}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(8.dp))
-                kitchen.Row()
-            }
-        }
-        item("hero") { CalorieHero(summary.totalCalories, summary.targetCalories, Modifier.liftAway(list, "hero")) }
-        item("macros") {
-            Row(Modifier.liftAway(list, "macros").fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MacroCard(Modifier.weight(1f), "Protein", summary.totalProtein, summary.targetProtein, x.protein)
-                MacroCard(Modifier.weight(1f), "Carbs", summary.totalCarbs, summary.targetCarbs, x.carbs)
-                MacroCard(Modifier.weight(1f), "Fat", summary.totalFat, summary.targetFat, x.fat)
-            }
-        }
-        item("water") {
-            WaterCard(
-                water, waterTarget, cup.takeIf { it > 0f } ?: 8f,
-                onAdd = { viewModel.logDefaultDrink() }, onUndo = { viewModel.undoLastDrink() }, onMore = { sheets.water = true }
-            )
-        }
-        if (family != null) item("family") { FamilyCard(family, Modifier.liftAway(list, "family").padding(top = 20.dp)) }
-        if (fits.isNotEmpty()) item("fits") {
-            Column(Modifier.padding(top = 20.dp)) {
-                Text("Fits what's left", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(fits.take(5).withIndex().toList(), key = { "fit" + it.index }) { (_, f) ->
-                        val meal = mealForLogging(null, mealTypes)
-                        Column(
-                            Modifier.width(180.dp).clip(RoundedCornerShape(20.dp)).background(cs.tertiaryContainer)
-                                .clickable { viewModel.logFit(f, meal.first, meal.second) { undo.announceLogged(it) } }.padding(14.dp)
-                        ) {
-                            Text(f.label, style = MaterialTheme.typography.titleSmall, color = cs.onTertiaryContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(6.dp))
-                            Text("${fmtInt(f.calories)} kcal · ${fmtInt(f.protein)}g protein", style = MaterialTheme.typography.labelMedium, color = cs.onTertiaryContainer.copy(alpha = 0.8f))
-                        }
-                    }
-                }
-            }
-        }
-        if (planned.isNotEmpty()) item("planned") {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 20.dp).clip(RoundedCornerShape(28.dp)).background(cs.secondaryContainer).padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Planned", style = MaterialTheme.typography.titleLarge, color = cs.onSecondaryContainer)
-                    Text("${planned.size} foods · ${fmtInt(planned.sumOf { it.calories.toDouble() }.toFloat())} kcal", style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
-                }
-                PillButton("Eat all", cs.primary, cs.onPrimary) { viewModel.eatPlanned(planned) }
-            }
-        }
-        val table = kitchen.shelf.table
-        byMeal.forEach { (meal, foods) ->
-            mealSection(
-                meal, foods, onAdd = { actions.search(meal.id, meal.name, date, "") }, onOpen = { sheets.editing = it },
-                onRemove = { undo.removeWithUndo(listOf(it)) },
-                onFamilyTable = table?.let { t -> { e -> undo.putOnTable(t, listOf(e)) } }
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun LazyListScope.mealSection(
-    meal: MealType, foods: List<FoodEntry>, onAdd: () -> Unit, onOpen: (FoodEntry) -> Unit, onRemove: (FoodEntry) -> Unit,
-    /** Hold a food for its menu: put it on the Family Table. Null: holding does nothing. */
-    onFamilyTable: ((FoodEntry) -> Unit)? = null
-) {
-    item("meal-" + meal.id) {
-        val cs = MaterialTheme.colorScheme
-        val kcal = foods.sumOf { it.calories.toDouble() }.toFloat()
-        val bottom = if (foods.isEmpty()) 28.dp else 6.dp
-        Row(
-            Modifier.fillMaxWidth().padding(top = 20.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = bottom, bottomEnd = bottom))
-                .background(cs.surfaceContainerHigh).padding(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(meal.name, style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-                Text(if (foods.isEmpty()) "Nothing yet" else "${fmtInt(kcal)} kcal · ${foods.size} ${if (foods.size == 1) "food" else "foods"}", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            }
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(cs.primaryContainer).clickable(onClick = onAdd).semantics { contentDescription = "Add to ${meal.name}" },
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.Add, null, tint = cs.onPrimaryContainer) }
-        }
-    }
-    foods.forEachIndexed { i, e ->
-        item("e-" + e.id) {
-            val cs = MaterialTheme.colorScheme
-            val last = i == foods.lastIndex
-            val shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = if (last) 28.dp else 6.dp, bottomEnd = if (last) 28.dp else 6.dp)
-            val state = rememberSwipeToDismissBoxState(confirmValueChange = { if (it != SwipeToDismissBoxValue.Settled) { onRemove(e); true } else false })
-            Box(Modifier.padding(top = 3.dp).animateItem()) {
-                SwipeToDismissBox(
-                    state = state,
-                    backgroundContent = {
-                        Box(Modifier.fillMaxSize().clip(shape).background(cs.errorContainer).padding(horizontal = 24.dp), contentAlignment = Alignment.CenterEnd) {
-                            Icon(Icons.Default.Delete, "Remove", tint = cs.onErrorContainer)
-                        }
-                    }
-                ) {
-                    var menu by remember { mutableStateOf(false) }
-                    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-                    Row(
-                        Modifier.fillMaxWidth().clip(shape).background(cs.surfaceContainer)
-                            .combinedClickable(
-                                onClick = { onOpen(e) },
-                                onLongClickLabel = if (onFamilyTable != null) "Food options" else null,
-                                onLongClick = onFamilyTable?.let { { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true } }
-                            )
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (onFamilyTable != null) androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Put on the Family Table") },
-                                leadingIcon = { Icon(Icons.Default.Restaurant, null) },
-                                onClick = { menu = false; onFamilyTable(e) }
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(e.foodName, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${com.bytelog.app.ui.logging.formatQuantity(e.quantity)} ${e.unit} · P ${fmtInt(e.protein)} · C ${fmtInt(e.carbs)} · F ${fmtInt(e.fat)}",
-                                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1
-                            )
-                        }
-                        Text(fmtInt(e.calories), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** The calorie hero: a shape that morphs as the day fills (cookie, then flower, then a sunny burst past the goal). */
 @Composable
-private fun CalorieHero(eaten: Float, goal: Float, modifier: Modifier = Modifier) {
+internal fun CalorieHero(eaten: Float, goal: Float, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val progress = if (goal > 0) eaten / goal else 0f
     val shape = when {
@@ -774,7 +689,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWavyRing(progre
 }
 
 @Composable
-private fun MacroCard(modifier: Modifier, label: String, value: Float, target: Float, color: Color) {
+internal fun MacroCard(modifier: Modifier, label: String, value: Float, target: Float, color: Color) {
     val cs = MaterialTheme.colorScheme
     val progress by animateFloatAsState(if (target > 0) (value / target).coerceIn(0f, 1f) else 0f, bouncy(), label = label)
     Column(modifier.clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainerHigh).padding(14.dp)) {
@@ -790,7 +705,7 @@ private fun MacroCard(modifier: Modifier, label: String, value: Float, target: F
 
 /** Material 3 Expressive wavy linear progress: the filled part ripples, the track stays flat. */
 @Composable
-private fun WavyBar(progress: Float, color: Color, track: Color, height: Dp = 12.dp) {
+internal fun WavyBar(progress: Float, color: Color, track: Color, height: Dp = 12.dp) {
     val phase by rememberWavePhase()
     Canvas(Modifier.fillMaxWidth().height(height)) {
         val y = size.height / 2; val stroke = 4.dp.toPx(); val amp = 2.4.dp.toPx(); val wl = 14.dp.toPx()
@@ -811,10 +726,10 @@ private fun WavyBar(progress: Float, color: Color, track: Color, height: Dp = 12
 }
 
 @Composable
-private fun WaterCard(oz: Float, target: Float, cup: Float, onAdd: () -> Unit, onUndo: () -> Unit, onMore: () -> Unit) {
+internal fun WaterCard(oz: Float, target: Float, cup: Float, onAdd: () -> Unit, onUndo: () -> Unit, onMore: () -> Unit, top: Dp = 12.dp) {
     val x = LocalByteExtraColors.current
     val progress by animateFloatAsState(if (target > 0) (oz / target).coerceIn(0f, 1f) else 0f, bouncy(), label = "water")
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(32.dp)).background(x.waterContainer).clickable(onClick = onMore).padding(18.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = top).clip(RoundedCornerShape(32.dp)).background(x.waterContainer).clickable(onClick = onMore).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Water", style = MaterialTheme.typography.labelLarge, color = x.onWaterContainer.copy(alpha = 0.8f))
@@ -882,7 +797,7 @@ private fun PlanTab(viewModel: DiaryViewModel, all: List<Feature>) {
 }
 
 /** The kitchen shelf, ready to draw: what to log, to which meal and day. */
-private class KitchenShelfUi(
+internal class KitchenShelfUi(
     val shelf: com.bytelog.app.ui.kitchen.KitchenShelf,
     val items: List<com.bytelog.app.ui.kitchen.ShelfItem>,
     val date: String,
@@ -943,30 +858,10 @@ private fun KitchenTab(recipesViewModel: RecipesViewModel, actions: HomeActions,
 @Composable
 private fun YouTab(viewModel: DiaryViewModel, all: List<Feature>, onPickSkin: (AppSkin) -> Unit, onWeight: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val weight by viewModel.currentWeight.collectAsState()
-    val previous by viewModel.previousWeight.collectAsState()
-    val unit by viewModel.weightUnit.collectAsState()
     val skin = LocalAppSkin.current
     TabPage("You", "Body, insights and settings") {
         item("weight") {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(cs.tertiaryContainer).clickable(onClick = onWeight).padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Weight", style = MaterialTheme.typography.labelLarge, color = cs.onTertiaryContainer.copy(alpha = 0.8f))
-                    Text(weight?.let { "%.1f".format(it.weight) } ?: "—", style = MaterialTheme.typography.displaySmall, color = cs.onTertiaryContainer)
-                    val delta = weight?.let { w -> previous?.let { w.weight - it.weight } }
-                    Text(
-                        delta?.let { (if (it >= 0) "+" else "−") + "%.1f %s since last".format(kotlin.math.abs(it), unit) } ?: "Tap to log $unit",
-                        style = MaterialTheme.typography.bodyMedium, color = cs.onTertiaryContainer
-                    )
-                }
-                Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-                    MorphingBlob(BlobShape.COOKIE9, cs.tertiary, Modifier.fillMaxSize())
-                    Icon(Icons.Default.MonitorWeight, null, tint = cs.onTertiary, modifier = Modifier.size(28.dp))
-                }
-            }
+            WeightCard(viewModel, onWeight)
             Spacer(Modifier.height(16.dp))
         }
         featureCards(all.filter { (it.group == FeatureGroup.BODY && it.key != "weight") || it.group == FeatureGroup.APP }, hero = "reports")
@@ -977,6 +872,33 @@ private fun YouTab(viewModel: DiaryViewModel, all: List<Feature>, onPickSkin: (A
                 Spacer(Modifier.height(12.dp))
                 ButtonGroup(AppSkin.entries.map { s -> GroupItem(text = s.label, selected = s == skin) { onPickSkin(s) } }, fill = true)
             }
+        }
+    }
+}
+
+/** Today's weight on a tertiary card with a morphing badge, and the change since the last weigh-in. Tap to log. */
+@Composable
+internal fun WeightCard(viewModel: DiaryViewModel, onWeight: () -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val weight by viewModel.currentWeight.collectAsState()
+    val previous by viewModel.previousWeight.collectAsState()
+    val unit by viewModel.weightUnit.collectAsState()
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(cs.tertiaryContainer).clickable(onClick = onWeight).padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Weight", style = MaterialTheme.typography.labelLarge, color = cs.onTertiaryContainer.copy(alpha = 0.8f))
+            Text(weight?.let { "%.1f".format(it.weight) } ?: "—", style = MaterialTheme.typography.displaySmall, color = cs.onTertiaryContainer)
+            val delta = weight?.let { w -> previous?.let { w.weight - it.weight } }
+            Text(
+                delta?.let { (if (it >= 0) "+" else "−") + "%.1f %s since last".format(kotlin.math.abs(it), unit) } ?: "Tap to log $unit",
+                style = MaterialTheme.typography.bodyMedium, color = cs.onTertiaryContainer
+            )
+        }
+        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+            MorphingBlob(BlobShape.COOKIE9, cs.tertiary, Modifier.fillMaxSize())
+            Icon(Icons.Default.MonitorWeight, null, tint = cs.onTertiary, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -1039,14 +961,14 @@ private fun FeatureCard(modifier: Modifier, f: Feature) {
 // Connected button group
 // =================================================================================================================
 
-private class GroupItem(val text: String? = null, val icon: ImageVector? = null, val label: String? = null, val selected: Boolean = false, val onClick: () -> Unit)
+internal class GroupItem(val text: String? = null, val icon: ImageVector? = null, val label: String? = null, val selected: Boolean = false, val onClick: () -> Unit)
 
 /**
  * Material 3 Expressive connected button group: neighbours share a small inner corner, the ends are fully round, and
  * the selected (or pressed) button morphs to a full pill.
  */
 @Composable
-private fun ButtonGroup(
+internal fun ButtonGroup(
     items: List<GroupItem>,
     fill: Boolean = false,
     container: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -1082,7 +1004,7 @@ private fun ButtonGroup(
 }
 
 @Composable
-private fun PillButton(text: String, bg: Color, fg: Color, onClick: () -> Unit) {
+internal fun PillButton(text: String, bg: Color, fg: Color, onClick: () -> Unit) {
     Box(Modifier.height(44.dp).clip(CircleShape).background(bg).clickable(onClick = onClick).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
         Text(text, color = fg, style = MaterialTheme.typography.labelLarge)
     }
