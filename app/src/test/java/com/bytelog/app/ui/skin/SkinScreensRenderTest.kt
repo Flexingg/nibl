@@ -240,6 +240,8 @@ class SkinScreensRenderTest {
         expressive(dark = false)
         waitFor { diaryVm.dailySummary.value.totalCalories > 1000f }
         settle()
+        // Today follows the home tiles: the meals come after calories, water, weight and the report cards
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performScrollToNode(hasContentDescription("Add to Breakfast"))
         compose.onNodeWithText("Breakfast").assertExists()
         shot("expressive_today")
         compose.onNodeWithContentDescription("Add to Breakfast").performClick()
@@ -469,7 +471,9 @@ class SkinScreensRenderTest {
         compose.onNodeWithContentDescription("Delete selected").performClick()
         waitFor { entries().map { it.foodName } == listOf("Chicken Breast") }
         settle()
-        compose.onNodeWithContentDescription("Search foods").assertExists()
+        // The toolbar is back (tucked into the FAB while scrolled down)
+        compose.onNodeWithContentDescription("Delete selected").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Hold to log by voice", substring = true).assertExists()
 
         // A meal's menu: copy, move, templates, save, clear
         list.performScrollToNode(hasContentDescription("Lunch options"))
