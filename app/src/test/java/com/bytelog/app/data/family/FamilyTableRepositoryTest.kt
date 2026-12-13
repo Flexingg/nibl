@@ -114,4 +114,50 @@ class FamilyTableRepositoryTest {
         assertEquals(start + 12 * hour + 10 * day, old.fridgeUntilMs)
         assertTrue(old.inFridge(start + 13 * hour))
     }
+
+    private fun logged(name: String, kcal: Float, p: Float, c: Float, f: Float) = com.bytelog.app.data.local.model.FoodEntry(
+        id = "e-$name", foodId = "f-$name", foodName = name, mealTypeId = "dinner", mealName = "Dinner",
+        quantity = 1.5f, unit = "cup", calories = kcal, protein = p, carbs = c, fat = f, entryDate = "2027-01-15"
+    )
+
+    @Test fun aLoggedFoodGoesOnTheTableAsAServingOfWhatYouHad() = runBlocking {
+        val chili = logged("Chili", 450f, 30f, 40f, 15f)
+        val dish = table.postEntries(listOf(chili)).getOrThrow()
+        assertEquals("Chili", dish.name)
+        assertEquals(450f, dish.caloriesPerServing, 0.01f)
+        assertEquals(30f, dish.proteinPerServing, 0.01f)
+        assertEquals(null, dish.recipeId)  // not a recipe: the kitchen mustn't try to open it as one
+        assertEquals(listOf(dish.id), table.onTable().map { it.id })
+
+        // Someone logs a plate of it from the table
+        val plate = table.logFromTable(dish, 1f, "Dinner", "2027-01-15", mealTypeId = "dinner")
+        assertEquals(450f, plate.calories, 0.01f)
+        assertEquals("Chili", plate.foodName)
+
+        // Undo takes it off again
+        table.removeDish(dish)
+        assertTrue(table.onTable().isEmpty())
+    }
+
+    @Test fun severalLoggedFoodsGoOnAsOnePlate() = runBlocking {
+        val dish = table.postEntries(listOf(
+            logged("Chili", 450f, 30f, 40f, 15f), logged("Cornbread", 200f, 4f, 30f, 7f), logged("Salad", 50f, 2f, 8f, 1f)
+        )).getOrThrow()
+        assertEquals("Chili, Cornbread & Salad", dish.name)
+        assertEquals(700f, dish.caloriesPerServing, 0.01f)
+        assertEquals(36f, dish.proteinPerServing, 0.01f)
+        assertEquals(1, table.onTable().size)
+    }
+
+    @Test fun plateNames() {
+        assertEquals("Family Meal", FamilyTableRepository.plateName(emptyList()))
+        assertEquals("Chili", FamilyTableRepository.plateName(listOf(" Chili ", "Chili")))
+        assertEquals("Chili & Rice", FamilyTableRepository.plateName(listOf("Chili", "Rice")))
+        assertEquals("A, B, C +2 more", FamilyTableRepository.plateName(listOf("A", "B", "C", "D", "E")))
+    }
+
+    @Test fun nothingSelectedPutsNothingOnTheTable() = runBlocking {
+        assertTrue(table.postEntries(emptyList()).isFailure)
+        assertTrue(table.onTable().isEmpty())
+    }
 }
