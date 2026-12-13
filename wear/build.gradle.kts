@@ -27,8 +27,8 @@ android {
         applicationId = "com.cor925.salt"
         minSdk = 30
         targetSdk = 36
-        versionCode = 105
-        versionName = "1.65.0"
+        versionCode = 106
+        versionName = "1.65.1"
     }
 
     signingConfigs {

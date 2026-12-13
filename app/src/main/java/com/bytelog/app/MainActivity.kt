@@ -243,7 +243,8 @@ fun ByteLogNavHost(
 
     LaunchedEffect(widgetDestination) {
         val dest = com.bytelog.app.widget.WidgetLinks.parse(widgetDestination) ?: return@LaunchedEffect
-        onWidgetDestinationConsumed()
+        // Consumed only once acted on: clearing it first restarts this effect, which cancelled the search and scan
+        // routes while they looked up the meal, so a launcher search only opened the app
         val date = java.time.LocalDate.now().toString()
         suspend fun mealRoute(base: String, meal: String, query: String = "") {
             val types = foodRepo.getAllMealTypes().first()
@@ -251,7 +252,10 @@ fun ByteLogNavHost(
             val id = type?.id ?: meal.lowercase()
             val name = type?.name ?: meal
             val q = if (query.isNotBlank()) "?q=${android.net.Uri.encode(query)}" else ""
-            navController.navigate("$base/${android.net.Uri.encode(id)}/${android.net.Uri.encode(name)}/$date$q") { launchSingleTop = true }
+            // Navigation must happen on the main thread, whichever thread the meal lookup resumed on
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                navController.navigate("$base/${android.net.Uri.encode(id)}/${android.net.Uri.encode(name)}/$date$q") { launchSingleTop = true }
+            }
         }
         when (dest) {
             com.bytelog.app.widget.WidgetDestination.Diary -> navController.popBackStack("diary", false)
@@ -264,6 +268,7 @@ fun ByteLogNavHost(
             is com.bytelog.app.widget.WidgetDestination.Scan -> mealRoute("barcode", dest.meal)
             is com.bytelog.app.widget.WidgetDestination.Share -> { shareRequest = dest.meal; navController.popBackStack("diary", false) }
         }
+        onWidgetDestinationConsumed()
     }
     // Activity-scoped so the diary, recipe pages and cook mode share one recipes/batches state.
     val recipesViewModel: RecipesViewModel = viewModel {
@@ -498,6 +503,16 @@ fun ByteLogNavHost(
                     initContext(mealTypeId, mealName, date)
                     if (planOnly && date.isNotBlank()) setPlanDays(setOf(date))
                     if (!initialQuery.isNullOrBlank()) setSearchQuery(initialQuery)
+                }
+            }
+
+            // A launcher search while this page is already open reuses it (single top) with the new text: type it in.
+            // The text already applied is remembered, so turning the phone doesn't undo what was typed since.
+            var appliedQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialQuery) }
+            LaunchedEffect(initialQuery) {
+                if (!initialQuery.isNullOrBlank() && initialQuery != appliedQuery) {
+                    fastSearchViewModel.setSearchQuery(initialQuery)
+                    appliedQuery = initialQuery
                 }
             }
 
