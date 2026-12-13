@@ -252,7 +252,10 @@ fun ByteLogNavHost(
             val id = type?.id ?: meal.lowercase()
             val name = type?.name ?: meal
             val q = if (query.isNotBlank()) "?q=${android.net.Uri.encode(query)}" else ""
-            navController.navigate("$base/${android.net.Uri.encode(id)}/${android.net.Uri.encode(name)}/$date$q") { launchSingleTop = true }
+            // Navigation must happen on the main thread, whichever thread the meal lookup resumed on
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                navController.navigate("$base/${android.net.Uri.encode(id)}/${android.net.Uri.encode(name)}/$date$q") { launchSingleTop = true }
+            }
         }
         when (dest) {
             com.bytelog.app.widget.WidgetDestination.Diary -> navController.popBackStack("diary", false)
