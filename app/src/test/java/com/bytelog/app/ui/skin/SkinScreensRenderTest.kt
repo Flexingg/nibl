@@ -10,6 +10,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -389,8 +392,9 @@ class SkinScreensRenderTest {
 
         // Family today: tap a person for their day, + to add food straight into it (only for people who allow it)
         shot("expressive_family_top")
-        // Scroll down like a thumb would: the family card rises into view
-        compose.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst().performTouchInput { swipeUp(startY = bottom * 0.6f, endY = bottom * 0.4f) }
+        // Scroll down to the family card (Today follows the home tiles, so it sits below weight and the reports)
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst()
+            .performScrollToNode(androidx.compose.ui.test.hasText("Family today"))
         settle()
         shot("expressive_family")
         compose.onNodeWithText("820").assertExists()
@@ -419,6 +423,65 @@ class SkinScreensRenderTest {
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
         settle()
         compose.onNode(androidx.compose.ui.test.hasTestTag("voice-mic"), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun expressiveHasTheClassicMealFoodAndTileActions() {
+        expressive(dark = false)
+        waitFor { diaryVm.dailySummary.value.totalCalories > 1000f }
+        settle()
+        val list = compose.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onFirst()
+
+        // Today follows the home tiles: weight and the reports are on it, and holding a tile brings up its actions
+        list.performScrollToNode(hasText("Weight"))
+        compose.onNodeWithText("Weight").performTouchInput { longClick() }
+        settle()
+        compose.onNodeWithText("Log weight now").assertExists()
+        compose.onNodeWithText("Open weight reports").assertExists()
+        shot("expressive_tile_hold")
+        compose.onNodeWithText("Customize home layout").performClick()
+        settle()
+
+        // ...which opens Arrange Today: hide a card and it's gone from the saved tiles
+        compose.onNodeWithText("Arrange Today").assertExists()
+        shot("expressive_arrange")
+        compose.onNodeWithContentDescription("Hide Reports").performClick()
+        waitFor { com.bytelog.app.data.repository.HomeTile.REPORTS in diaryVm.homeTiles.value.hidden }
+        compose.onNodeWithText("Done").performClick()
+        settle()
+        compose.onNodeWithText("Hide Reports").assertDoesNotExist()
+
+        // Hold a food: Classic's actions are in its menu
+        list.performScrollToNode(hasText("Pasture Eggs"))
+        compose.onAllNodesWithText("Pasture Eggs").onFirst().performTouchInput { longClick() }
+        settle()
+        listOf("Select", "Add a serving", "Duplicate", "Move to…", "Copy to…", "Edit food", "Remove").forEach { compose.onNodeWithText(it).assertExists() }
+        shot("expressive_food_menu")
+        compose.onNodeWithText("Select").performClick()
+        settle()
+
+        // Pick another; the toolbar turns into what to do with them
+        compose.onAllNodesWithText("Overnight Oats").onFirst().performClick()
+        settle()
+        compose.onNodeWithContentDescription("2 selected").assertExists()
+        compose.onNodeWithContentDescription("Search foods").assertDoesNotExist()
+        shot("expressive_selecting")
+        compose.onNodeWithContentDescription("Delete selected").performClick()
+        waitFor { entries().map { it.foodName } == listOf("Chicken Breast") }
+        settle()
+        compose.onNodeWithContentDescription("Search foods").assertExists()
+
+        // A meal's menu: copy, move, templates, save, clear
+        list.performScrollToNode(hasContentDescription("Lunch options"))
+        compose.onNodeWithContentDescription("Lunch options").performClick()
+        settle()
+        listOf("Copy yesterday's Lunch", "Templates", "Select foods", "Copy meal to…", "Move meal to…", "Save as template", "Clear meal")
+            .forEach { compose.onNodeWithText(it).assertExists() }
+        shot("expressive_meal_menu")
+        compose.onNodeWithText("Clear meal").performClick()
+        settle()
+        compose.onNodeWithText("Clear Meal").performClick()
+        waitFor { entries().isEmpty() }
     }
 
 }
