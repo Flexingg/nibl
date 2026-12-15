@@ -135,13 +135,13 @@ class DiaryTimelineUiTest {
         waitFor { shown("Timeline") }
         compose.onAllNodesWithText("Timeline").onFirst().performClick()
         waitFor { runBlocking { settings.diaryTimeline.first() } }
-        scrollTo("timeline")
+        // The meal cards show the same times, so wait for what only the timeline shows before checking the rest
+        waitFor { scrollTo("timeline"); shown("4 h 25 min later") }
 
         // A moment at 8:15 with both breakfast foods, the gap to lunch, and the dinner copied without a time at the end
         val use24h = android.text.format.DateFormat.is24HourFormat(compose.activity)
-        waitFor { shown(if (use24h) "08:15" else "8:15 AM") }
+        assertTrue(shown(if (use24h) "08:15" else "8:15 AM"))
         assertTrue(shown(if (use24h) "12:40" else "12:40 PM"))
-        assertTrue(shown("4 h 25 min later"))
         assertTrue(shown("No time set"))
         assertTrue(shown("Breakfast • "))
         assertTrue(shown("330 kcal"))   // the 8:15 moment's two foods together
