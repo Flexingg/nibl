@@ -43,10 +43,19 @@ import java.time.LocalDate
 class CaffeineLoggingTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun homeOpensWithCaffeineLogged() = runBlocking {
+    /**
+     * Runs [block] in a time zone where it's [hour] o'clock now, so the diary looks the same whenever the tests run.
+     * The diary reads the clock itself (which meals fold, which cards show); in America/Chicago these tests failed
+     * every evening.
+     */
+    private fun <T> atLocalHour(hour: Int = 13, block: () -> T): T {
         val zone = java.util.TimeZone.getDefault()
-        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Chicago"))
-        try {
+        val utcHour = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC).hour
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(java.time.ZoneOffset.ofHours(hour - utcHour)))
+        try { return block() } finally { java.util.TimeZone.setDefault(zone) }
+    }
+
+    @Test fun homeOpensWithCaffeineLogged() = atLocalHour { runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -74,7 +83,7 @@ class CaffeineLoggingTest {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(); check(System.currentTimeMillis() < end) { "Snacks never shown" }; Thread.sleep(25)
         }
         compose.waitForIdle()
-        // Snacks auto-folds 3h after its 15:00 defaultHour (i.e. after 18:00 America/Chicago); expand it if folded
+        // Snacks auto-folds 3h after its 15:00 defaultHour; expand it if folded
         if (compose.onAllNodesWithText("Drip Coffee", substring = true).fetchSemanticsNodes().isEmpty()) {
             compose.onAllNodesWithText("Snacks", substring = true)[0].performClick()
             while (compose.onAllNodesWithText("Drip Coffee", substring = true).fetchSemanticsNodes().isEmpty()) {
@@ -87,8 +96,7 @@ class CaffeineLoggingTest {
         val status = caffeine.status.value!!
         org.junit.Assert.assertEquals(2, status.doses.size)
         org.junit.Assert.assertTrue(status.activeMgNow.isFinite() && status.activeMgNow > 0f)
-        } finally { java.util.TimeZone.setDefault(zone) }
-    }
+    } }
 
     @Test fun caffeineScreenLogsAPreset() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -104,7 +112,7 @@ class CaffeineLoggingTest {
     }
 
     /** The crash on the phone: a caffeine entry named Snacks but carrying Breakfast's meal id, next to a breakfast. */
-    @Test fun anEntryWhoseMealIdAndNameDisagreeDoesNotRepeatAMeal() = runBlocking {
+    @Test fun anEntryWhoseMealIdAndNameDisagreeDoesNotRepeatAMeal() = atLocalHour { runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -142,7 +150,7 @@ class CaffeineLoggingTest {
         org.junit.Assert.assertEquals("breakfast" to "Breakfast", espresso.mealTypeId to espresso.mealName)
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         Unit
-    }
+    } }
 
     @Test fun statusNeverHoldsNaN() {
         val s = com.bytelog.app.data.caffeine.CaffeineMath.buildLocalStatus(

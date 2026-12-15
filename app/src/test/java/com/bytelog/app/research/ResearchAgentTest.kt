@@ -313,6 +313,27 @@ class ResearchAgentTest {
         assertEquals(listOf("eggs", "toast"), data.calls.map { it.second["food_name"].toString().trim('"') })
     }
 
+    @Test fun aWholeMealInOneCallShowsACardForEachFood() = runBlocking {
+        val calls = mutableListOf<JsonObject>()
+        val data = object : ToolBackend {
+            override suspend fun listTools() = Result.success(allTools)
+            override suspend fun call(name: String, args: JsonObject): Result<ToolOutput> { calls += args; return Result.success(ToolOutput("ran", false)) }
+            override suspend fun describeChanges(name: String, args: JsonObject) =
+                listOf(ChangeCard("Log", "Eggs", where = "Breakfast · today"), ChangeCard("Log", "Toast", where = "Breakfast · today"))
+        }
+        val provider = ScriptedProvider { step, _ ->
+            if (step == 0) LlmTurn("", listOf(call("1", "salt_manage_food",
+                """{"action":"log_meal","meal":"breakfast","items":[{"food_name":"eggs","quantity":3},{"food_name":"toast","quantity":2}]}""")))
+            else LlmTurn("Logged both.")
+        }
+        val seen = mutableListOf<PendingAction>()
+        agent(provider, data, confirm = { seen += it; true }).run(emptyList(), "eggs and toast").getOrThrow()
+        assertEquals(1, seen.size)
+        assertEquals(listOf("Eggs", "Toast"), seen[0].cards.map { it.title })
+        assertEquals(2, seen[0].items.size)
+        assertEquals("the meal ran as one call", 1, calls.size)
+    }
+
     @Test fun decliningAGroupRunsNoneOfIt() = runBlocking {
         val data = FakeData(allTools)
         val provider = ScriptedProvider { step, _ ->

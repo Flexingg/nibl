@@ -20,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
@@ -83,7 +85,7 @@ class LocalToolLibraryTest {
     @After fun tearDown() { scope.cancel(); db.close() }
 
     private fun args(vararg kv: Pair<String, Any>) = JsonObject(kv.associate { (k, v) ->
-        k to when (v) { is Number -> JsonPrimitive(v); is Boolean -> JsonPrimitive(v); else -> JsonPrimitive(v.toString()) }
+        k to when (v) { is JsonElement -> v; is Number -> JsonPrimitive(v); is Boolean -> JsonPrimitive(v); else -> JsonPrimitive(v.toString()) }
     })
     private fun call(name: String, vararg kv: Pair<String, Any>) = runBlocking { tools.call(name, args(*kv)).getOrThrow() }
 
@@ -120,6 +122,37 @@ class LocalToolLibraryTest {
         val e = db.foodEntryDao().getEntriesForDateOnce(day.toString()).single()
         assertEquals("bowl", e.foodId)
         assertEquals(1300f, e.calories, 0.01f)
+    }
+
+    private fun items(vararg foods: JsonObject) = JsonArray(foods.toList())
+
+    @Test fun logsAWholeMealInOneCall() = runBlocking {
+        val out = call("salt_manage_food", "action" to "log_meal", "meal" to "lunch", "date" to day.toString(), "items" to items(
+            args("food_id" to "bowl", "quantity" to 2),
+            args("food_name" to "scrambled eggs", "quantity" to 1.5),
+            args("food_id" to "bowl", "quantity" to 1),
+        )).text
+        assertTrue(out, out.startsWith("Logged 3 foods to Lunch on $day: 2175 kcal"))
+        assertEquals(3, Regex("entry_id=").findAll(out).count())
+        val logged = db.foodEntryDao().getEntriesForDateOnce(day.toString())
+        assertEquals(listOf("bowl", "bowl", "eggs"), logged.mapNotNull { it.foodId }.sorted())
+        assertTrue(logged.all { it.mealName == "Lunch" })
+        assertEquals(2175f, logged.sumOf { it.calories.toDouble() }.toFloat(), 0.01f)
+        assertEquals(150f, logged.single { it.foodId == "eggs" }.quantity, 0.01f)
+        // Each food counts once per time it was eaten
+        assertEquals(14, db.foodDao().getFoodById("bowl")!!.useCount)
+        assertFalse("a meal asks first", ToolCatalog.isRead("salt_manage_food", args("action" to "log_meal")))
+    }
+
+    @Test fun aMealWithAFoodThatIsntFoundLogsNothing() = runBlocking {
+        val r = tools.call("salt_manage_food", args("action" to "log_meal", "meal" to "dinner", "items" to items(
+            args("food_id" to "bowl", "quantity" to 1),
+            args("food_name" to "unicorn steak", "quantity" to 1),
+        ))).getOrThrow()
+        assertTrue(r.isError)
+        assertTrue(r.text, r.text.startsWith("Nothing was logged. Item 2 (unicorn steak)"))
+        assertTrue(db.foodEntryDao().getEntriesForDateOnce(day.toString()).isEmpty())
+        assertTrue(tools.call("salt_manage_food", args("action" to "log_meal")).getOrThrow().isError)
     }
 
     @Test fun browsesTheWholeLibraryPageByPage() {
@@ -176,5 +209,21 @@ class LocalToolLibraryTest {
         val gone = tools.describeChange("salt_manage_food", args("action" to "delete_food", "food_id" to "eggs"))!!
         assertTrue(gone.destructive)
         assertEquals(null, tools.describeChange("salt_manage_food", args("action" to "log_food", "food_id" to "nope")))
+    }
+
+    @Test fun aWholeMealShowsACardForEachFood() = runBlocking {
+        val cards = tools.describeChanges("salt_manage_food", args("action" to "log_meal", "meal" to "breakfast", "date" to day.toString(), "items" to items(
+            args("food_id" to "eggs", "quantity" to 2),
+            args("food_name" to "burrito bowl", "quantity" to 1),
+        )))!!
+        assertEquals(listOf("Eggs, scrambled", "Burrito Bowl"), cards.map { it.title })
+        assertTrue(cards.all { it.verb == "Log" && it.where == "Breakfast · today" })
+        assertEquals(300f, cards[0].calories!!, 0.01f)
+        // One food that can't be shown: no cards, so the plain approval is used
+        assertEquals(null, tools.describeChanges("salt_manage_food", args("action" to "log_meal", "items" to items(
+            args("food_id" to "eggs"), args("food_id" to "nope"),
+        ))))
+        // Other changes still show their one card
+        assertEquals(1, tools.describeChanges("salt_manage_food", args("action" to "log_food", "food_id" to "bowl"))!!.size)
     }
 }

@@ -22,7 +22,7 @@ same build.
   tray, saved meals and recipes.
 - The assistant: chat with your own AI model (Claude, Gemini, OpenAI, DeepSeek… with your own key, set in
   Settings > Research assistant). It can read and change your diary and foods, asking before each change, and can
-  search the web.
+  search the web. A whole meal ("eggs, toast and a coffee for breakfast") is logged in one go, with one approval.
 - Planning: plan days ahead, a shopping list priced from your receipts and meal prep batches.
 - Health Connect: writes your food and water; reads weight, body fat, steps, sleep and more. In the open source
   build, **Import food history** (Settings > Health Connect) brings in the food other apps logged there: each record

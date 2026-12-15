@@ -60,7 +60,7 @@ object ToolCatalog {
         val details = args.entries.filter { (k, v) -> k !in used && v !is kotlinx.serialization.json.JsonNull }.mapNotNull { (k, v) ->
             val value = when (v) {
                 is kotlinx.serialization.json.JsonPrimitive -> v.contentOrNull?.takeIf { it.isNotBlank() }?.let { if (v.isString) it else number(it) }
-                is kotlinx.serialization.json.JsonArray -> if (v.isEmpty()) null else "${v.size} item${if (v.size == 1) "" else "s"}"
+                is kotlinx.serialization.json.JsonArray -> if (v.isEmpty()) null else namedItems(v) ?: "${v.size} item${if (v.size == 1) "" else "s"}"
                 is JsonObject -> v.entries.mapNotNull { (ik, iv) -> (iv as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.let { "${label(ik)} $it" } }
                     .take(4).joinToString(", ").ifBlank { null }
                 else -> null
@@ -69,6 +69,14 @@ object ToolCatalog {
         }.take(8)
         return headline to details
     }
+
+    /** A list of things with names (a meal's foods), as "2 eggs, toast"; null when any of them has no name. */
+    private fun namedItems(items: kotlinx.serialization.json.JsonArray): String? = items.map { item ->
+        val o = item as? JsonObject ?: return null
+        fun scalar(key: String) = (o[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+        val name = nameKeys.firstNotNullOfOrNull(::scalar) ?: return null
+        listOfNotNull(amountKeys.firstNotNullOfOrNull(::scalar)?.let(::number), name).joinToString(" ")
+    }.joinToString(", ")
 
     private fun label(key: String) = key.replace('_', ' ').trim().replaceFirstChar { it.titlecase() }
 
