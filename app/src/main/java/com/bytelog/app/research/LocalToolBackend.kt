@@ -81,6 +81,7 @@ class LocalToolBackend(
             SUMMARY.name -> summary(args.s("start_date") ?: today().toString(), args.s("end_date") ?: args.s("start_date") ?: today().toString())
             FOOD.name -> when (action) {
                 "log_food" -> logFood(args)
+                "log_meal" -> logMeal(args)
                 "update_entry" -> updateEntry(args)
                 "delete_entry" -> deleteEntry(args)
                 "create_food" -> createFood(args)
@@ -88,7 +89,7 @@ class LocalToolBackend(
                 "update_food" -> updateFood(args)
                 "delete_food" -> deleteFood(args)
                 "toggle_favorite" -> toggleFavorite(args)
-                else -> error("Unknown action '$action'. Use log_food, update_entry, delete_entry, create_food, get_food, update_food, delete_food or toggle_favorite.")
+                else -> error("Unknown action '$action'. Use log_food, log_meal, update_entry, delete_entry, create_food, get_food, update_food, delete_food or toggle_favorite.")
             }
             CHECKIN.name -> when (action) {
                 "log_weight" -> logWeight(args)
@@ -143,12 +144,24 @@ class LocalToolBackend(
 
     // ----- approval cards ----------------------------------------------------------------------------------------------
 
+    /** A whole meal shows a card for each of its foods; every other change shows one card. */
+    override suspend fun describeChanges(name: String, args: JsonObject): List<ChangeCard>? {
+        if (name != FOOD.name || args.s("action")?.lowercase() != "log_meal") return super.describeChanges(name, args)
+        return runCatching {
+            val items = mealItems(args)
+            val where = whereFor(args)
+            items.map { item -> logCard("Log", savedFood(item) ?: return null, item, where) }
+        }.getOrNull()
+    }
+
+    private fun whereFor(args: JsonObject) = listOfNotNull(
+        args.s("meal")?.replaceFirstChar { it.titlecase() },
+        ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today()),
+    ).joinToString(" · ")
+
     override suspend fun describeChange(name: String, args: JsonObject): ChangeCard? = runCatching {
         val action = args.s("action")?.lowercase()
-        val where = listOfNotNull(
-            args.s("meal")?.replaceFirstChar { it.titlecase() },
-            ToolCatalog.dayLabel(args.s("date") ?: today().toString(), today()),
-        ).joinToString(" · ")
+        val where = whereFor(args)
         when (name) {
             FOOD.name -> when (action) {
                 "log_food" -> savedFood(args)?.let { f -> logCard("Log", f, args, where) }
@@ -434,6 +447,48 @@ class LocalToolBackend(
         foods.commitMultiAdd(listOf(entry))
         foods.rememberFood(food.copy(useCount = food.useCount + 1, lastUsedAt = System.currentTimeMillis()))
         return "Logged entry_id=${entry.id}: ${food.name}, ${num(entry.quantity)} ${entry.unit} to $meal on $date (${num(entry.calories)} kcal, P ${num(entry.protein)}, C ${num(entry.carbs)}, F ${num(entry.fat)})."
+    }
+
+    /** The foods of a log_meal call: each item's own food and quantity. */
+    private fun mealItems(args: JsonObject): List<JsonObject> {
+        val items = (args["items"] as? JsonArray)?.map { it as? JsonObject ?: error("Each item needs food_id (or food_name) and quantity.") }
+        if (items.isNullOrEmpty()) error("items is required: one entry per food, each with food_id (or food_name) and quantity.")
+        if (items.size > MAX_MEAL_ITEMS) error("At most $MAX_MEAL_ITEMS foods in one log_meal; split the rest into another call.")
+        return items
+    }
+
+    /**
+     * Logs several foods to one meal and day in one go. Every food is found before anything is saved, so a food that
+     * can't be found logs nothing and the model can fix that item and send the whole meal again.
+     */
+    private suspend fun logMeal(args: JsonObject): String {
+        val items = mealItems(args)
+        val date = args.s("date") ?: today().toString()
+        val meal = (args.s("meal") ?: "Snacks").replaceFirstChar { it.titlecase() }
+        val picked = items.mapIndexed { i, item ->
+            val food = runCatching { foodFor(item) }.getOrElse { e ->
+                error("Nothing was logged. Item ${i + 1} (${item.s("food_id") ?: item.s("food_name") ?: item.s("name") ?: "no food"}): ${e.message}")
+            }
+            food to (item.d("quantity") ?: 1.0).toFloat()
+        }
+        val logged = picked.map { (food, servings) ->
+            FoodEntry(
+                id = UUID.randomUUID().toString(), foodId = food.id, foodName = food.name, brandName = food.brand,
+                mealTypeId = meal.lowercase(), mealName = meal, quantity = servings * food.servingSize, unit = food.servingUnit,
+                calories = food.calories * servings, protein = food.protein * servings, carbs = food.carbs * servings, fat = food.fat * servings,
+                entryDate = date,
+            )
+        }
+        foods.commitMultiAdd(logged)
+        val now = System.currentTimeMillis()
+        picked.groupBy { it.first.id }.values.forEach { same ->
+            val food = same.first().first
+            foods.rememberFood(food.copy(useCount = food.useCount + same.size, lastUsedAt = now))
+        }
+        return "Logged ${logged.size} food${if (logged.size == 1) "" else "s"} to $meal on $date: ${totals(logged)}\n" +
+            logged.joinToString("\n") { e ->
+                "- entry_id=${e.id}: ${e.foodName}, ${num(e.quantity)} ${e.unit} (${num(e.calories)} kcal, P ${num(e.protein)}, C ${num(e.carbs)}, F ${num(e.fat)})"
+            }
     }
 
     private suspend fun updateEntry(args: JsonObject): String {
@@ -778,6 +833,19 @@ class LocalToolBackend(
             put("properties", buildJsonObject { props.forEach { (k, v) -> put(k, v) } })
             put("required", JsonArray(required.map { JsonPrimitive(it) }))
         }
+        /** The most foods one log_meal takes. */
+        const val MAX_MEAL_ITEMS = 25
+
+        private fun mealItemsSchema() = buildJsonObject {
+            put("type", JsonPrimitive("array"))
+            put("description", JsonPrimitive("log_meal: the foods of the meal, one entry per food (at most $MAX_MEAL_ITEMS)"))
+            put("items", schema(
+                listOf("quantity"),
+                "food_id" to p("string", "From salt_search_foods"),
+                "food_name" to p("string", "Name of a saved food, when you have no food_id"),
+                "quantity" to p("number", "Servings of that food"),
+            ))
+        }
         private fun actions(vararg a: String) = buildJsonObject {
             put("type", JsonPrimitive("string")); put("enum", buildJsonArray { a.forEach { add(JsonPrimitive(it)) } })
         }
@@ -810,12 +878,14 @@ class LocalToolBackend(
         val FOOD = ToolSpec(
             "salt_manage_food",
             "Change or inspect the diary or food library. log_food: food_id (or food_name of a saved food), quantity (servings), meal, date. " +
+                "log_meal: several foods to one meal and day in one call — items (each with food_id or food_name, and quantity in servings), meal, date; " +
+                "every food must be found or nothing is logged. " +
                 "update_entry: entry_id and any of quantity (in entry's unit), meal, date. delete_entry: entry_id. " +
                 "create_food (only for a food salt_search_foods didn't find; a food already saved under the same name is refused unless force=true): " +
                 "name, brand, serving_size, serving_unit, calories, protein, carbs, fat, fiber (per serving). " +
                 "get_food: food_id. update_food: food_id and any nutrition/name fields to change. delete_food: food_id. toggle_favorite: food_id, favorite (optional).",
             schema(
-                listOf("action"), "action" to actions("log_food", "update_entry", "delete_entry", "create_food", "get_food", "update_food", "delete_food", "toggle_favorite"),
+                listOf("action"), "action" to actions("log_food", "log_meal", "update_entry", "delete_entry", "create_food", "get_food", "update_food", "delete_food", "toggle_favorite"),
                 "food_id" to p("string", "From salt_search_foods"), "entry_id" to p("string", "From the diary"),
                 "quantity" to p("number", "Servings (log_food) or amount in the entry's unit (update_entry)"),
                 "meal" to p("string", "Breakfast, Lunch, Dinner or Snacks"), "date" to p("string", "YYYY-MM-DD"),
@@ -824,6 +894,7 @@ class LocalToolBackend(
                 "protein" to p("number", "g"), "carbs" to p("number", "g"), "fat" to p("number", "g"), "fiber" to p("number", "g"),
                 "favorite" to p("boolean", "Set favorite status (for toggle_favorite)"),
                 "food_name" to p("string", "log_food: name of a food already in the library, when you have no food_id"),
+                "items" to mealItemsSchema(),
                 "force" to p("boolean", "create_food: create even though a saved food has the same name"),
             ),
         )

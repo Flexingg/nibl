@@ -51,6 +51,10 @@ class ToolCatalogTest {
         val (head, details) = h("salt_manage_food", """{"action":"delete_entry","entry_id":"e-42","reason":null,"items":[1,2]}""")
         assertEquals("Delete entry", head)
         assertEquals(listOf("Entry id: e-42", "Items: 2 items"), details)
+        // A meal's foods are named
+        val meal = h("salt_manage_food", """{"action":"log_meal","meal":"lunch","date":"2026-11-24","items":[{"food_name":"eggs","quantity":3},{"food_name":"toast","quantity":1.0}]}""")
+        assertEquals("Log meal: Lunch · today" to listOf("Items: 3 eggs, 1 toast"), meal)
+        assertEquals(listOf("Items: 2 items"), h("salt_manage_food", """{"action":"log_meal","items":[{"food_id":"a"},{"food_name":"toast"}]}""").second)
         // No action: named after the tool
         assertEquals("Goals: 1800 kcal", h("salt_manage_goals", """{"calories":1800}""").first)
     }

@@ -235,9 +235,11 @@ class ResearchAgent(
 
     /** The approval shown for [calls]: one change, or a list of them, with a card for each the tools can describe. */
     private suspend fun approvalFor(calls: List<ToolCall>): PendingAction {
-        val cards = calls.map { c -> if (isRecipeTool(c.name)) null else runCatching { data.describeChange(c.name, c.args) }.getOrNull() }
+        val cards = calls.map { c ->
+            if (isRecipeTool(c.name)) null else runCatching { data.describeChanges(c.name, c.args) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        }
         if (cards.isNotEmpty() && cards.all { it != null }) {
-            val list = cards.filterNotNull()
+            val list = cards.flatMap { it!! }
             return if (list.size == 1) PendingAction(calls.single().name, list.single().line(), "", cards = list)
             else PendingAction(calls.joinToString(",") { it.name }, "Make these ${list.size} changes?", "", items = list.map { it.line() }, cards = list)
         }
@@ -372,7 +374,8 @@ class ResearchAgent(
             append("Never create a food the library already has. Only when nothing saved fits, create it (salt_manage_food create_food) with the nutrition per ONE serving and the serving size and unit, then log it.\n")
             append("  Log by servings of that food. If the user ate a different amount, convert it to servings of the food's own serving size (for example 200 g of a food whose serving is 100 g is quantity 2).\n")
             append("  Say the meal and date when you log. Default to today, and to the meal that fits the user's local time when they don't say. Afterwards tell the user exactly what was logged: food, amount, meal, calories and macros.\n")
-            append("  When logging several foods, send all the log calls together in one step: the user approves them in one go.\n")
+            append("  To log a whole meal (several foods to the same meal and day), make one salt_manage_food log_meal call with every food in items. ")
+            append("Foods for different meals or days go in separate calls, all sent together in one step: the user approves them in one go.\n")
             append("- To log food for someone in the user's family (\"log a banana for Sam\"), use salt_manage_family log_for_member with a food from the user's library, found the same way.\n")
             append("- Earlier answers may end with a note of what you did then (tools, ids). Use those ids for follow-ups such as \"make that 2 servings\" or \"delete it\" instead of searching again.\n")
             append("- Only change the user's data when they asked for it. Never delete or edit anything you weren't asked to.\n")

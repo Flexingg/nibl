@@ -9,6 +9,9 @@ interface ToolBackend {
 
     /** What a change would do, in the user's terms (the food's name, amount and macros), for the approval card; null when unknown. */
     suspend fun describeChange(name: String, args: JsonObject): ChangeCard? = null
+
+    /** Every card a change shows: one for most changes, one per food for a whole meal; null when unknown. */
+    suspend fun describeChanges(name: String, args: JsonObject): List<ChangeCard>? = describeChange(name, args)?.let { listOf(it) }
 }
 
 data class ToolOutput(val text: String, val isError: Boolean)
