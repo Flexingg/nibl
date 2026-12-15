@@ -20,6 +20,9 @@ same build.
 - Logging: search what you've logged before first, then your foods, then USDA FoodData Central and Open Food Facts;
   barcode scanning (with the camera or from a saved picture), nutrition-label scanning, meal photos, a multi-add
   tray, saved meals and recipes.
+- The diary: by meal, or as a **Timeline** of the day in the order you ate (switch with "By meal | Timeline" above
+  the meals; the choice is kept). The timeline shows each time with its foods, the gaps between them, and foods
+  with no time set (a copied meal, say) at the end, where a tap sets when you ate them.
 - The assistant: chat with your own AI model (Claude, Gemini, OpenAI, DeepSeek… with your own key, set in
   Settings > Research assistant). It can read and change your diary and foods, asking before each change, and can
   search the web.

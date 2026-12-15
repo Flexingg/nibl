@@ -637,7 +637,11 @@ fun SwipeableFoodEntryRow(
     /** The full edit sheet, from the item menu (a tap opens the amount editor in place). */
     onEditFull: () -> Unit = onEdit,
     /** Puts this food on the Family Table; null hides the option. */
-    onFamilyTable: (() -> Unit)? = null
+    onFamilyTable: (() -> Unit)? = null,
+    /** Starts the second line in place of the time eaten (the timeline shows the time beside the row). */
+    subtitleLead: String? = null,
+    /** Whether the item menu offers "Select Items..." (a list without selection hides it). */
+    canSelect: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
     var itemMenuExpanded by remember { mutableStateOf(false) }
@@ -675,7 +679,7 @@ fun SwipeableFoodEntryRow(
                         maxLines = 1
                     )
                     Text(
-                        text = eatenTimePrefix(entry.entryTime, android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)) +
+                        text = (subtitleLead ?: eatenTimePrefix(entry.entryTime, android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current))) +
                             "${entry.quantity.roundToInt()}${entry.unit} • P: ${entry.protein.roundToInt()}g  C: ${entry.carbs.roundToInt()}g  F: ${entry.fat.roundToInt()}g",
                         color = ByteCreamMuted,
                         fontSize = 11.sp
@@ -784,7 +788,7 @@ fun SwipeableFoodEntryRow(
                     }
                   }
                     Text(
-                        text = eatenTimePrefix(entry.entryTime, android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)) +
+                        text = (subtitleLead ?: eatenTimePrefix(entry.entryTime, android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current))) +
                             "${entry.quantity.roundToInt()}${entry.unit} • P: ${entry.protein.roundToInt()}g  C: ${entry.carbs.roundToInt()}g  F: ${entry.fat.roundToInt()}g",
                         color = ByteCreamMuted,
                         fontSize = 11.sp
@@ -901,7 +905,7 @@ fun SwipeableFoodEntryRow(
                                 }
                             )
 
-                            DropdownMenuItem(
+                            if (canSelect) DropdownMenuItem(
                                 text = { Text("Select Items...", color = ByteCream) },
                                 leadingIcon = {
                                     Icon(

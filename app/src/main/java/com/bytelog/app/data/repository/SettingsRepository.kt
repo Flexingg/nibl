@@ -55,6 +55,8 @@ class SettingsRepository(
         val KEY_PHOTO_UPLOAD_QUALITY = stringPreferencesKey("photo_upload_quality")
         val KEY_HOME_LAYOUT = stringPreferencesKey("home_layout")
         val KEY_HOME_TILES = stringPreferencesKey("home_tiles")
+        /** How the diary lists the day's food: "meals" (by meal, the default) or "timeline" (in the order eaten). */
+        val KEY_DIARY_VIEW = stringPreferencesKey("diary_view")
         /** The key launcher commands need to ask the assistant in the background (salt://ask?…&key=…). */
         val KEY_QUICK_COMMAND_KEY = stringPreferencesKey("quick_command_key")
         val KEY_FAB_MENU = stringPreferencesKey("fab_menu_layout")
@@ -251,6 +253,13 @@ class SettingsRepository(
 
     suspend fun saveAppSkin(skin: com.bytelog.app.ui.skin.AppSkin) {
         context.dataStore.edit { it[KEY_APP_SKIN] = skin.name }
+    }
+
+    /** Whether the diary shows the day's food as a timeline (in the order eaten) instead of by meal. Off by default. */
+    val diaryTimeline: Flow<Boolean> = context.dataStore.data.map { it[KEY_DIARY_VIEW] == "timeline" }
+
+    suspend fun saveDiaryTimeline(timeline: Boolean) {
+        context.dataStore.edit { it[KEY_DIARY_VIEW] = if (timeline) "timeline" else "meals" }
     }
 
     /**
