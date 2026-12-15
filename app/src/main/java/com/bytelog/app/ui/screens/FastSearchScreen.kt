@@ -583,6 +583,12 @@ fun FastSearchScreen(
                         if (searchQuery.isNotBlank()) viewModel.setSearchQuery("")
                         if (!searchFocused) focusManager.clearFocus()
                     },
+                    // A unit under the name ("1 cup"): the same, at that amount
+                    onPickPortion = { picked ->
+                        viewModel.tapFood(food, picked)
+                        if (searchQuery.isNotBlank()) viewModel.setSearchQuery("")
+                        if (!searchFocused) focusManager.clearFocus()
+                    },
                     onEdit = { onEditFood(food.id) },
                     onToggleFavorite = {
                         viewModel.toggleFavorite(food)
