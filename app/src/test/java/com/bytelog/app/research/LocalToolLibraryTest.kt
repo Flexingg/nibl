@@ -135,7 +135,7 @@ class LocalToolLibraryTest {
         assertTrue(out, out.startsWith("Logged 3 foods to Lunch on $day: 2175 kcal"))
         assertEquals(3, Regex("entry_id=").findAll(out).count())
         val logged = db.foodEntryDao().getEntriesForDateOnce(day.toString())
-        assertEquals(listOf("bowl", "bowl", "eggs"), logged.map { it.foodId }.sorted())
+        assertEquals(listOf("bowl", "bowl", "eggs"), logged.mapNotNull { it.foodId }.sorted())
         assertTrue(logged.all { it.mealName == "Lunch" })
         assertEquals(2175f, logged.sumOf { it.calories.toDouble() }.toFloat(), 0.01f)
         assertEquals(150f, logged.single { it.foodId == "eggs" }.quantity, 0.01f)
