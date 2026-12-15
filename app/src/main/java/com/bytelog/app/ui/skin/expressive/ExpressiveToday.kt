@@ -78,6 +78,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -234,6 +237,14 @@ internal fun TodayTab(env: TodayEnv, list: LazyListState, kitchenShelf: KitchenS
         val groups = entries.groupBy { e -> mealTypes.firstOrNull { it.id == e.mealTypeId || it.name.equals(e.mealName, true) }?.id ?: e.mealName }
         mealTypes.map { it to groups[it.id].orEmpty() } + groups.filterKeys { it !in known }.map { (k, v) -> MealType(k, v.first().mealName, 99) to v }
     }
+    // The Timeline view: the day's food in the order it was eaten, instead of by meal (kept, and shared with Classic)
+    val timelineView by app.settingsRepository.diaryTimeline.collectAsState(initial = false)
+    fun mealTypeOf(e: FoodEntry) = mealTypes.firstOrNull { it.id == e.mealTypeId || it.name.equals(e.mealName, true) }
+    fun mealLabel(e: FoodEntry) = (mealTypeOf(e)?.name ?: e.mealName).trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+    val timelineDay = remember(entries, mealTypes) {
+        com.bytelog.app.ui.diary.FoodTimeline.build(entries) { e -> mealTypeOf(e)?.let { mealTypes.indexOf(it) } ?: 999 }
+    }
+    val use24h = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     val shown = homeTiles.visible.map { it.tile }.filter {
         it.hasContent(env, weeklyReview != null, activeBatches.isNotEmpty(), planned.isNotEmpty(), fits.isNotEmpty())
     }
@@ -499,7 +510,11 @@ internal fun TodayTab(env: TodayEnv, list: LazyListState, kitchenShelf: KitchenS
         var first = true
         shown.forEach { tile ->
             if (tile == HomeTile.MEALS) {
-                byMeal.forEach { (meal, foods) -> mealSection(meal, foods, meals) }
+                if (entries.isNotEmpty()) mealsViewSwitch(timelineView, com.bytelog.app.ui.screens.timelineWindowText(timelineDay, use24h)) { on ->
+                    env.scope.launch { app.settingsRepository.saveDiaryTimeline(on) }
+                }
+                if (timelineView && entries.isNotEmpty()) timelineSection(timelineDay, { mealLabel(it) }, use24h, meals)
+                else byMeal.forEach { (meal, foods) -> mealSection(meal, foods, meals) }
                 first = false
             } else {
                 val top = if (first) 0.dp else 16.dp
@@ -698,57 +713,180 @@ private fun LazyListScope.mealSection(meal: MealType, foods: List<FoodEntry>, ac
     }
     foods.forEachIndexed { i, e ->
         item("e-" + e.id) {
-            val cs = MaterialTheme.colorScheme
-            val selecting = act.selection.active
-            val picked = e.id in act.selection.ids
             val last = i == foods.lastIndex
             val shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = if (last) 28.dp else 6.dp, bottomEnd = if (last) 28.dp else 6.dp)
-            val state = rememberSwipeToDismissBoxState(confirmValueChange = { if (it != SwipeToDismissBoxValue.Settled) { act.remove(e); true } else false })
-            Box(Modifier.padding(top = 3.dp).animateItem()) {
-                SwipeToDismissBox(
-                    state = state,
-                    enableDismissFromStartToEnd = !selecting,
-                    enableDismissFromEndToStart = !selecting,
-                    backgroundContent = {
-                        Box(Modifier.fillMaxSize().clip(shape).background(cs.errorContainer).padding(horizontal = 24.dp), contentAlignment = Alignment.CenterEnd) {
-                            Icon(Icons.Default.Delete, "Remove", tint = cs.onErrorContainer)
-                        }
+            Box(Modifier.padding(top = 3.dp).animateItem()) { FoodRow(e, shape, act) }
+        }
+    }
+}
+
+/**
+ * One logged food: tap to open it, swipe to remove, hold for its menu (or to pick it while selecting). [lead] starts
+ * the second line (the timeline puts the meal's name there).
+ */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun FoodRow(e: FoodEntry, shape: androidx.compose.ui.graphics.Shape, act: MealSectionActions, lead: String? = null) {
+    val cs = MaterialTheme.colorScheme
+    val selecting = act.selection.active
+    val picked = e.id in act.selection.ids
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { if (it != SwipeToDismissBoxValue.Settled) { act.remove(e); true } else false })
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = !selecting,
+        enableDismissFromEndToStart = !selecting,
+        backgroundContent = {
+            Box(Modifier.fillMaxSize().clip(shape).background(cs.errorContainer).padding(horizontal = 24.dp), contentAlignment = Alignment.CenterEnd) {
+                Icon(Icons.Default.Delete, "Remove", tint = cs.onErrorContainer)
+            }
+        }
+    ) {
+        var menu by remember { mutableStateOf(false) }
+        val haptic = LocalHapticFeedback.current
+        Row(
+            Modifier.fillMaxWidth().clip(shape).background(if (picked) cs.secondaryContainer else cs.surfaceContainer)
+                .combinedClickable(
+                    onClick = { if (selecting) act.selection.toggle(e.id) else act.open(e) },
+                    onLongClickLabel = "Food options",
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (selecting) act.selection.toggle(e.id) else menu = true
                     }
-                ) {
-                    var menu by remember { mutableStateOf(false) }
-                    val haptic = LocalHapticFeedback.current
-                    Row(
-                        Modifier.fillMaxWidth().clip(shape).background(if (picked) cs.secondaryContainer else cs.surfaceContainer)
-                            .combinedClickable(
-                                onClick = { if (selecting) act.selection.toggle(e.id) else act.open(e) },
-                                onLongClickLabel = "Food options",
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (selecting) act.selection.toggle(e.id) else menu = true
-                                }
-                            )
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ActionMenu(menu, if (menu) act.foodMenu(e) else emptyList()) { menu = false }
-                        if (selecting) {
-                            Icon(
-                                if (picked) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                if (picked) "Selected" else "Not selected",
-                                tint = if (picked) cs.primary else cs.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 14.dp)
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(e.foodName, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${com.bytelog.app.ui.logging.formatQuantity(e.quantity)} ${e.unit} · P ${fmtInt(e.protein)} · C ${fmtInt(e.carbs)} · F ${fmtInt(e.fat)}",
-                                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1
-                            )
-                        }
-                        Text(fmtInt(e.calories), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                )
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ActionMenu(menu, if (menu) act.foodMenu(e) else emptyList()) { menu = false }
+            if (selecting) {
+                Icon(
+                    if (picked) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                    if (picked) "Selected" else "Not selected",
+                    tint = if (picked) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 14.dp)
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(e.foodName, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    (lead?.let { "$it · " } ?: "") +
+                        "${com.bytelog.app.ui.logging.formatQuantity(e.quantity)} ${e.unit} · P ${fmtInt(e.protein)} · C ${fmtInt(e.carbs)} · F ${fmtInt(e.fat)}",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(fmtInt(e.calories), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+        }
+    }
+}
+
+/** "By meal | Timeline" over the day's food, with when eating started and ended on the timeline. */
+private fun LazyListScope.mealsViewSwitch(timeline: Boolean, window: String?, onChange: (Boolean) -> Unit) {
+    item("meals-view") {
+        val cs = MaterialTheme.colorScheme
+        Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (timeline) window.orEmpty() else "",
+                style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f)
+            )
+            ButtonGroup(
+                listOf(
+                    GroupItem(text = "By meal", selected = !timeline) { if (timeline) onChange(false) },
+                    GroupItem(text = "Timeline", selected = timeline) { if (!timeline) onChange(true) }
+                )
+            )
+        }
+    }
+}
+
+/**
+ * The day's food in the order it was eaten (see [com.bytelog.app.ui.diary.FoodTimeline]): each moment's time beside a
+ * rail, the gaps between moments, and the foods with no time at the end. The foods act as in the meal lists.
+ */
+private fun LazyListScope.timelineSection(
+    day: com.bytelog.app.ui.diary.FoodTimeline.Day,
+    mealLabel: (FoodEntry) -> String,
+    use24h: Boolean,
+    act: MealSectionActions
+) {
+    val timeColumn = 72.dp
+    val rail = 24.dp
+    val dotY = 26.dp
+    val lastTimed = day.moments.lastIndex
+    day.moments.forEachIndexed { i, moment ->
+        val gap = moment.sinceLast?.takeIf { it >= com.bytelog.app.ui.diary.FoodTimeline.NOTED_GAP }
+        if (gap != null) item("tl-gap-" + moment.time) {
+            val line = MaterialTheme.colorScheme.outlineVariant
+            Row(
+                Modifier.fillMaxWidth().height(32.dp).drawBehind {
+                    val x = (timeColumn + rail / 2).toPx()
+                    drawLine(
+                        line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 3.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
+                    )
+                },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(Modifier.width(timeColumn + rail + 8.dp))
+                Text(
+                    "${com.bytelog.app.ui.diary.FoodTimeline.gapText(gap)} later",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        item("tl-" + moment.time) {
+            val cs = MaterialTheme.colorScheme
+            val line = cs.outlineVariant
+            val dot = cs.primary
+            val ring = cs.surface
+            val time = com.bytelog.app.ui.components.EatenAtText.time(moment.time, use24h)
+            Row(
+                Modifier.fillMaxWidth().padding(top = if (i == 0) 16.dp else 0.dp).animateItem()
+                    .drawBehind {
+                        val x = (timeColumn + rail / 2).toPx()
+                        val y = dotY.toPx()
+                        val top = if (i == 0) y else 0f
+                        val bottom = if (i == lastTimed) y else size.height
+                        if (bottom > top) drawLine(line, Offset(x, top), Offset(x, bottom), strokeWidth = 3.dp.toPx())
+                        drawCircle(ring, radius = 9.dp.toPx(), center = Offset(x, y))
+                        drawCircle(dot, radius = 6.dp.toPx(), center = Offset(x, y))
+                    }
+                    .padding(bottom = if (i == lastTimed) 0.dp else 12.dp)
+            ) {
+                Column(Modifier.width(timeColumn).padding(top = dotY - 11.dp), horizontalAlignment = Alignment.End) {
+                    Text(time, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1)
+                    if (moment.entries.size > 1) {
+                        Text("${fmtInt(moment.calories)} kcal", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
                     }
                 }
+                Spacer(Modifier.width(rail))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    moment.entries.forEachIndexed { j, e ->
+                        val shape = RoundedCornerShape(
+                            topStart = if (j == 0) 24.dp else 6.dp, topEnd = if (j == 0) 24.dp else 6.dp,
+                            bottomStart = if (j == moment.entries.lastIndex) 24.dp else 6.dp, bottomEnd = if (j == moment.entries.lastIndex) 24.dp else 6.dp
+                        )
+                        androidx.compose.runtime.key(e.id) { FoodRow(e, shape, act, lead = mealLabel(e)) }
+                    }
+                }
+            }
+        }
+    }
+    // Foods with no time eaten (copied meals, templates, older entries): not guessed into place
+    if (day.untimed.isNotEmpty()) {
+        item("tl-untimed") {
+            val cs = MaterialTheme.colorScheme
+            Column(Modifier.fillMaxWidth().padding(top = 24.dp, start = 4.dp, bottom = 8.dp)) {
+                Text("No time set", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text("Tap a food to say when you ate it", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+        }
+        day.untimed.forEachIndexed { i, e ->
+            item("tl-e-" + e.id) {
+                val last = i == day.untimed.lastIndex
+                val shape = RoundedCornerShape(
+                    topStart = if (i == 0) 28.dp else 6.dp, topEnd = if (i == 0) 28.dp else 6.dp,
+                    bottomStart = if (last) 28.dp else 6.dp, bottomEnd = if (last) 28.dp else 6.dp
+                )
+                Box(Modifier.padding(top = 3.dp).animateItem()) { FoodRow(e, shape, act, lead = mealLabel(e)) }
             }
         }
     }

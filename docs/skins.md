@@ -52,6 +52,11 @@ The meals have Classic's actions too:
   food, put it on the Family Table, remove.
 - **Selecting**: with foods picked, the floating toolbar turns into move, copy, Family Table and delete.
 
+**By meal | Timeline** above the meals switches both skins between the meal lists and a timeline of the day in the
+order it was eaten (`ui/diary/FoodTimeline.kt`; Classic `ui/screens/DiaryTimeline.kt`, Expressive
+`timelineSection`). Foods logged at the same minute share a time; gaps of an hour or more are shown; foods with no
+time set wait at the end. The choice is stored as `diary_view` and shared by both skins.
+
 Also on Today: swipe sideways to change day, the "fasting since your last meal" chip, the update banner, the
 kitchen-closed card with Reopen, sync messages, and the widget's "share this meal" request. The sheets and dialogs
 are Classic's own (`DiaryOverlays`), so editing, moving, templates, sharing and goal changes work the same in both.

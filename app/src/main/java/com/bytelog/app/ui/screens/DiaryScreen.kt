@@ -456,6 +456,16 @@ fun DiaryScreen(
         }
     }
 
+    // The Timeline view: the day's food in the order it was eaten, instead of by meal (a choice that's kept)
+    val timelineView by appCtx.settingsRepository.diaryTimeline.collectAsState(initial = false)
+    fun mealTypeOf(e: com.bytelog.app.data.local.model.FoodEntry) =
+        mealTypes.find { it.name.trim().equals(e.mealName.trim(), ignoreCase = true) }
+            ?: mealTypes.find { it.id.equals(e.mealTypeId, ignoreCase = true) }
+    val timelineDay = remember(entries, mealTypes) {
+        com.bytelog.app.ui.diary.FoodTimeline.build(entries) { e -> mealTypeOf(e)?.let { mealTypes.indexOf(it) } ?: 999 }
+    }
+    val use24h = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
+
     // The calorie, water and weight cards, shared by the folding top and the list
     val calorieHero: @Composable (fraction: () -> Float) -> Unit = { fraction ->
                     com.bytelog.app.ui.diary.CalorieHero(
@@ -1144,7 +1154,35 @@ fun DiaryScreen(
                                 }
                             }
                         } else {
-                            items(loggedMealGroups, key = { it.mealName }) { group ->
+                            item(key = "meals_view") {
+                                Row(
+                                    Modifier.homeItem(this, listState, "meals_view").fillMaxWidth().padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (timelineView) timelineWindowText(timelineDay, use24h).orEmpty() else "",
+                                        color = ByteCreamMuted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    DiaryViewToggle(timeline = timelineView, onChange = { on ->
+                                        scope.launch { appCtx.settingsRepository.saveDiaryTimeline(on) }
+                                    })
+                                }
+                            }
+                            if (timelineView) item(key = "timeline") {
+                              Box(Modifier.homeItem(this, listState, "timeline")) {
+                                DiaryTimeline(
+                                    day = timelineDay,
+                                    mealLabel = { e ->
+                                        (mealTypeOf(e)?.name ?: e.mealName).trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                                    },
+                                    overlays = overlays, viewModel = viewModel, snackbarHostState = snackbarHostState, scope = scope,
+                                    onEditFood = onEditFood
+                                )
+                              }
+                            } else items(loggedMealGroups, key = { it.mealName }) { group ->
                               Box(Modifier.homeItem(this, listState, group.mealName).popIn(group.mealName, poppedKeys)) {
                                 DiaryMealItem(
                                     group = group, collapsedByDefault = mealTimePassed(selectedDate, group.defaultHour, nowTime),
