@@ -52,6 +52,25 @@ object Portions {
     }
 
     /**
+     * Other amounts offered right on a food's search row ("1 slice", "1 cup", "100 g"), besides [current], the
+     * amount a tap on the row adds: the food's household servings, then its own serving. Only for foods that have
+     * a household serving (their own or a typical piece), so a plain per-100 g food keeps a single tap. One per
+     * unit, at most [max].
+     */
+    fun rowPortions(food: FoodItem, current: Portion, max: Int = 3): List<Portion> {
+        val households = HouseholdServings.forFood(food)
+        if (households.isEmpty()) return emptyList()
+        fun key(p: Portion) = UnitConverter.canonical(p.unit) ?: HouseholdServings.singular(p.unit)
+        val own = Portion(food.servingSize, food.servingUnit.ifBlank { "g" })
+        val out = mutableListOf<Portion>()
+        (households.map { Portion(it.quantity, it.unit) } + own).forEach { p ->
+            if (p.quantity <= 0f || key(p) == key(current) || out.any { key(it) == key(p) }) return@forEach
+            out += p
+        }
+        return out.take(max)
+    }
+
+    /**
      * Units offered for a food: "serving" first, then the food's own unit, then the ones it converts to.
      * Mass ↔ volume is only offered when a density is known for the food's name.
      */

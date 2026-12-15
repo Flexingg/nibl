@@ -308,13 +308,15 @@ class FastSearchViewModel(
     fun stageFood(food: FoodItem, quantity: Float, unit: String = food.servingUnit) = stageFood(food, Portion(quantity, unit))
 
     /**
-     * One tap on a result. A food not yet in the tray is added at [portionFor]; tapping a food that is already
-     * there adds another portion of it to that entry (in the entry's unit) instead of a duplicate line.
+     * One tap on a result. A food not yet in the tray is added at [portion] (a unit picked on the row, "1 cup"),
+     * else at [portionFor]; tapping a food that is already there adds that much more of it to that entry (in the
+     * entry's unit) instead of a duplicate line.
      */
-    fun tapFood(food: FoodItem) {
+    fun tapFood(food: FoodItem, portion: Portion? = null) {
+        val add = portion ?: portionFor(food)
         val existing = _stagedEntries.value.lastOrNull { it.foodId == food.id && stagedFoods[it.id]?.id == food.id }
-        if (existing == null) { stageFood(food); return }
-        val more = Portions.convert(food, portionFor(food), existing.unit).quantity
+        if (existing == null) { stageFood(food, add); return }
+        val more = Portions.convert(food, add, existing.unit).quantity
         updateStagedPortion(existing.id, Portion(Portions.tidy(existing.quantity + more, existing.unit), existing.unit))
         _activeStagedId.value = existing.id
     }

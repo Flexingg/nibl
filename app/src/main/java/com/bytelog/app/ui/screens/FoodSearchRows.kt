@@ -119,10 +119,12 @@ fun FoodSearchRow(
     /** Swipe right: log it now at this amount, without the tray. */
     onSwipeLog: (() -> Unit)? = null,
     /** How many times you've logged it, shown while searching. */
-    timesLogged: Int = 0
+    timesLogged: Int = 0,
+    /** A tap on one of the food's other units under its name ("1 cup", "1 slice"): add that amount instead. */
+    onPickPortion: ((Portion) -> Unit)? = null
 ) {
     if (onSwipeLog == null) {
-        FoodSearchRowContent(food, shape, modifier, portion, inTray, onQuickAdd, onToggleFavorite, onEdit, timesLogged)
+        FoodSearchRowContent(food, shape, modifier, portion, inTray, onQuickAdd, onToggleFavorite, onEdit, timesLogged, onPickPortion)
         return
     }
     val cs = MaterialTheme.colorScheme
@@ -150,7 +152,7 @@ fun FoodSearchRow(
             }
         }
     ) {
-        FoodSearchRowContent(food, shape, Modifier, portion, inTray, onQuickAdd, onToggleFavorite, onEdit, timesLogged)
+        FoodSearchRowContent(food, shape, Modifier, portion, inTray, onQuickAdd, onToggleFavorite, onEdit, timesLogged, onPickPortion)
     }
 }
 
@@ -196,7 +198,7 @@ internal fun MealSearchRow(template: com.bytelog.app.data.local.model.MealTempla
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun FoodSearchRowContent(
     food: FoodItem,
@@ -207,11 +209,17 @@ internal fun FoodSearchRowContent(
     onQuickAdd: () -> Unit,
     onToggleFavorite: () -> Unit,
     onEdit: () -> Unit,
-    timesLogged: Int = 0
+    timesLogged: Int = 0,
+    onPickPortion: ((Portion) -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     val cs = MaterialTheme.colorScheme
     val kcal = remember(food, portion) { Portions.macros(food, portion).calories.roundToInt() }
+    // The food's other units ("1 cup", "1 slice", "100 g"), each with its calories, so one can be picked without the editor
+    val otherPortions = remember(food, portion) {
+        if (onPickPortion == null) emptyList()
+        else Portions.rowPortions(food, portion).map { it to Portions.macros(food, it).calories.roundToInt() }
+    }
 
     Row(
         modifier = modifier
@@ -267,6 +275,33 @@ internal fun FoodSearchRowContent(
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
+            if (otherPortions.isNotEmpty() && onPickPortion != null) {
+                // One line: units that don't fit are left off rather than wrapping the row taller
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    maxLines = 1
+                ) {
+                    otherPortions.forEach { (p, pKcal) ->
+                        Text(
+                            text = "${p.label} · $pKcal",
+                            color = cs.onSecondaryContainer,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(cs.secondaryContainer)
+                                .clickable(onClickLabel = "Add ${p.label}") {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onPickPortion(p)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
