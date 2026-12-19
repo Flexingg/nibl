@@ -57,6 +57,7 @@ fun WeightLogDialog(
     currentUnit: String,
     dateString: String,
     onDismiss: () -> Unit,
+    onReports: (() -> Unit)? = null,
     onSaveWeight: (weight: Float, unit: String) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -104,6 +105,11 @@ fun WeightLogDialog(
                         )
                     }
 
+                    onReports?.let { open ->
+                        androidx.compose.material3.TextButton(onClick = { onDismiss(); open() }) {
+                            Text("Trend", color = MacroCarbs)
+                        }
+                    }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = Icons.Default.Close,

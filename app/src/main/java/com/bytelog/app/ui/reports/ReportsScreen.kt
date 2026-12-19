@@ -108,11 +108,19 @@ import kotlin.math.roundToInt
 fun ReportsScreen(
     viewModel: ReportsViewModel,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    startOnWeight: Boolean = false
 ) {
     val state by viewModel.uiState.collectAsState()
     val haptic = LocalHapticFeedback.current
+    var tab by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(if (startOnWeight) ProgressTab.WEIGHT else ProgressTab.OVERVIEW)
+    }
     val listState = rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(tab, state.range) { listState.scrollToItem(0) }
+    androidx.activity.compose.BackHandler(tab != ProgressTab.OVERVIEW && !startOnWeight) {
+        tab = ProgressTab.OVERVIEW
+    }
     val scrollFraction = rememberScrollFraction(listState)
     var showCustomizeSheet by remember { mutableStateOf(false) }
 
@@ -133,7 +141,9 @@ fun ReportsScreen(
             ScreenHeader(
                 title = "Reports",
                 subtitle = subtitle,
-                onBack = onBack,
+                onBack = {
+                    if (tab != ProgressTab.OVERVIEW && !startOnWeight) tab = ProgressTab.OVERVIEW else onBack()
+                },
                 fraction = scrollFraction,
                 actions = {
                     IconButton(onClick = { viewModel.refresh() }) {
@@ -144,6 +154,8 @@ fun ReportsScreen(
                     }
                 }
             )
+
+            ProgressTabs(tab) { tab = it }
 
             // Range Selector Bar (7D / 14D / 30D / 90D)
             Row(
@@ -189,7 +201,15 @@ fun ReportsScreen(
                 }
             } else {
                 val snap = state.snapshot
-                val visibleSections = state.customization.visible
+                val visibleSections = when (tab) {
+                    ProgressTab.OVERVIEW -> state.customization.visible
+                    ProgressTab.CALORIES -> listOf(ReportSectionId.NUTRITION_MACROS)
+                    ProgressTab.WATER -> listOf(ReportSectionId.HYDRATION)
+                    ProgressTab.WEIGHT -> listOf(ReportSectionId.WEIGHT_TDEE)
+                    ProgressTab.MACROS -> emptyList()
+                    ProgressTab.ACTIVITY -> listOf(ReportSectionId.ACTIVITY_SLEEP)
+                    ProgressTab.COMPARE -> listOf(ReportSectionId.COMPARE)
+                }
 
                 LazyColumn(
                     state = listState,
@@ -198,8 +218,14 @@ fun ReportsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (snap != null) {
+                        if (tab == ProgressTab.OVERVIEW && visibleSections.isEmpty()) {
+                            item { Text("Use Customize reports to add cards here.", color = ByteTextSecondary) }
+                        }
+                        if (tab == ProgressTab.MACROS) item { MacroTrends(snap.nutrition) }
                         items(visibleSections, key = { it.name }) { section ->
-                            when (section) {
+                            if (tab == ProgressTab.OVERVIEW && section in summarySections) {
+                                ProgressSummary(section, snap) { tab = it }
+                            } else when (section) {
                                 ReportSectionId.NUTRITION_MACROS -> NutritionMacrosCard(snap.nutrition)
                                 ReportSectionId.MICRONUTRIENTS -> MicronutrientsCard(
                                     micronutrients = snap.micronutrients,
@@ -221,8 +247,18 @@ fun ReportsScreen(
                                 )
                             }
                         }
+                        if (tab == ProgressTab.WEIGHT) {
+                            items(snap.weightTdee.points.asReversed().filter { it.actualWeight != null }) { day ->
+                                HistoryRow(day.date, "%.1f %s".format(day.actualWeight, snap.weightTdee.weightUnit))
+                            }
+                        }
+                        if (tab == ProgressTab.CALORIES || tab == ProgressTab.MACROS) {
+                            items(snap.nutrition.days.asReversed().filter { it.logged }) { day ->
+                                HistoryRow(day.date, if (tab == ProgressTab.CALORIES) "${day.calories.roundToInt()} kcal"
+                                    else "P ${day.protein.roundToInt()}g   C ${day.carbs.roundToInt()}g   F ${day.fat.roundToInt()}g")
+                            }
+                        }
                     }
-
                     item { Spacer(Modifier.navigationBarsPadding()) }
                 }
             }
@@ -252,6 +288,7 @@ internal fun ReportCard(
     subtitle: String,
     icon: ImageVector,
     accent: Color,
+    onOpen: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Column(
@@ -259,6 +296,7 @@ internal fun ReportCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(FluidRadius.lg))
             .background(ByteCardDark)
+            .then(if (onOpen == null) Modifier else Modifier.clickable(onClick = onOpen))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -276,6 +314,7 @@ internal fun ReportCard(
                 Text(title, color = ByteCream, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text(subtitle, color = ByteTextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (onOpen != null) Text("›", fontSize = 24.sp, color = ByteTextSecondary)
         }
         content()
     }
@@ -312,7 +351,7 @@ internal fun BarChartCanvas(
     Canvas(modifier = modifier) {
         val count = values.size.coerceAtLeast(1)
         val slotW = size.width / count
-        val barW = (slotW * 0.58f).coerceIn(3f, 22f)
+        val barW = (slotW * 0.64f).coerceAtMost(18.dp.toPx())
         val usableH = size.height * 0.88f
 
         if (goalValue != null && goalValue > 0.0) {
@@ -347,7 +386,7 @@ private fun NutritionMacrosCard(data: NutritionReportData) {
     val extra = LocalByteExtraColors.current
     ReportCard(
         title = "Nutrition & Macros",
-        subtitle = "${data.daysLogged} logged days · Goal ${data.targetCalories.roundToInt()} kcal",
+        subtitle = "${data.daysLogged} logged days · Goal ${data.targetCalories.roundToInt()} kcal ±12%",
         icon = Icons.Default.LocalFireDepartment,
         accent = ByteTomato
     ) {
@@ -500,12 +539,13 @@ private fun WeightTdeeReportCard(data: WeightTdeeReportData) {
         accent = MacroCarbs
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatChip("Delta", deltaText, MacroCarbs, Modifier.weight(1f))
+            StatChip("Trend Δ", deltaText, MacroCarbs, Modifier.weight(1f))
             StatChip("Rate", rateText, ByteCream, Modifier.weight(1f))
             StatChip("TDEE", tdeeText, extra.success, Modifier.weight(1f))
         }
 
-        val validWeights = data.points.mapNotNull { it.smoothedWeight ?: it.actualWeight }
+        WeightStats(data)
+        val validWeights = data.points.mapNotNull { it.actualWeight }
         if (validWeights.size >= 2) {
             val minW = validWeights.min() - 1f
             val maxW = validWeights.max() + 1f
@@ -552,7 +592,8 @@ private fun WeightTdeeReportCard(data: WeightTdeeReportData) {
                     }
                 }
             }
-        } else {
+            Text("Dots show weigh-ins. The line shows the 7-day smoothed trend.", color = ByteTextSecondary, fontSize = 12.sp)
+        } else if (validWeights.isNotEmpty()) {
             Text("Log at least 2 weigh-ins to view your weight trend.", color = ByteTextSecondary, fontSize = 12.sp)
         }
     }

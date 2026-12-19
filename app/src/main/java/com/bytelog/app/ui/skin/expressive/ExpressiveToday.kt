@@ -477,6 +477,7 @@ internal fun TodayTab(env: TodayEnv, list: LazyListState, kitchenShelf: KitchenS
                 fastText?.let { t -> StatusChip(Icons.Default.Timer, t, cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.padding(top = 12.dp), onClick = actions.fasting) }
             }
         }
+        item("logging_streak") { com.bytelog.app.ui.diary.StreakCard(viewModel, actions.reports) }
         env.updateBanner?.let { banner -> item("update") { banner(Modifier.padding(bottom = 12.dp)) } }
         if (kitchenClosed) item("closed") {
             KitchenClosedCard(discipline.closedReason(eatenTodayCalories = eatenToday)) {

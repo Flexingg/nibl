@@ -48,6 +48,7 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
@@ -739,9 +740,9 @@ private fun ToolbarIcon(icon: ImageVector, description: String, onClick: () -> U
     }
 }
 
-data class FabMenuItem(val label: String, val icon: ImageVector, val onClick: () -> Unit)
+data class FabMenuItem(val action: com.bytelog.app.data.repository.FabAction, val label: String, val icon: ImageVector, val onClick: () -> Unit)
 
-/** FAB that opens a menu of actions springing out of it; the FAB turns into a round close button. */
+/** Tap for shortcuts or hold to record. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun DiaryFabMenu(
@@ -758,50 +759,7 @@ fun DiaryFabMenu(
     val reduce = LocalReduceMotion.current
     val spec = if (reduce) spring<Float>(stiffness = 10_000f) else spatial()
     Box(modifier.fillMaxSize()) {
-        val scrim by animateFloatAsState(if (expanded) 1f else 0f, spring(stiffness = 1600f), label = "scrim")
-        if (scrim > 0.01f) {
-            Box(
-                Modifier.fillMaxSize().graphicsLayer { alpha = scrim }.background(LocalFluid.current.scrim)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onExpandedChange(false) }
-            )
-        }
-        Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 96.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items.forEachIndexed { i, item ->
-                val order = items.lastIndex - i     // nearest to the FAB first
-                val p = remember { Animatable(0f) }
-                LaunchedEffect(expanded) {
-                    if (expanded) { kotlinx.coroutines.delay(order * 40L); p.animateTo(1f, spec) } else p.animateTo(0f, spring(stiffness = 1600f))
-                }
-                if (p.value > 0.01f || expanded) {
-                    MorphButton(
-                        onClick = { onExpandedChange(false); item.onClick() },
-                        modifier = Modifier
-                            .graphicsLayer {
-                                val v = p.value
-                                alpha = clamp01(v * 1.6f)
-                                translationY = (1f - v) * 24.dp.toPx()
-                                val s = lerpF(0.6f, 1f, v); scaleX = s; scaleY = s
-                                transformOrigin = TransformOrigin(1f, 0.5f)
-                            }
-                            .height(54.dp)
-                            .glass(GlassLevel.Regular, RoundedCornerShape(percent = 50), elevation = 6.dp),
-                        container = Color.Transparent
-                    ) {
-                        Row(Modifier.padding(start = 16.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(32.dp).clip(RoundedCornerShape(percent = 50)).background(cs.primary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                                Icon(item.icon, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Text(item.label, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-        }
+        if (expanded) QuickActionSheet(items) { onExpandedChange(false) }
         val open by animateFloatAsState(if (expanded) 1f else 0f, spec, label = "fab")
         // The add button: tap opens the menu, hold opens on-device voice logging with Balaam's Donkey
         Box(
@@ -848,6 +806,9 @@ fun DiaryFabMenu(
 
 /** The icon for each + menu action, shared with the menu's settings. */
 fun fabActionIcon(action: com.bytelog.app.data.repository.FabAction): ImageVector = when (action) {
+    com.bytelog.app.data.repository.FabAction.WATER -> Icons.Default.WaterDrop
+    com.bytelog.app.data.repository.FabAction.WEIGHT -> Icons.Default.MonitorWeight
+    com.bytelog.app.data.repository.FabAction.REPORTS -> Icons.Default.BarChart
     com.bytelog.app.data.repository.FabAction.SETTINGS -> Icons.Default.Settings
     com.bytelog.app.data.repository.FabAction.FAMILY -> Icons.Default.Groups
     com.bytelog.app.data.repository.FabAction.ASK -> com.bytelog.app.ui.components.DonkeyIcons.Donkey
@@ -865,7 +826,7 @@ fun diaryMenuItems(
     layout: com.bytelog.app.data.repository.FabMenuLayout,
     handlers: Map<com.bytelog.app.data.repository.FabAction, () -> Unit>
 ): List<FabMenuItem> = layout.visible.mapNotNull { action ->
-    handlers[action]?.let { FabMenuItem(action.label, fabActionIcon(action), it) }
+    handlers[action]?.let { FabMenuItem(action, action.label, fabActionIcon(action), it) }
 }
 
 /**

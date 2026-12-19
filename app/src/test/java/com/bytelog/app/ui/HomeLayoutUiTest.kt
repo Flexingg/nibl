@@ -119,12 +119,29 @@ class HomeLayoutUiTest {
         androidx.compose.ui.graphics.Color(0xFF004B70), value = if (tile.ordinal % 2 == 0) "${tile.ordinal * 10}" else null, detail = tile.description
     )
 
-    private fun diary() {
+    private fun diary(onWeightReports: () -> Unit = {}) {
         compose.setContent {
             ByteLogTheme(darkTheme = true) {
-                DiaryScreen(diaryVm, recipesVm, onOpenRecipe = {}, onImportRecipe = {}, onNavigateToSearch = { _, _, _ -> }, onNavigateToBarcode = { _, _, _ -> }, onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})
+                DiaryScreen(diaryVm, recipesVm, onWeightReports = onWeightReports, onOpenRecipe = {}, onImportRecipe = {}, onNavigateToSearch = { _, _, _ -> }, onNavigateToBarcode = { _, _, _ -> }, onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})
             }
         }
+    }
+
+    @Test
+    fun shortcutsOpenTheExistingWeightLogAndLinkToTheTrend() {
+        var opened = false
+        diary { opened = true }
+        waitFor { compose.onAllNodesWithText("0-day streak").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Add food").performClick()
+        waitFor { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+        listOf("Search", "Scan", "Picture", "Balaam's Donkey").forEach {
+            assertTrue(compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty())
+        }
+        compose.onNodeWithText("Weight").performClick()
+        waitFor { compose.onAllNodesWithText("Log Bodyweight").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Trend").performClick()
+        compose.waitForIdle()
+        assertTrue(opened)
     }
 
     private fun saveTiles(tiles: HomeTiles) = runBlocking { settings.saveHomeTiles(tiles); settings.homeTiles.first { it == tiles } }
@@ -291,7 +308,7 @@ class HomeLayoutUiTest {
         compose.onNodeWithContentDescription("Add food").performClick()
         waitFor { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
         assertTrue("hidden action left out", compose.onAllNodesWithText(com.bytelog.app.data.repository.FabAction.ASK.label).fetchSemanticsNodes().isEmpty())
-        assertTrue("search first, at the top", top("Search food") < top("Settings"))
+        assertTrue("search first, at the top", top("Search") < top("Settings"))
         shot("home_fab_menu")
         compose.onNodeWithText("Settings").performClick()
         compose.waitForIdle()

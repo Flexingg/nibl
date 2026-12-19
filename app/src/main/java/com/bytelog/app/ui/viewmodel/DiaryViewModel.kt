@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -122,6 +123,11 @@ class DiaryViewModel(
         val today = LocalDate.now()
         emitAll(foodRepository.getEntriesInRange(today.minusDays(RECENT_MEALS_DAYS.toLong()).format(dateFormatter), today.format(dateFormatter)))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val streak = combine(foodRepository.dailyCalories(), selectedDate, dailySummary) { days, date, summary ->
+        com.bytelog.app.data.analytics.loggingStreak(days, LocalDate.parse(date), summary.targetCalories.toDouble())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val allWeights: StateFlow<List<WeightEntry>> = weightRepository.getAllWeights()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

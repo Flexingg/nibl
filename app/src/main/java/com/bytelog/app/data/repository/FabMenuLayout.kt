@@ -1,14 +1,17 @@
 package com.bytelog.app.data.repository
 
-/** What the home screen's + menu can do, in the default order from the top of the menu down to the + button. */
+/** The first four visible actions become large shortcuts. */
 enum class FabAction(val key: String, val label: String, val hideable: Boolean = true) {
-    SETTINGS("settings", "Settings", hideable = false),
+    SEARCH("search", "Search"),
+    SCAN("scan", "Scan"),
+    ASK("ask", com.bytelog.app.Brand.ASSISTANT),
+    PHOTO("photo", "Picture"),
     FAMILY("family", "Family"),
-    ASK("ask", "Ask " + com.bytelog.app.Brand.ASSISTANT),
-    IMPORT("import", "Import recipe"),
-    PHOTO("photo", "Log from photo"),
-    SCAN("scan", "Scan barcode"),
-    SEARCH("search", "Search food");
+    WATER("water", "Water"),
+    WEIGHT("weight", "Weight"),
+    REPORTS("reports", "Reports"),
+    SETTINGS("settings", "Settings", hideable = false),
+    IMPORT("import", "Import recipe");
 
     companion object {
         fun fromKey(key: String): FabAction? = entries.firstOrNull { it.key == key }
@@ -16,7 +19,7 @@ enum class FabAction(val key: String, val label: String, val hideable: Boolean =
 }
 
 /**
- * The order of the + menu (top first, the last one sits next to the + button) and which actions are hidden.
+ * The order of the + menu and which actions are hidden.
  * Stored as "settings,-family,ask" ("-" = hidden). Settings can't be hidden: the menu is its only way in.
  */
 data class FabMenuLayout(val order: List<FabAction>, val hidden: Set<FabAction> = emptySet()) {
@@ -40,11 +43,11 @@ data class FabMenuLayout(val order: List<FabAction>, val hidden: Set<FabAction> 
     val isDefault: Boolean get() = this == DEFAULT
 
     companion object {
-        val DEFAULT = FabMenuLayout(FabAction.entries.toList())
+        val DEFAULT = FabMenuLayout(FabAction.entries.toList(), setOf(FabAction.IMPORT))
 
         /** Reads a stored order; unknown keys are dropped and actions added since it was saved go in at their default spot. */
         fun parse(raw: String?): FabMenuLayout {
-            if (raw.isNullOrBlank()) return DEFAULT
+            if (raw.isNullOrBlank() || raw == "settings,family,ask,import,photo,scan,search") return DEFAULT
             val order = mutableListOf<FabAction>()
             val hidden = mutableSetOf<FabAction>()
             raw.split(',').forEach { token ->

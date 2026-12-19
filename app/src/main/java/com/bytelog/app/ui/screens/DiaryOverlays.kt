@@ -178,6 +178,7 @@ internal fun rememberDiaryOverlayState(): DiaryOverlayState = remember { DiaryOv
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DiaryOverlays(
+    onWeightReports: () -> Unit,
     state: DiaryOverlayState,
     viewModel: DiaryViewModel,
     recipesViewModel: com.bytelog.app.ui.viewmodel.RecipesViewModel,
@@ -376,6 +377,7 @@ internal fun DiaryOverlays(
     // Bodyweight Log Dialog
     if (showWeightDialog) {
         WeightLogDialog(
+            onReports = onWeightReports,
             initialWeight = currentWeight?.weight ?: previousWeight?.weight,
             currentUnit = weightUnit,
             dateString = selectedDate,

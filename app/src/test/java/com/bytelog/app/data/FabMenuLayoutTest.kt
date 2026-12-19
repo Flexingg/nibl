@@ -8,16 +8,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FabMenuLayoutTest {
-    @Test fun theDefaultPutsSettingsOnTopAndSearchNextToThePlus() {
+    @Test fun theDefaultShowsFourPrimaryAndFiveSecondaryActions() {
         val d = FabMenuLayout.DEFAULT
-        assertEquals(FabAction.SETTINGS, d.order.first()); assertEquals(FabAction.SEARCH, d.order.last())
+        assertEquals(listOf("search", "scan", "ask", "photo", "family", "water", "weight", "reports", "settings"), d.visible.map { it.key })
+        assertEquals(d, FabMenuLayout.parse("settings,family,ask,import,photo,scan,search"))
         assertTrue(d.isDefault)
         assertEquals(d, FabMenuLayout.parse(null)); assertEquals(d, FabMenuLayout.parse(""))
     }
 
     @Test fun anOrderSurvivesSavingAndHiddenActionsStayHidden() {
-        val l = FabMenuLayout.DEFAULT.move(6, 0).toggle(FabAction.FAMILY, false)
-        assertEquals(FabAction.SEARCH, l.order.first())
+        val l = FabMenuLayout.DEFAULT.move(1, 0).toggle(FabAction.FAMILY, false)
+        assertEquals(FabAction.SCAN, l.order.first())
         assertEquals(l, FabMenuLayout.parse(l.encode()))
         assertTrue(FabAction.FAMILY !in l.visible)
     }
@@ -32,7 +33,7 @@ class FabMenuLayoutTest {
         val l = FabMenuLayout.parse("search,teleport,scan,search")
         // The saved ones keep their order; the rest come back at their default spots
         assertTrue(l.order.indexOf(FabAction.SEARCH) < l.order.indexOf(FabAction.SCAN))
-        assertEquals(FabAction.SETTINGS, l.order.first())
+        assertEquals(FabAction.SEARCH, l.order.first())
         assertEquals(FabAction.entries.toSet(), l.order.toSet())
         assertEquals(FabAction.entries.size, l.order.size)
     }
@@ -44,7 +45,7 @@ class FabMenuLayoutTest {
             FabAction.SEARCH to { opened = "search" }, FabAction.SETTINGS to { opened = "settings" }, FabAction.ASK to { opened = "ask" }
         ))
         // Family has no handler (not set up), Ask is hidden
-        assertEquals(listOf("Search food", "Settings"), items.map { it.label })
+        assertEquals(listOf("Search", "Settings"), items.map { it.label })
         items[1].onClick(); assertEquals("settings", opened)
     }
 }
