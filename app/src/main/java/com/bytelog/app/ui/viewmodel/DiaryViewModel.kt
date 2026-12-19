@@ -124,11 +124,6 @@ class DiaryViewModel(
         emitAll(foodRepository.getEntriesInRange(today.minusDays(RECENT_MEALS_DAYS.toLong()).format(dateFormatter), today.format(dateFormatter)))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val streak = combine(foodRepository.dailyCalories(), selectedDate, dailySummary) { days, date, summary ->
-        com.bytelog.app.data.analytics.loggingStreak(days, LocalDate.parse(date), summary.targetCalories.toDouble())
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
     val allWeights: StateFlow<List<WeightEntry>> = weightRepository.getAllWeights()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -332,6 +327,11 @@ class DiaryViewModel(
             .associate { MealPatterns.mealKey(it.name) to MealShortcuts.of(history, it.name, day) }
             .filterValues { !it.isEmpty }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val streak = combine(foodRepository.dailyCalories(), selectedDate, dailySummary) { days, date, summary ->
+        com.bytelog.app.data.analytics.loggingStreak(days, LocalDate.parse(date), summary.targetCalories.toDouble())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // ----- Insights: what fits, the weekly review, the fast -----
 
