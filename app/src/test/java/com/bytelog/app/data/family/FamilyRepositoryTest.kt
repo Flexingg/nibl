@@ -142,4 +142,38 @@ class FamilyRepositoryTest {
         assertTrue("new id, not Sam's", mine.id != "e2")
         assertEquals(250f, mine.calories, 0.01f)
     }
+
+    @Test fun copyEntriesToMemberSendsScaledEntriesToTargetDateAndMealAndLeavesMineAlone() = runBlocking {
+        val mine = dinner("m1", 200f, 400f).copy(entryTime = "18:30")
+        db.foodEntryDao().insertEntry(mine)
+        val out = family.copyEntriesToMember(sams, listOf(mine), "2026-10-12", "lunch-sam", "lunch", scale = 1.5f)
+        assertTrue(out.ok)
+        assertEquals(1, out.sent)
+        val sent = posts(sam).single()
+        assertTrue("new id, not mine", sent.id != mine.id)
+        assertEquals("2026-10-12", sent.entryDate)
+        assertEquals("lunch-sam", sent.mealTypeId)
+        assertEquals("Lunch", sent.mealName)
+        assertNull(sent.entryTime)
+        assertEquals(300f, sent.quantity, 0.01f)
+        assertEquals(600f, sent.calories, 0.01f)
+        // My own entry is untouched
+        val left = db.foodEntryDao().getEntriesForDateOnce("2026-10-10").single()
+        assertEquals(200f, left.quantity, 0.01f)
+        assertEquals(400f, left.calories, 0.01f)
+        assertTrue(db.foodEntryDao().getEntriesForDateOnce("2026-10-12").isEmpty())
+    }
+
+    @Test fun copyEntriesToMemberReportsRefusalAndEmptyList() = runBlocking {
+        val emptyOut = family.copyEntriesToMember(sams, emptyList(), "2026-10-12", "dinner", "Dinner")
+        assertFalse(emptyOut.ok)
+        assertEquals(0, emptyOut.sent)
+
+        backend.refuseFor = sam
+        val mine = dinner("m1", 200f, 400f)
+        val refused = family.copyEntriesToMember(sams, listOf(mine), "2026-10-12", "dinner", "Dinner")
+        assertFalse(refused.ok)
+        assertEquals(0, refused.sent)
+        assertTrue(refused.error!!.contains("no diary access"))
+    }
 }

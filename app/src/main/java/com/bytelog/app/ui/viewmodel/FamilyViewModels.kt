@@ -15,7 +15,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -43,27 +45,60 @@ data class FamilyState(
 )
 
 /** Everyone who shares their diary with the signed-in user, and today's numbers for each. Shared by all pages. */
-class FamilyViewModel(private val repo: FamilyRepository) : ViewModel() {
+class FamilyViewModel(
+    private val repo: FamilyRepository,
+    account: StateFlow<com.bytelog.app.cloud.Account?>? = null,
+) : ViewModel() {
     private val _state = MutableStateFlow(FamilyState(managesShares = repo.managesShares, howToJoin = repo.howToJoin))
     val state: StateFlow<FamilyState> = _state.asStateFlow()
 
-    init { refresh() }
+    private var refreshJob: kotlinx.coroutines.Job? = null
+    private var sharesJob: kotlinx.coroutines.Job? = null
+
+    init {
+        if (account == null) {
+            refresh()
+        } else {
+            viewModelScope.launch {
+                account.map { it?.uid }.distinctUntilChanged().collect { uid ->
+                    if (uid == null) {
+                        refreshJob?.cancel()
+                        sharesJob?.cancel()
+                        _state.update {
+                            it.copy(
+                                members = emptyList(),
+                                today = emptyMap(),
+                                myShares = emptyList(),
+                                friendCode = null,
+                                friends = emptyList(),
+                                incomingRequests = emptyList(),
+                            )
+                        }
+                    }
+                    refresh()
+                }
+            }
+        }
+    }
 
     private fun loadShares() {
+        sharesJob?.cancel()
         if (!repo.managesShares) return
-        viewModelScope.launch {
-            repo.myShares()
-                .onSuccess { list -> _state.update { it.copy(myShares = list, shareError = null) } }
-                .onFailure { e -> _state.update { it.copy(shareError = e.message) } }
-        }
-        viewModelScope.launch {
-            repo.myFriendCode().onSuccess { code -> _state.update { it.copy(friendCode = code) } }
-        }
-        viewModelScope.launch {
-            repo.friends().onSuccess { list -> _state.update { it.copy(friends = list) } }
-        }
-        viewModelScope.launch {
-            repo.incomingRequests().onSuccess { list -> _state.update { it.copy(incomingRequests = list) } }
+        sharesJob = viewModelScope.launch {
+            launch {
+                repo.myShares()
+                    .onSuccess { list -> _state.update { it.copy(myShares = list, shareError = null) } }
+                    .onFailure { e -> _state.update { it.copy(shareError = e.message) } }
+            }
+            launch {
+                repo.myFriendCode().onSuccess { code -> _state.update { it.copy(friendCode = code) } }
+            }
+            launch {
+                repo.friends().onSuccess { list -> _state.update { it.copy(friends = list) } }
+            }
+            launch {
+                repo.incomingRequests().onSuccess { list -> _state.update { it.copy(incomingRequests = list) } }
+            }
         }
     }
 
@@ -134,9 +169,11 @@ class FamilyViewModel(private val repo: FamilyRepository) : ViewModel() {
     }
 
     fun refresh() {
-        _state.update { it.copy(loading = true, error = null) }
+        refreshJob?.cancel()
+        sharesJob?.cancel()
+        _state.update { it.copy(loading = true, error = null, shareError = null) }
         loadShares()
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
             repo.members()
                 .onSuccess { members ->
                     _state.update { it.copy(loading = false, members = members) }
@@ -161,6 +198,23 @@ class FamilyViewModel(private val repo: FamilyRepository) : ViewModel() {
             val outcomes = repo.shareMeal(entries, shares, mode)
             onDone(outcomes)
             refresh()
+        }
+    }
+
+    /** Copies [entries] directly into [member]'s diary on [targetDate] and [targetMealName], scaled by [scale]. */
+    fun copyEntriesToMember(
+        member: FamilyMember,
+        entries: List<FoodEntry>,
+        targetDate: String,
+        targetMealTypeId: String,
+        targetMealName: String,
+        scale: Float = 1f,
+        onDone: (ShareOutcome) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val outcome = repo.copyEntriesToMember(member, entries, targetDate, targetMealTypeId, targetMealName, scale)
+            onDone(outcome)
+            if (outcome.ok) refresh()
         }
     }
 }

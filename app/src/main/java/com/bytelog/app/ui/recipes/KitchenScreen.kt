@@ -128,7 +128,7 @@ fun KitchenScreen(
     Scaffold(
         modifier = Modifier.fluidBackdrop(),
         containerColor = Color.Transparent,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbar) },
         topBar = {
             ScreenHeader(
                 title = "Kitchen",

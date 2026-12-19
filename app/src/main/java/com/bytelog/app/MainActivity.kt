@@ -287,7 +287,7 @@ fun ByteLogNavHost(
     // Family (people who share their diary with the user), shared by the Diary and the family pages. It needs the
     // Cor925 account, so the open-source build has no family pages.
     val familyRepo = app.familyRepository
-    val familyViewModel: FamilyViewModel = viewModel { FamilyViewModel(familyRepo) }
+    val familyViewModel: FamilyViewModel = viewModel { FamilyViewModel(familyRepo, app.accountManager.account) }
     val hasFamily = com.bytelog.app.BuildConfig.COR925_ACCOUNT
 
     val reduceMotion = LocalReduceMotion.current
@@ -310,7 +310,7 @@ fun ByteLogNavHost(
                 val pickSkin: (com.bytelog.app.ui.skin.AppSkin) -> Unit = { s -> scope.launch { settingsRepo.saveAppSkin(s) } }
                 val actions = remember(navController) { homeActions(navController, recipesViewModel, hasFamily) }
                 when (skin) {
-                    com.bytelog.app.ui.skin.AppSkin.LIQUID -> com.bytelog.app.ui.skin.liquid.LiquidHomeScreen(diaryViewModel, actions, app.entryPhotos, recipesViewModel, app.familyTableRepository, pickSkin)
+                    com.bytelog.app.ui.skin.AppSkin.LIQUID -> com.bytelog.app.ui.skin.liquid.LiquidHomeScreen(diaryViewModel, actions, app.entryPhotos, recipesViewModel, app.familyTableRepository, familyViewModel = familyViewModel.takeIf { hasFamily }, onPickSkin = pickSkin)
                     else -> com.bytelog.app.ui.skin.expressive.ExpressiveHomeScreen(
                         diaryViewModel, recipesViewModel, actions, app.entryPhotos, app.familyTableRepository, familyViewModel.takeIf { hasFamily },
                         fastingRepository = app.fastingRepository,
@@ -498,7 +498,14 @@ fun ByteLogNavHost(
             val date = backStackEntry.arguments?.getString("date") ?: ""
 
             val fastSearchViewModel: FastSearchViewModel = viewModel {
-                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository).apply {
+                FastSearchViewModel(
+                    foodRepository = foodRepo,
+                    mealTemplates = app.mealTemplateRepository.templates,
+                    plans = app.planRepository,
+                    familyRepository = familyRepo.takeIf { hasFamily },
+                    initialFamilyMembers = familyViewModel.state.value.members,
+                    account = app.accountManager.account.takeIf { hasFamily },
+                ).apply {
                     initContext(mealTypeId, mealName, date)
                     if (planOnly && date.isNotBlank()) setPlanDays(setOf(date))
                     if (!initialQuery.isNullOrBlank()) setSearchQuery(initialQuery)

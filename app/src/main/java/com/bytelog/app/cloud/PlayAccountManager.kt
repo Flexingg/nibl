@@ -73,6 +73,7 @@ internal class PlayAccountManager(private val context: Context) : AccountManager
         started = true
         scope.launch {
             runCatching { PlayFirebase.init(context) }.onFailure { Log.w(TAG, "Firebase init failed", it); return@launch }
+            _account.value = PlayFirebase.auth.currentUser?.toAccount()
             PlayFirebase.auth.addAuthStateListener { auth ->
                 val user = auth.currentUser
                 _account.value = user?.toAccount()

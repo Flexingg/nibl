@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CalendarToday
@@ -66,7 +69,9 @@ fun CopyMealDialog(
     sourceDate: String,
     mealTypes: List<MealType>,
     onDismiss: () -> Unit,
-    onCopyMeal: (targetDate: String, targetMeal: String) -> Unit
+    onCopyMeal: (targetDate: String, targetMeal: String) -> Unit,
+    familyMembers: List<com.bytelog.app.data.remote.FamilyMember> = emptyList(),
+    onCopyToMember: ((member: com.bytelog.app.data.remote.FamilyMember, targetDate: String, targetMealTypeId: String, targetMealName: String) -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val dateFormatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd") }
@@ -77,6 +82,10 @@ fun CopyMealDialog(
     var targetDate by remember { mutableStateOf(today) }
     var targetMeal by remember { mutableStateOf(sourceMealName) }
     var mealMenuExpanded by remember { mutableStateOf(false) }
+    val writableMembers = remember(familyMembers) {
+        familyMembers.filter { it.canWriteDiary }.sortedByDescending { it.isFamily }
+    }
+    var targetMember by remember { mutableStateOf<com.bytelog.app.data.remote.FamilyMember?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -87,6 +96,7 @@ fun CopyMealDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp)
             ) {
                 // Header
@@ -138,6 +148,17 @@ fun CopyMealDialog(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
+
+                if (onCopyToMember != null && writableMembers.isNotEmpty()) {
+                    CopyRecipientPicker(
+                        members = writableMembers,
+                        selectedMember = targetMember,
+                        onSelect = { targetMember = it },
+                        accent = ByteTomato,
+                        onAccent = ByteOnTomato,
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
 
                 // Target Date selection
                 Text(
@@ -218,10 +239,20 @@ fun CopyMealDialog(
                         Text("Cancel", color = ByteTextSecondary, fontSize = 14.sp)
                     }
 
+                    val selectedMember = if (onCopyToMember != null) targetMember else null
                     Button(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onCopyMeal(targetDate.trim(), targetMeal.trim())
+                            val cleanTargetDate = targetDate.trim()
+                            val cleanTargetMeal = targetMeal.trim()
+                            if (selectedMember != null && onCopyToMember != null) {
+                                val effectiveMealTypes = if (mealTypes.isNotEmpty()) mealTypes else MealType.DEFAULT_MEAL_TYPES
+                                val matched = effectiveMealTypes.find { it.name.trim().equals(cleanTargetMeal, ignoreCase = true) }
+                                val targetTypeId = matched?.id ?: cleanTargetMeal.lowercase()
+                                onCopyToMember(selectedMember, cleanTargetDate, targetTypeId, cleanTargetMeal)
+                            } else {
+                                onCopyMeal(cleanTargetDate, cleanTargetMeal)
+                            }
                             onDismiss()
                         },
                         modifier = Modifier
@@ -237,10 +268,12 @@ fun CopyMealDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Copy to $targetMeal",
+                            text = if (selectedMember != null) "Copy to ${selectedMember.displayName}'s $targetMeal" else "Copy to $targetMeal",
                             color = ByteOnTomato,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

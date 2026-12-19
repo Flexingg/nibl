@@ -118,9 +118,10 @@ fun rememberSkinUndo(vm: DiaryViewModel, host: SnackbarHostState): SkinUndo {
     return undo
 }
 
-/** The sheets every skin opens the same way: edit an entry, water details, weight. */
+/** The sheets every skin opens the same way: edit an entry, copy an entry, water details, weight. */
 class SkinSheets {
     var editing by mutableStateOf<FoodEntry?>(null)
+    var copying by mutableStateOf<FoodEntry?>(null)
     var water by mutableStateOf(false)
     var weight by mutableStateOf(false)
 }
@@ -131,19 +132,62 @@ fun SharedSkinSheets(
     vm: DiaryViewModel,
     actions: HomeActions,
     undo: SkinUndo,
-    entryPhotos: com.bytelog.app.data.remote.EntryPhotos?
+    entryPhotos: com.bytelog.app.data.remote.EntryPhotos?,
+    familyViewModel: com.bytelog.app.ui.viewmodel.FamilyViewModel? = null,
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     val mealTypes by vm.mealTypes.collectAsState()
+    val date by vm.selectedDate.collectAsState()
+    val scope = rememberCoroutineScope()
+    val familyState = (familyViewModel?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(com.bytelog.app.ui.viewmodel.FamilyState(loading = false)) }).collectAsState()
     sheets.editing?.let { e ->
         com.bytelog.app.ui.components.EditFoodEntrySheet(
             entry = e,
             availableMealTypes = mealTypes,
             onSave = { vm.updateEntry(it); sheets.editing = null },
             onDelete = { undo.removeWithUndo(listOf(it)); sheets.editing = null },
-            onCopy = { vm.duplicateEntryToNow(it); sheets.editing = null },
+            onCopy = { sheets.copying = it; sheets.editing = null },
             entryPhotos = entryPhotos,
             onEditFood = { id -> sheets.editing = null; actions.editFood(id) },
             onDismiss = { sheets.editing = null }
+        )
+    }
+    sheets.copying?.let { e ->
+        com.bytelog.app.ui.components.MoveCopyItemsDialog(
+            initialMode = com.bytelog.app.ui.components.MoveCopyMode.COPY,
+            title = e.foodName,
+            subtitle = "${kotlin.math.round(e.quantity).toInt()}${e.unit} • ${kotlin.math.round(e.calories).toInt()} kcal",
+            sourceDate = date,
+            defaultMealName = e.mealName,
+            mealTypes = mealTypes,
+            entries = listOf(e),
+            familyMembers = familyState.value.members,
+            onDismiss = { sheets.copying = null },
+            onConfirm = { mode, targetDate, targetTypeId, targetMealName, scale ->
+                if (mode == com.bytelog.app.ui.components.MoveCopyMode.MOVE) {
+                    vm.moveEntries(listOf(e), targetDate, targetTypeId, targetMealName)
+                } else {
+                    vm.copyEntries(listOf(e), targetDate, targetTypeId, targetMealName, scale)
+                }
+                sheets.copying = null
+            },
+            onCopyToMember = familyViewModel?.let { fvm ->
+                { member, targetDate, targetTypeId, targetMealName, scale ->
+                    fvm.copyEntriesToMember(member, listOf(e), targetDate, targetTypeId, targetMealName, scale) { outcome ->
+                        snackbarHostState?.let { host ->
+                            scope.launch {
+                                val msg = if (outcome.ok) {
+                                    "Copied ${outcome.sent} item${if (outcome.sent == 1) "" else "s"} to ${member.displayName}'s $targetMealName"
+                                } else {
+                                    "Couldn't copy to ${member.displayName}: ${outcome.error?.take(90) ?: "Error"}"
+                                }
+                                host.showSnackbar(msg)
+                            }
+                        }
+                    }
+                    sheets.copying = null
+                }
+            }
         )
     }
     if (sheets.water) {
@@ -163,7 +207,6 @@ fun SharedSkinSheets(
     if (sheets.weight) {
         val current by vm.currentWeight.collectAsState()
         val unit by vm.weightUnit.collectAsState()
-        val date by vm.selectedDate.collectAsState()
         com.bytelog.app.ui.components.WeightLogDialog(
             initialWeight = current?.weight,
             currentUnit = unit,

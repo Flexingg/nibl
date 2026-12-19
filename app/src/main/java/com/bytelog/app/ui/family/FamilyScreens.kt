@@ -85,6 +85,12 @@ fun Avatar(member: FamilyMember, size: Int = 44) {
 @Composable
 fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (String) -> Unit) {
     val s by viewModel.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val current = viewModel.state.value
+        if (current.error != null || (current.members.isEmpty() && !current.loading)) {
+            viewModel.refresh()
+        }
+    }
     val cs = MaterialTheme.colorScheme
     val context = androidx.compose.ui.platform.LocalContext.current
     val circlesRepo = remember { com.bytelog.app.data.family.CirclesRepository(context) }
@@ -353,7 +359,7 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit, startAddin
     Scaffold(
         modifier = Modifier.fluidBackdrop(),
         containerColor = Color.Transparent,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbar) },
         floatingActionButton = {
             if (member?.canWriteDiary == true) {
                 MorphButton({ adding = true }, Modifier.height(56.dp), cs.primary, description = "Add food for ${member.displayName}") {
