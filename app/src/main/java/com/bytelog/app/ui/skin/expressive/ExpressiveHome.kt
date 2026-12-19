@@ -333,7 +333,7 @@ fun ExpressiveHomeScreen(
             activeBatches = batches, familyViewModel = family, scope = homeScope, snackbarHostState = snackbar,
             ctx = androidx.compose.ui.platform.LocalContext.current,
             onNavigateToSearch = { id, name, d -> actions.search(id, name, d, "") }, onNavigateToChat = actions.chat,
-            onOpenReports = actions.reports, onOpenFasting = actions.fasting, onOpenCaffeine = actions.caffeine,
+            onOpenReports = actions.reports, onWeightReports = actions.weightReports, onOpenFasting = actions.fasting, onOpenCaffeine = actions.caffeine,
             onOpenProgressPhotos = actions.progressPhotos, onOpenHealthConnect = actions.healthConnect,
             onOpenFamily = actions.family ?: {}, onOpenPlanner = actions.planner, onOpenShoppingList = actions.shopping
         ).holdActions(tile)

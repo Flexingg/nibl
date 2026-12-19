@@ -144,6 +144,42 @@ class HomeLayoutUiTest {
         assertTrue(opened)
     }
 
+    @Test
+    fun weightReportShowsMeasuredChangeAndLetsYouSwitchRanges() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val today = java.time.LocalDate.now()
+        runBlocking {
+            settings.saveWeightUnit("lbs")
+            db.weightDao().insertOrUpdateAll(listOf(
+                com.bytelog.app.data.local.model.WeightEntry(today.minusDays(10).toString(), 180f),
+                com.bytelog.app.data.local.model.WeightEntry(today.minusDays(2).toString(), 178f),
+                com.bytelog.app.data.local.model.WeightEntry(today.toString(), 177f)
+            ))
+        }
+        val weights = WeightRepository(db.weightDao(), settings, scope)
+        val repo = com.bytelog.app.data.reports.ReportsRepository(
+            db.foodEntryDao(), db.waterLogDao(), db.weightDao(), settings,
+            com.bytelog.app.health.HealthConnectExtendedSync(context, weights)
+        )
+        val vm = com.bytelog.app.ui.reports.ReportsViewModel(repo, com.bytelog.app.data.reports.ReportConfigStore(context))
+        compose.setContent {
+            ByteLogTheme(darkTheme = true) {
+                com.bytelog.app.ui.reports.ReportsScreen(vm, onBack = {}, startOnWeight = true)
+            }
+        }
+        waitFor { compose.onAllNodesWithText("Weight & TDEE").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("7D").performClick()
+        waitFor { compose.onAllNodesWithText("-1.0").fetchSemanticsNodes().isNotEmpty() }
+        shot("weight_week")
+        compose.onNodeWithText("30D").performClick()
+        waitFor { compose.onAllNodesWithText("-3.0").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Overview").performClick()
+        compose.waitForIdle()
+        compose.onNode(androidx.compose.ui.test.hasScrollToKeyAction()).performScrollToKey("WEIGHT_TDEE")
+        waitFor { compose.onAllNodesWithText("3 weigh-ins · lbs").fetchSemanticsNodes().isNotEmpty() }
+        shot("reports_overview")
+    }
+
     private fun saveTiles(tiles: HomeTiles) = runBlocking { settings.saveHomeTiles(tiles); settings.homeTiles.first { it == tiles } }
 
     @Test

@@ -1313,7 +1313,7 @@ fun DiaryScreen(
             selectedDate = selectedDate, weeklyReview = weeklyReview, fastingRepository = fastingRepository, caffeineRepository = caffeineRepository,
             activeBatches = activeBatches, familyViewModel = familyViewModel, scope = scope, snackbarHostState = snackbarHostState,
             ctx = androidx.compose.ui.platform.LocalContext.current,
-            onNavigateToSearch = onNavigateToSearch, onNavigateToChat = onNavigateToChat, onOpenReports = onOpenReports,
+            onNavigateToSearch = onNavigateToSearch, onNavigateToChat = onNavigateToChat, onOpenReports = onOpenReports, onWeightReports = onWeightReports,
             onOpenFasting = onOpenFasting, onOpenCaffeine = onOpenCaffeine, onOpenProgressPhotos = onOpenProgressPhotos,
             onOpenHealthConnect = onOpenHealthConnect, onOpenFamily = onOpenFamily, onOpenPlanner = onOpenPlanner,
             onOpenShoppingList = onOpenShoppingList
