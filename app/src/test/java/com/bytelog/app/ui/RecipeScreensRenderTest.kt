@@ -158,7 +158,7 @@ class RecipeScreensRenderTest {
         compose.waitForIdle()
         // Draw the window's view tree with Robolectric's native canvas (captureToImage needs a
         // hardware PixelCopy that isn't available here).
-        val root = compose.activity.window.decorView
+        val root = android.view.inspector.WindowInspector.getGlobalWindowViews().lastOrNull() ?: compose.activity.window.decorView
         val bmp = Bitmap.createBitmap(root.width.coerceAtLeast(1), root.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         root.draw(android.graphics.Canvas(bmp))
         File(dir).mkdirs()
@@ -302,6 +302,7 @@ class RecipeScreensRenderTest {
             )
         )
         setDiary()
+        compose.scrollToMeal("Breakfast")
         // Breakfast folds away once its time has passed: open it, whatever the time the test runs at
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Test Oats").fetchSemanticsNodes().isNotEmpty() || compose.hasFoldedMeal() }
         compose.openFoldedMeals()
@@ -371,10 +372,11 @@ class RecipeScreensRenderTest {
         shot("21-diary-light-folded")
         // The add menu
         compose.onNode(androidx.compose.ui.test.hasContentDescription("Add food")).performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Scan barcode").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Scan").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
         shot("22-diary-light-menu")
-        compose.onNode(androidx.compose.ui.test.hasContentDescription("Close menu")).performClick()
+        compose.onNodeWithText("Settings").performClick()
+        compose.waitForIdle()
     }
 
     @Test
