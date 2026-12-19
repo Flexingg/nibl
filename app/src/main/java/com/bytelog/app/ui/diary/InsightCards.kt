@@ -37,13 +37,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bytelog.app.data.analytics.Flame
+import com.bytelog.app.data.analytics.withinCalorieGoal
 import com.bytelog.app.data.repository.FitOption
 import com.bytelog.app.data.repository.WeeklyReview
 import com.bytelog.app.ui.components.pressBounce
 import com.bytelog.app.ui.theme.LocalByteExtraColors
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -115,7 +116,7 @@ fun WhatFitsCard(
 
 /** The last seven days: averages, days on target, a bar per day against the goal, the streak and weight. */
 @Composable
-fun WeeklyReviewCard(review: WeeklyReview, weightUnit: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun WeeklyReviewCard(review: WeeklyReview, weightUnit: String, onDismiss: (() -> Unit)?, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val x = LocalByteExtraColors.current
     Column(
@@ -128,14 +129,14 @@ fun WeeklyReviewCard(review: WeeklyReview, weightUnit: String, onDismiss: () -> 
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("YOUR WEEK", color = cs.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                Text("WEEKLY REWIND", color = cs.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
                 Text(
                     "${review.start.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())} ${review.start.dayOfMonth} – " +
                         "${review.end.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())} ${review.end.dayOfMonth}",
                     color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
                 )
             }
-            Box(
+            if (onDismiss != null) Box(
                 Modifier.size(32.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss).semantics { contentDescription = "Close weekly review" },
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.Default.Close, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
@@ -144,7 +145,10 @@ fun WeeklyReviewCard(review: WeeklyReview, weightUnit: String, onDismiss: () -> 
         // A bar per day, the goal as a dashed line; on-target days in the primary colour
         val goal = review.calorieGoal
         val top = maxOf(goal * 1.25f, review.days.maxOf { it.calories }, 1f)
-        val onTarget = cs.primary; val off = cs.tertiary; val empty = cs.surfaceContainerHighest; val line = cs.onSurfaceVariant
+        val onTarget = flameColor(Flame.GOAL)
+        val off = flameColor(Flame.LOGGED)
+        val empty = cs.surfaceContainerHighest
+        val line = cs.onSurfaceVariant
         Column {
             Canvas(Modifier.fillMaxWidth().height(84.dp).semantics { contentDescription = "Calories each day against the goal" }) {
                 val slot = size.width / 7f
@@ -153,7 +157,7 @@ fun WeeklyReviewCard(review: WeeklyReview, weightUnit: String, onDismiss: () -> 
                     val h = if (d.logged) (d.calories / top * size.height).coerceAtLeast(4f) else 6f
                     val color = when {
                         !d.logged -> empty
-                        goal > 0f && abs(d.calories - goal) <= goal * WeeklyReview.ON_TARGET -> onTarget
+                        withinCalorieGoal(d.calories.toDouble(), goal.toDouble()) -> onTarget
                         else -> off
                     }
                     drawRoundRect(color, Offset(i * slot + (slot - bw) / 2f, size.height - h), Size(bw, h), CornerRadius(bw / 2.5f))
@@ -176,8 +180,8 @@ fun WeeklyReviewCard(review: WeeklyReview, weightUnit: String, onDismiss: () -> 
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("ON TARGET", "${review.daysOnTarget}/7", "days", Modifier.weight(1f), cs.secondaryContainer, cs.onSecondaryContainer)
-            Stat("AVERAGE", "%,d".format(review.avgCalories), "of ${"%,d".format(goal.roundToInt())} kcal", Modifier.weight(1f), cs.surfaceContainerHigh, cs.onSurface)
-            Stat("PROTEIN", "${review.avgProtein} g", "${review.proteinDays}/7 days hit", Modifier.weight(1f), x.waterContainer, x.onWaterContainer)
+            Stat("AVERAGE", if (review.daysLogged == 0) "—" else "%,d".format(review.avgCalories), "of ${"%,d".format(goal.roundToInt())} kcal", Modifier.weight(1f), cs.surfaceContainerHigh, cs.onSurface)
+            Stat("PROTEIN", if (review.daysLogged == 0) "—" else "${review.avgProtein} g", "${review.proteinDays}/7 days hit", Modifier.weight(1f), x.waterContainer, x.onWaterContainer)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("STREAK", "${review.streak}", if (review.streak == 1) "day logged" else "days logged", Modifier.weight(1f), cs.tertiaryContainer, cs.onTertiaryContainer)
@@ -186,7 +190,7 @@ fun WeeklyReviewCard(review: WeeklyReview, weightUnit: String, onDismiss: () -> 
                 "WEIGHT", w?.let { (if (it > 0) "+" else "") + String.format(Locale.US, "%.1f", it) } ?: "—",
                 if (w != null) "$weightUnit this week" else "weigh in twice", Modifier.weight(1f), cs.surfaceContainerHigh, cs.onSurface
             )
-            Stat("MACROS", "${review.avgCarbs}·${review.avgFat}", "carbs·fat g", Modifier.weight(1f), cs.surfaceContainerHigh, cs.onSurface)
+            Stat("MACROS", if (review.daysLogged == 0) "—" else "${review.avgCarbs}·${review.avgFat}", "carbs·fat g", Modifier.weight(1f), cs.surfaceContainerHigh, cs.onSurface)
         }
     }
 }

@@ -10,9 +10,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FoodEntryDao {
-    @Query("""SELECT entryDate, SUM(calories) AS calories FROM food_entries
+    @Query("""SELECT entryDate, SUM(calories) AS calories, SUM(protein) AS protein,
+                     SUM(carbs) AS carbs, SUM(fat) AS fat FROM food_entries
               WHERE syncStatus != 'pending_delete' GROUP BY entryDate""")
-    fun dailyCalories(): Flow<List<com.bytelog.app.data.analytics.LoggedDay>>
+    fun dailyNutrition(): Flow<List<com.bytelog.app.data.analytics.LoggedDay>>
 
 
     @Query("SELECT * FROM food_entries WHERE entryDate = :date AND syncStatus != 'pending_delete' ORDER BY createdAt ASC")

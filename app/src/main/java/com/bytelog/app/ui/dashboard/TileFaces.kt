@@ -232,7 +232,7 @@ internal fun tileFace(tile: HomeTile, d: DashboardData, a: DashboardActions, c: 
             face(
                 c.green, Icons.Default.Insights,
                 r?.let { int(it.avgCalories.toFloat()) },
-                r?.let { "avg · ${it.daysOnTarget}/7 on target" } ?: "Mondays",
+                r?.let { "avg · ${it.daysOnTarget}/7 on target" } ?: "Sundays",
                 a.week,
                 chart = r?.let { rv ->
                     TileChart.Bars(rv.days.map { it.calories }, rv.calorieGoal,

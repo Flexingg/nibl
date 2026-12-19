@@ -328,8 +328,12 @@ class DiaryViewModel(
             .filterValues { !it.isEmpty }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    val streak = combine(foodRepository.dailyCalories(), selectedDate, dailySummary) { days, date, summary ->
-        com.bytelog.app.data.analytics.loggingStreak(days, LocalDate.parse(date), summary.targetCalories.toDouble())
+    val logHistory = foodRepository.dailyNutrition().map { com.bytelog.app.data.analytics.LogHistory(it) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val streak = combine(logHistory, selectedDate, dailySummary) { history, date, summary ->
+        history?.streak(LocalDate.parse(date), summary.targetCalories.toDouble())
     }.flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -353,12 +357,15 @@ class DiaryViewModel(
     fun logFit(option: FitOption, mealTypeId: String, mealName: String, onLogged: (LoggedBatch) -> Unit) =
         logShortcut(option.foods, mealTypeId, mealName, onLogged)
 
-    /** The last seven days, shown on Sunday and Monday until closed. */
+    /** The same completed week stays available on Sunday and Monday until dismissed. */
     val weeklyReview: StateFlow<WeeklyReview?> = combine(
-        historyWithDay, dailySummary, allWeights, weightUnit, settingsRepository.weeklyReviewDismissed
-    ) { (day, history), s, weights, unit, dismissed ->
+        logHistory, dailySummary, allWeights, weightUnit, settingsRepository.weeklyReviewDismissed
+    ) { history, s, weights, unit, dismissed ->
+        val day = LocalDate.parse(s.date)
         if (day.toString() != todayIso() || !WeeklyReview.isReviewDay(day)) return@combine null
-        val review = WeeklyReview.of(history, day, s.targetCalories, s.targetProtein,
+        val review = WeeklyReview.ending(
+            history ?: return@combine null, com.bytelog.app.data.analytics.lastWeekEnd(day),
+            s.targetCalories, s.targetProtein,
             weights.asDayWeights { com.bytelog.app.ui.components.displayWeight(it, unit) })
         review.takeIf { it.end.toString() != dismissed && it.daysLogged > 0 }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

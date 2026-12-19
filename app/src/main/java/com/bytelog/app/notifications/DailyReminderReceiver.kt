@@ -58,14 +58,14 @@ class DailyReminderReceiver : BroadcastReceiver() {
                 // On Sunday the reminder also sums up the week
                 val day = LocalDate.now()
                 val weekLine = if (app != null && day.dayOfWeek == java.time.DayOfWeek.SUNDAY) runCatching {
-                    val review = com.bytelog.app.data.repository.WeeklyReview.of(
-                        app.foodRepository.mealHistory(day, includeDay = true).first(), day,
+                    val review = com.bytelog.app.data.repository.WeeklyReview.ending(
+                        com.bytelog.app.data.analytics.LogHistory(app.foodRepository.dailyNutrition().first()), day.minusDays(1),
                         settingsRepo.targetCalories.first(), settingsRepo.targetProtein.first()
                     )
                     review.takeIf { it.daysLogged > 0 }?.let { com.bytelog.app.data.repository.WeeklyReview.summaryLine(it) }
                 }.getOrNull() else null
                 if (weekLine != null) {
-                    title = "${com.bytelog.app.Brand.APP} • Your week 📊"
+                    title = "${com.bytelog.app.Brand.APP} • Weekly rewind 📊"
                     message = "$weekLine $message"
                 }
 
