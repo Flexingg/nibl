@@ -7,7 +7,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
-import kotlin.math.abs
+import com.bytelog.app.data.analytics.LogHistory
+import com.bytelog.app.data.analytics.withinCalorieGoal
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -134,45 +135,33 @@ data class WeeklyReview(
     val daysLogged: Int,
     val daysOnTarget: Int,
     val proteinDays: Int,
-    /** Days in a row with something logged, up to today. */
+    /** Days in a row with something logged, through the final day of this week. */
     val streak: Int,
     /** Change across the week, in the weight unit used; null without two weigh-ins. */
     val weightChange: Float?
 ) {
     companion object {
-        /** Within this share of the calorie goal counts as on target. */
-        const val ON_TARGET = 0.10f
-
-        /**
-         * The seven days before [today]. [entries] should cover at least those days (and further back for the
-         * streak); [weights] are weigh-ins in the user's unit.
-         */
-        fun of(
-            entries: List<FoodEntry>, today: LocalDate, calorieGoal: Float, proteinGoal: Float,
+        fun ending(
+            history: LogHistory, end: LocalDate, calorieGoal: Float, proteinGoal: Float,
             weights: List<Pair<LocalDate, Float>> = emptyList()
         ): WeeklyReview {
-            val end = today.minusDays(1)
             val start = end.minusDays(6)
-            val byDay = entries.filter { it.syncStatus != FoodEntry.SYNC_STATUS_PENDING_DELETE }
-                .groupBy { runCatching { LocalDate.parse(it.entryDate.take(10)) }.getOrNull() }
-            val days = (0L..6L).map { start.plusDays(it) }.map { d ->
-                val list = byDay[d].orEmpty()
-                DayTotal(d, list.sumOf { it.calories.toDouble() }.toFloat(), list.sumOf { it.protein.toDouble() }.toFloat(), list.isNotEmpty())
+            val dates = (0L..6L).map { start.plusDays(it) }
+            val logged = dates.mapNotNull { history[it] }
+            val days = dates.map { date ->
+                val day = history[date]
+                DayTotal(date, day?.calories?.toFloat() ?: 0f, day?.protein?.toFloat() ?: 0f, day != null)
             }
-            val logged = days.filter { it.logged }
-            val loggedEntries = logged.flatMap { byDay[it.date].orEmpty() }
-            fun avg(f: (FoodEntry) -> Float) = if (logged.isEmpty()) 0 else (loggedEntries.sumOf { f(it).toDouble() } / logged.size).roundToInt()
-            val onTarget = if (calorieGoal > 0f) logged.count { abs(it.calories - calorieGoal) <= calorieGoal * ON_TARGET } else 0
-            val proteinDays = if (proteinGoal > 0f) logged.count { it.protein >= proteinGoal * 0.9f } else 0
-            var streak = 0
-            var d = if (byDay[today].isNullOrEmpty()) end else today
-            while (!byDay[d].isNullOrEmpty()) { streak++; d = d.minusDays(1) }
-            val inWeek = weights.filter { (wd, _) -> !wd.isBefore(start.minusDays(1)) && !wd.isAfter(end) }.sortedBy { it.first }
-            val change = if (inWeek.size >= 2) inWeek.last().second - inWeek.first().second else null
+            fun average(sum: Double) = if (logged.isEmpty()) 0 else (sum / logged.size).roundToInt()
+            val inWeek = weights.filter { it.first in start..end }.sortedBy { it.first }
             return WeeklyReview(
                 start, end, days, calorieGoal, proteinGoal,
-                avg { it.calories }, avg { it.protein }, avg { it.carbs }, avg { it.fat },
-                logged.size, onTarget, proteinDays, streak, change
+                average(logged.sumOf { it.calories }), average(logged.sumOf { it.protein }),
+                average(logged.sumOf { it.carbs }), average(logged.sumOf { it.fat }),
+                logged.size, logged.count { withinCalorieGoal(it.calories, calorieGoal.toDouble()) },
+                logged.count { proteinGoal > 0 && it.protein >= proteinGoal * 0.9f },
+                history.consecutiveDays(end),
+                if (inWeek.size >= 2) inWeek.last().second - inWeek.first().second else null
             )
         }
 

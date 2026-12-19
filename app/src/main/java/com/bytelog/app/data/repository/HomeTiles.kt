@@ -23,7 +23,7 @@ enum class HomeTile(
     CALORIES("calories", "Calories", "Calories and macros eaten against your goals"),
     WATER("water", "Water", "What you've drunk, with one-tap logging"),
     WEIGHT("weight", "Weight", "Today's weight and the recent trend"),
-    WEEKLY_REVIEW("weekly_review", "Your week", "Monday's look back at the last seven days"),
+    WEEKLY_REVIEW("weekly_review", "Weekly rewind", "Sunday’s recap of the last completed week"),
     FASTING("fasting", "Fasting", "Active fast timer and quick start/end"),
     CAFFEINE("caffeine", "Caffeine", "Active caffeine and quick log"),
     REPORTS("reports", "Reports", "Nutrition, exercise and body reports", TileSize.SMALL),

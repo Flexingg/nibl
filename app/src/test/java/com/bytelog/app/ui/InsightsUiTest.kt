@@ -31,6 +31,8 @@ import com.bytelog.app.data.repository.RecipeRepository
 import com.bytelog.app.data.repository.SettingsRepository
 import com.bytelog.app.data.repository.WaterRepository
 import com.bytelog.app.data.repository.WeeklyReview
+import com.bytelog.app.data.analytics.LogHistory
+import com.bytelog.app.data.analytics.LoggedDay
 import com.bytelog.app.data.repository.WeightRepository
 import com.bytelog.app.ui.diary.WeeklyReviewCard
 import com.bytelog.app.ui.logging.Portion
@@ -157,7 +159,10 @@ class InsightsUiTest {
                 calories = if (ago == 1L) 2600f else 1950f + ago * 20f, protein = 140f + ago, carbs = 200f, fat = 70f,
                 entryDate = today.minusDays(ago).toString())
         }
-        val review = WeeklyReview.of(entries, today, 2000f, 150f, listOf(today.minusDays(7) to 181f, today.minusDays(1) to 179.6f))
+        val history = LogHistory(entries.map {
+            LoggedDay(it.entryDate, it.calories.toDouble(), it.protein.toDouble(), it.carbs.toDouble(), it.fat.toDouble())
+        })
+        val review = WeeklyReview.ending(history, today.minusDays(1), 2000f, 150f, listOf(today.minusDays(7) to 181f, today.minusDays(1) to 179.6f))
         compose.setContent {
             ByteLogTheme(darkTheme = true) {
                 Surface(color = MaterialTheme.colorScheme.background) { WeeklyReviewCard(review, "lbs", {}, Modifier.padding(16.dp)) }

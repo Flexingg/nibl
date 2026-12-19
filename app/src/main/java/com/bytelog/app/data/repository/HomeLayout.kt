@@ -2,7 +2,7 @@ package com.bytelog.app.data.repository
 
 /** The sections of the home screen list below the calorie, water and weight header, in their default order. */
 enum class HomeSection(val key: String, val title: String, val description: String, val hideable: Boolean = true) {
-    WEEKLY_REVIEW("weekly_review", "Your week", "Monday's look back at the last seven days"),
+    WEEKLY_REVIEW("weekly_review", "Weekly rewind", "Sunday’s recap of the last completed week"),
     FASTING("fasting", "Fasting", "Active fast timer, metabolic zone and quick start/end"),
     CAFFEINE("caffeine", "Caffeine", "Active caffeine, bedtime projection and quick log"),
     WELLNESS_HUB("wellness_hub", "Reports & tools", "Customizable reports, progress photos and Health Connect"),

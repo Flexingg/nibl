@@ -132,6 +132,46 @@ class HomeLayoutUiTest {
     }
 
     @Test
+    fun calendarBrowsesMonthsAndOpensTheSelectedDiary() {
+        val today = java.time.LocalDate.now()
+        val saturday = com.bytelog.app.data.analytics.lastWeekEnd(today)
+        val date = saturday.minusDays(1)
+        runBlocking {
+            fun food(id: String, calories: Float, deleted: Boolean = false) =
+                com.bytelog.app.data.local.model.FoodEntry(id = id, foodName = "Meal", mealTypeId = "lunch",
+                    mealName = "Lunch", quantity = 1f, calories = calories, protein = 30f, carbs = 20f, fat = 10f,
+                    entryDate = date.toString(), syncStatus = if (deleted) "pending_delete" else "synced")
+            db.foodEntryDao().insertEntries(listOf(
+                food("a", 1000f), food("b", 1200f), food("c", 500f, true),
+                food("d", 1400f).copy(entryDate = saturday.toString()),
+                food("e", 2000f).copy(entryDate = saturday.minusWeeks(1).toString())
+            ))
+        }
+        diary()
+        val calendar = "Open progress calendar and weekly rewind"
+        waitFor { compose.onAllNodesWithContentDescription(calendar).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription(calendar).performClick()
+        compose.onNodeWithContentDescription("Previous month").performClick()
+        compose.onNodeWithContentDescription("Next month").performClick()
+        compose.onNodeWithText("Weekly rewind").performClick()
+        compose.onNodeWithText("-200 kcal/day").assertExists()
+        compose.onNodeWithText("+15 g protein/day").assertExists()
+        shot("rewind")
+        compose.onNodeWithContentDescription("Previous week").performClick()
+        compose.onNodeWithContentDescription("Previous week").performClick()
+        compose.onNodeWithText("No food logged this week.").assertExists()
+        compose.onNodeWithContentDescription("Next week").performClick()
+        compose.onNodeWithContentDescription("Next week").performClick()
+        compose.onNodeWithText("See in calendar").performScrollTo().performClick()
+        if (date.month != saturday.month) compose.onNodeWithContentDescription("Previous month").performClick()
+        compose.onNodeWithText(date.dayOfMonth.toString()).performClick()
+        compose.onNodeWithText("2200 kcal · 60 g protein").assertExists()
+        shot("calendar")
+        compose.onNodeWithText("Open diary").performScrollTo().performClick()
+        waitFor { diaryVm.selectedDate.value == date.toString() }
+    }
+
+    @Test
     fun shortcutsIncludeWeightAndOpenReports() {
         var opened = false
         diary { opened = true }

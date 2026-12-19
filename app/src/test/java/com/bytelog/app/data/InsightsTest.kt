@@ -7,6 +7,8 @@ import com.bytelog.app.data.repository.Fasting
 import com.bytelog.app.data.repository.FitOption
 import com.bytelog.app.data.repository.Remaining
 import com.bytelog.app.data.repository.WeeklyReview
+import com.bytelog.app.data.analytics.LogHistory
+import com.bytelog.app.data.analytics.LoggedDay
 import com.bytelog.app.data.repository.WhatFits
 import com.bytelog.app.data.repository.parseServerTime
 import org.junit.Assert.assertEquals
@@ -107,18 +109,21 @@ class InsightsTest {
             }
         } + e("Breakfast", today.toString(), 400f, protein = 30f) + e("Old", "2026-10-01", 2000f)
         val weights = listOf(LocalDate.of(2026, 10, 11) to 181.0f, LocalDate.of(2026, 10, 15) to 180.2f, LocalDate.of(2026, 10, 18) to 179.6f)
-        val r = WeeklyReview.of(entries, today, calorieGoal = 2000f, proteinGoal = 150f, weights = weights)
+        val history = LogHistory(entries.map {
+            LoggedDay(it.entryDate, it.calories.toDouble(), it.protein.toDouble(), it.carbs.toDouble(), it.fat.toDouble())
+        })
+        val r = WeeklyReview.ending(history, today.minusDays(1), calorieGoal = 2000f, proteinGoal = 150f, weights = weights)
         assertEquals(LocalDate.of(2026, 10, 12), r.start)
         assertEquals(LocalDate.of(2026, 10, 18), r.end)
         assertEquals(6, r.daysLogged)
-        assertEquals(5, r.daysOnTarget)            // the 2,600 day is over by more than 10%
+        assertEquals(5, r.daysOnTarget)            // the 2,600 day is over by more than 12%
         assertEquals(5, r.proteinDays)
         assertEquals(2100, r.avgCalories)          // (5 × 2000 + 2600) / 6
-        assertEquals(3, r.streak)                  // today, yesterday, the day before; the 16th was missed
-        assertEquals(-1.4f, r.weightChange!!, 0.01f)
+        assertEquals(2, r.streak)                  // the 17th and 18th, excluding today
+        assertEquals(-0.6f, r.weightChange!!, 0.01f)
         assertTrue(WeeklyReview.isReviewDay(today))
         assertTrue(!WeeklyReview.isReviewDay(today.plusDays(1)))
-        assertEquals("Your week: 5/7 days on target, 2,100 kcal and 145 g protein a day. 3-day logging streak.", WeeklyReview.summaryLine(r))
+        assertEquals("Your week: 5/7 days on target, 2,100 kcal and 145 g protein a day. 2-day logging streak.", WeeklyReview.summaryLine(r))
     }
 
     // ----- photo estimate -----

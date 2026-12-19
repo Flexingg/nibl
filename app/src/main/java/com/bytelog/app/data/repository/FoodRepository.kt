@@ -372,7 +372,7 @@ class FoodRepository(
         return foodDao.getFavoriteFoods()
     }
 
-    fun dailyCalories() = foodEntryDao.dailyCalories()
+    fun dailyNutrition() = foodEntryDao.dailyNutrition()
 
     fun getEntriesInRange(startDate: String, endDate: String): Flow<List<FoodEntry>> {
         return foodEntryDao.getEntriesInRange(startDate, endDate)
