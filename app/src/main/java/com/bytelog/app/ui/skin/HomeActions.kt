@@ -48,7 +48,8 @@ data class HomeActions(
     /** Null in the open-source build, which has no Cor925 account and so no family. */
     val family: (() -> Unit)?,
     /** Opens one family member's day; with add = true it opens straight onto "add food for them". */
-    val familyMember: ((userId: String, add: Boolean) -> Unit)? = null
+    val familyMember: ((userId: String, add: Boolean) -> Unit)? = null,
+    val weightReports: () -> Unit = reports
 )
 
 /** Groups the skins arrange features under. */

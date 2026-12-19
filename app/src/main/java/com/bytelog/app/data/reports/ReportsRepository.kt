@@ -36,7 +36,8 @@ data class DailyMacroPoint(
     val calories: Double,
     val protein: Double,
     val carbs: Double,
-    val fat: Double
+    val fat: Double,
+    val logged: Boolean
 )
 
 data class NutritionReportData(
@@ -269,6 +270,7 @@ class ReportsRepository(
                 val useLocal = localList.isNotEmpty() && (remote == null || remote.calories <= 0.0)
                 DailyMacroPoint(
                     date = ds,
+                    logged = localList.isNotEmpty() || remote != null,
                     label = d.format(LABEL_FMT),
                     calories = if (useLocal) localCal else (remote?.calories ?: localCal),
                     protein = if (useLocal) localP else (remote?.protein ?: localP),
@@ -277,13 +279,13 @@ class ReportsRepository(
                 )
             }
 
-            val loggedMacroDays = macroDays.filter { it.calories >= 100.0 }
+            val loggedMacroDays = macroDays.filter { it.logged }
             val avgCal = if (loggedMacroDays.isNotEmpty()) loggedMacroDays.map { it.calories }.average() else 0.0
             val avgP = if (loggedMacroDays.isNotEmpty()) loggedMacroDays.map { it.protein }.average() else 0.0
             val avgC = if (loggedMacroDays.isNotEmpty()) loggedMacroDays.map { it.carbs }.average() else 0.0
             val avgF = if (loggedMacroDays.isNotEmpty()) loggedMacroDays.map { it.fat }.average() else 0.0
             val adherentDays = loggedMacroDays.count {
-                targetCal > 0 && abs(it.calories - targetCal) / targetCal <= 0.12
+                com.bytelog.app.data.analytics.withinCalorieGoal(it.calories, targetCal)
             }
             val adherencePct = if (loggedMacroDays.isNotEmpty()) (adherentDays * 100.0) / loggedMacroDays.size else 0.0
 
@@ -371,8 +373,8 @@ class ReportsRepository(
                 )
             }
             val smoothedValues = weightPoints.mapNotNull { it.smoothedWeight ?: it.actualWeight }
-            val deltaW = if (smoothedValues.size >= 2) smoothedValues.last() - smoothedValues.first() else null
-            val weeklyRate = deltaW?.let { it * (7f / range.days.coerceAtLeast(1)) }
+            val deltaW = if (weightPoints.count { it.actualWeight != null } >= 2) smoothedValues.last() - smoothedValues.first() else null
+            val weeklyRate = deltaW?.let { it * (7f / (range.days - 1).coerceAtLeast(1)) }
             val latestW = weightPoints.lastOrNull { it.actualWeight != null }?.actualWeight
                 ?: smoothedValues.lastOrNull()
             val latestBf = weightPoints.lastOrNull { it.bodyFatPct != null }?.bodyFatPct

@@ -208,6 +208,7 @@ fun SharedSkinSheets(
         val current by vm.currentWeight.collectAsState()
         val unit by vm.weightUnit.collectAsState()
         com.bytelog.app.ui.components.WeightLogDialog(
+            onReports = actions.weightReports,
             initialWeight = current?.weight,
             currentUnit = unit,
             dateString = date,

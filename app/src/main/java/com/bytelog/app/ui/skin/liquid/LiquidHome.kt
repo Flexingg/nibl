@@ -286,6 +286,8 @@ fun LiquidHomeScreen(
                 )
             }
             Spacer(Modifier.height(12.dp))
+            com.bytelog.app.ui.diary.StreakCard(viewModel, actions.reports)
+            Spacer(Modifier.height(8.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Vessel(

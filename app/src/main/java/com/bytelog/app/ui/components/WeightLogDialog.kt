@@ -57,6 +57,27 @@ fun WeightLogDialog(
     currentUnit: String,
     dateString: String,
     onDismiss: () -> Unit,
+    onReports: (() -> Unit)? = null,
+    onSaveWeight: (weight: Float, unit: String) -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = ByteCardDark,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            WeightLogForm(initialWeight, currentUnit, dateString, onDismiss, onReports, onSaveWeight)
+        }
+    }
+}
+
+@Composable
+internal fun WeightLogForm(
+    initialWeight: Float?,
+    currentUnit: String,
+    dateString: String,
+    onDismiss: () -> Unit,
+    onReports: (() -> Unit)? = null,
     onSaveWeight: (weight: Float, unit: String) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -72,157 +93,154 @@ fun WeightLogDialog(
         weightText = String.format(Locale.US, "%.1f", newWeight)
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ByteCardDark,
-            modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Log Bodyweight",
-                            color = ByteCream,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = dateString,
-                            color = ByteTextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = ByteTextSecondary
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Unit Selector (lbs / kg)
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(ByteSurfaceVariantDark.copy(alpha = 0.5f))
-                        .padding(4.dp)
-                ) {
-                    listOf("lbs", "kg").forEach { unit ->
-                        val isSelected = selectedUnit.equals(unit, ignoreCase = true)
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSelected) MacroCarbs else Color.Transparent)
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (!selectedUnit.equals(unit, ignoreCase = true)) {
-                                        val cur = weightText.toFloatOrNull()
-                                        if (cur != null && cur > 0f) {
-                                            val converted = if (unit.equals("lbs", ignoreCase = true)) cur * 2.20462262f else cur * 0.45359237f
-                                            weightText = String.format(Locale.US, "%.1f", converted)
-                                        }
-                                        selectedUnit = unit
-                                    }
-                                }
-                                .padding(horizontal = 20.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = unit.uppercase(),
-                                color = if (isSelected) ByteCardDark else ByteCream,
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Weight Input Field
-                OutlinedTextField(
-                    value = weightText,
-                    onValueChange = { weightText = it },
-                    label = { Text("Weight ($selectedUnit)", color = MacroCarbs) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = ByteCream,
-                        unfocusedTextColor = ByteCream,
-                        focusedBorderColor = MacroCarbs,
-                        unfocusedBorderColor = ByteSurfaceVariantDark
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+            Column {
+                Text(
+                    text = "Log Bodyweight",
+                    color = ByteCream,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
                 )
+                Text(
+                    text = dateString,
+                    color = ByteTextSecondary,
+                    fontSize = 12.sp
+                )
+            }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Quick Nudge Buttons (-1.0, -0.2, +0.2, +1.0)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    listOf(-1.0f, -0.2f, 0.2f, 1.0f).forEach { step ->
-                        val label = if (step > 0) "+$step" else "$step"
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(ByteSurfaceVariantDark)
-                                .clickable { adjustWeight(step) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = ByteCream,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+            onReports?.let { open ->
+                androidx.compose.material3.TextButton(onClick = { onDismiss(); open() }) {
+                    Text("Trend", color = MacroCarbs)
                 }
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Close",
+                    tint = ByteTextSecondary
+                )
+            }
+        }
 
-                Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-                // Save Button
-                Button(
-                    onClick = {
-                        val parsed = weightText.toFloatOrNull()
-                        if (parsed != null && parsed > 0f) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onSaveWeight(parsed, selectedUnit)
-                            onDismiss()
-                        }
-                    },
+        // Unit Selector (lbs / kg)
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(ByteSurfaceVariantDark.copy(alpha = 0.5f))
+                .padding(4.dp)
+        ) {
+            listOf("lbs", "kg").forEach { unit ->
+                val isSelected = selectedUnit.equals(unit, ignoreCase = true)
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = ByteTomato)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) MacroCarbs else Color.Transparent)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (!selectedUnit.equals(unit, ignoreCase = true)) {
+                                val cur = weightText.toFloatOrNull()
+                                if (cur != null && cur > 0f) {
+                                    val converted = if (unit.equals("lbs", ignoreCase = true)) cur * 2.20462262f else cur * 0.45359237f
+                                    weightText = String.format(Locale.US, "%.1f", converted)
+                                }
+                                selectedUnit = unit
+                            }
+                        }
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Save Weight Check-In",
-                        color = ByteOnTomato,
-                        fontSize = 15.sp,
+                        text = unit.uppercase(),
+                        color = if (isSelected) ByteCardDark else ByteCream,
+                        fontSize = 13.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Weight Input Field
+        OutlinedTextField(
+            value = weightText,
+            onValueChange = { weightText = it },
+            label = { Text("Weight ($selectedUnit)", color = MacroCarbs) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = ByteCream,
+                unfocusedTextColor = ByteCream,
+                focusedBorderColor = MacroCarbs,
+                unfocusedBorderColor = ByteSurfaceVariantDark
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Quick Nudge Buttons (-1.0, -0.2, +0.2, +1.0)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            listOf(-1.0f, -0.2f, 0.2f, 1.0f).forEach { step ->
+                val label = if (step > 0) "+$step" else "$step"
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ByteSurfaceVariantDark)
+                        .clickable { adjustWeight(step) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = ByteCream,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Save Button
+        Button(
+            onClick = {
+                val parsed = weightText.toFloatOrNull()
+                if (parsed != null && parsed > 0f) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSaveWeight(parsed, selectedUnit)
+                    onDismiss()
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(containerColor = ByteTomato)
+        ) {
+            Text(
+                text = "Save Weight Check-In",
+                color = ByteOnTomato,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

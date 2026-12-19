@@ -167,6 +167,7 @@ fun DiaryScreen(
     onOpenFasting: () -> Unit = {},
     onOpenCaffeine: () -> Unit = {},
     onOpenReports: () -> Unit = {},
+    onWeightReports: () -> Unit = onOpenReports,
     onOpenProgressPhotos: () -> Unit = {},
     onOpenHealthConnect: () -> Unit = {},
     /** Opens a food in the food editor (from an entry's edit sheet). */
@@ -1066,6 +1067,9 @@ fun DiaryScreen(
                     .then(foldScroll),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (!editingHome) item("logging_streak") {
+                    com.bytelog.app.ui.diary.StreakCard(viewModel, onOpenReports)
+                }
                 // A small tile at the top opened: its panel comes first, just under the top
                 headerTiles.firstOrNull { it.tile == expandedTile && it.size == com.bytelog.app.data.repository.TileSize.SMALL }?.let { open ->
                     item(key = "open_${open.tile.key}") {
@@ -1267,6 +1271,9 @@ fun DiaryScreen(
                     put(com.bytelog.app.data.repository.FabAction.PHOTO) { meal().let { onNavigateToPhoto(it.id, it.name, selectedDate) } }
                     put(com.bytelog.app.data.repository.FabAction.IMPORT, onImportRecipe)
                     put(com.bytelog.app.data.repository.FabAction.ASK, onNavigateToChat)
+                    put(com.bytelog.app.data.repository.FabAction.WATER) { showHydrationSheet = true }
+                    put(com.bytelog.app.data.repository.FabAction.WEIGHT) { showWeightDialog = true }
+                    put(com.bytelog.app.data.repository.FabAction.REPORTS, onOpenReports)
                     put(com.bytelog.app.data.repository.FabAction.SETTINGS, onNavigateToSettings)
                     if (familyViewModel != null) put(com.bytelog.app.data.repository.FabAction.FAMILY, onOpenFamily)
                 }
@@ -1277,7 +1284,7 @@ fun DiaryScreen(
     }
 
     DiaryOverlays(
-        state = overlays, viewModel = viewModel, recipesViewModel = recipesViewModel, familyViewModel = familyViewModel,
+        onWeightReports = onWeightReports, state = overlays, viewModel = viewModel, recipesViewModel = recipesViewModel, familyViewModel = familyViewModel,
         family = family, selectedDate = selectedDate, mealTypes = mealTypes, quickLogMeal = quickLogMeal,
         snackbarHostState = snackbarHostState, scope = scope, entryPhotos = entryPhotos, onEditFood = onEditFood,
         onOpenRecipe = onOpenRecipe, onImportRecipe = onImportRecipe
@@ -1306,7 +1313,7 @@ fun DiaryScreen(
             selectedDate = selectedDate, weeklyReview = weeklyReview, fastingRepository = fastingRepository, caffeineRepository = caffeineRepository,
             activeBatches = activeBatches, familyViewModel = familyViewModel, scope = scope, snackbarHostState = snackbarHostState,
             ctx = androidx.compose.ui.platform.LocalContext.current,
-            onNavigateToSearch = onNavigateToSearch, onNavigateToChat = onNavigateToChat, onOpenReports = onOpenReports,
+            onNavigateToSearch = onNavigateToSearch, onNavigateToChat = onNavigateToChat, onOpenReports = onOpenReports, onWeightReports = onWeightReports,
             onOpenFasting = onOpenFasting, onOpenCaffeine = onOpenCaffeine, onOpenProgressPhotos = onOpenProgressPhotos,
             onOpenHealthConnect = onOpenHealthConnect, onOpenFamily = onOpenFamily, onOpenPlanner = onOpenPlanner,
             onOpenShoppingList = onOpenShoppingList

@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -326,6 +327,11 @@ class DiaryViewModel(
             .associate { MealPatterns.mealKey(it.name) to MealShortcuts.of(history, it.name, day) }
             .filterValues { !it.isEmpty }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val streak = combine(foodRepository.dailyCalories(), selectedDate, dailySummary) { days, date, summary ->
+        com.bytelog.app.data.analytics.loggingStreak(days, LocalDate.parse(date), summary.targetCalories.toDouble())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // ----- Insights: what fits, the weekly review, the fast -----
 

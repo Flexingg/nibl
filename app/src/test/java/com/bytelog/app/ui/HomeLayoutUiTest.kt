@@ -15,8 +15,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -105,7 +109,7 @@ class HomeLayoutUiTest {
     private fun shot(name: String) {
         val dir = System.getProperty("bytelog.screenshots") ?: return
         compose.waitForIdle()
-        val root = compose.activity.window.decorView
+        val root = android.view.inspector.WindowInspector.getGlobalWindowViews().lastOrNull() ?: compose.activity.window.decorView
         val bmp = Bitmap.createBitmap(root.width.coerceAtLeast(1), root.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         root.draw(android.graphics.Canvas(bmp))
         File(dir).mkdirs()
@@ -119,12 +123,84 @@ class HomeLayoutUiTest {
         androidx.compose.ui.graphics.Color(0xFF004B70), value = if (tile.ordinal % 2 == 0) "${tile.ordinal * 10}" else null, detail = tile.description
     )
 
-    private fun diary() {
+    private fun diary(onOpenReports: () -> Unit = {}) {
         compose.setContent {
             ByteLogTheme(darkTheme = true) {
-                DiaryScreen(diaryVm, recipesVm, onOpenRecipe = {}, onImportRecipe = {}, onNavigateToSearch = { _, _, _ -> }, onNavigateToBarcode = { _, _, _ -> }, onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})
+                DiaryScreen(diaryVm, recipesVm, onOpenReports = onOpenReports, onOpenRecipe = {}, onImportRecipe = {}, onNavigateToSearch = { _, _, _ -> }, onNavigateToBarcode = { _, _, _ -> }, onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})
             }
         }
+    }
+
+    @Test
+    fun shortcutsIncludeWeightAndOpenReports() {
+        var opened = false
+        diary { opened = true }
+        waitFor { compose.onAllNodesWithText("0-day streak").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Add food").performClick()
+        waitFor { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+        listOf("Search", "Scan", "Picture", "Balaam's Donkey").forEach {
+            assertTrue(compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty())
+        }
+        shot("shortcut_sheet")
+        compose.onNodeWithText("Weight").assertExists()
+        compose.onNode(hasText("Reports") and hasAnyAncestor(hasTestTag("quick-actions"))).performClick()
+        compose.waitForIdle()
+        assertTrue(opened)
+    }
+
+    @Test
+    fun weightFormOpensTrendWithoutSaving() {
+        // Robolectric cannot idle a text field in a dialog window. Render its form directly.
+        var opened = false
+        var dismissed = false
+        compose.setContent {
+            ByteLogTheme(darkTheme = true) {
+                com.bytelog.app.ui.components.WeightLogForm(177f, "lbs", "2026-01-02",
+                    onDismiss = { dismissed = true }, onReports = { opened = true },
+                    onSaveWeight = { _, _ -> error("Viewing a trend should not log weight") })
+            }
+        }
+        compose.onNodeWithText("Trend").performClick()
+        assertTrue(dismissed)
+        compose.waitForIdle()
+        assertTrue(opened)
+    }
+
+    @Test
+    fun weightReportShowsMeasuredChangeAndLetsYouSwitchRanges() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val today = java.time.LocalDate.now()
+        runBlocking {
+            settings.saveWeightUnit("lbs")
+            db.weightDao().insertOrUpdateAll(listOf(
+                com.bytelog.app.data.local.model.WeightEntry(today.minusDays(10).toString(), 180f),
+                com.bytelog.app.data.local.model.WeightEntry(today.minusDays(2).toString(), 178f),
+                com.bytelog.app.data.local.model.WeightEntry(today.toString(), 177f)
+            ))
+        }
+        val weights = WeightRepository(db.weightDao(), settings, scope)
+        val repo = com.bytelog.app.data.reports.ReportsRepository(
+            db.foodEntryDao(), db.waterLogDao(), db.weightDao(), settings,
+            com.bytelog.app.health.HealthConnectExtendedSync(context, weights)
+        )
+        val vm = com.bytelog.app.ui.reports.ReportsViewModel(repo, com.bytelog.app.data.reports.ReportConfigStore(context))
+        compose.setContent {
+            ByteLogTheme(darkTheme = true) {
+                com.bytelog.app.ui.reports.ReportsScreen(vm, onBack = {}, startOnWeight = true)
+            }
+        }
+        waitFor { compose.onAllNodesWithText("Weight & TDEE").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("7D").performClick()
+        waitFor { compose.onAllNodesWithText("-1.0").fetchSemanticsNodes().isNotEmpty() }
+        shot("weight_week")
+        compose.onNodeWithText("30D").performClick()
+        waitFor { compose.onAllNodesWithText("-3.0").fetchSemanticsNodes().isNotEmpty() }
+        shot("weight_month")
+        compose.onNodeWithText("Overview").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(androidx.compose.ui.test.hasScrollToKeyAction()).performScrollToKey("WEIGHT_TDEE")
+        waitFor { compose.onAllNodesWithText("3 weigh-ins · lbs").fetchSemanticsNodes().isNotEmpty() }
+        shot("reports_overview")
     }
 
     private fun saveTiles(tiles: HomeTiles) = runBlocking { settings.saveHomeTiles(tiles); settings.homeTiles.first { it == tiles } }
@@ -291,7 +367,7 @@ class HomeLayoutUiTest {
         compose.onNodeWithContentDescription("Add food").performClick()
         waitFor { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
         assertTrue("hidden action left out", compose.onAllNodesWithText(com.bytelog.app.data.repository.FabAction.ASK.label).fetchSemanticsNodes().isEmpty())
-        assertTrue("search first, at the top", top("Search food") < top("Settings"))
+        assertTrue("search first, at the top", top("Search") < top("Settings"))
         shot("home_fab_menu")
         compose.onNodeWithText("Settings").performClick()
         compose.waitForIdle()

@@ -41,8 +41,7 @@ import com.bytelog.app.data.repository.FabMenuLayout
 import com.bytelog.app.ui.diary.fabActionIcon
 
 /**
- * Settings card for the home screen's + menu: move each action up or down (the bottom one sits next to the
- * + button) and switch off the ones you don't use. Settings always stays, since the menu is how you get there.
+ * The first four available actions are large shortcuts. Settings is always available.
  */
 @Composable
 fun FabMenuOrderCard(saved: FabMenuLayout, onChange: (FabMenuLayout) -> Unit, modifier: Modifier = Modifier) {
@@ -58,7 +57,7 @@ fun FabMenuOrderCard(saved: FabMenuLayout, onChange: (FabMenuLayout) -> Unit, mo
         summary = if (layout.isDefault) "The + button's menu, as it comes" else "The + button's menu, your order", spacing = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("The + button's menu, top to bottom. The last one sits next to the + button.", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                Text("The first four available actions get large buttons. Move actions to change their order.", color = cs.onSurfaceVariant, fontSize = 12.sp)
             }
             if (!layout.isDefault) {
                 Text(

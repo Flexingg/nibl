@@ -48,6 +48,7 @@ internal class TileHoldEnv(
     val onNavigateToSearch: (mealTypeId: String, mealName: String, date: String) -> Unit,
     val onNavigateToChat: () -> Unit,
     val onOpenReports: () -> Unit,
+    val onWeightReports: () -> Unit,
     val onOpenFasting: () -> Unit,
     val onOpenCaffeine: () -> Unit,
     val onOpenProgressPhotos: () -> Unit,
@@ -77,7 +78,7 @@ internal fun TileHoldEnv.holdActions(tile: HomeTile): List<TileHoldAction> = whe
             overlays.showWeightDialog = true
         },
         TileHoldAction("Open weight reports", "Trends & adaptive TDEE", Icons.Default.Star, MacroProtein) {
-            onOpenReports()
+            onWeightReports()
         }
     )
     HomeTile.WEEKLY_REVIEW -> listOf(

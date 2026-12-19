@@ -366,6 +366,7 @@ fun ByteLogNavHost(
                 entryPhotos = app.entryPhotos,
                 onOpenFasting = { navController.navigate("fasting") { launchSingleTop = true } },
                 onOpenCaffeine = { navController.navigate("caffeine") { launchSingleTop = true } },
+                onWeightReports = { navController.navigate("reports?weight=true") },
                 onOpenReports = { navController.navigate("reports") { launchSingleTop = true } },
                 onOpenProgressPhotos = { navController.navigate("progress_photos") { launchSingleTop = true } },
                 onOpenHealthConnect = { navController.navigate("health_connect_detail") { launchSingleTop = true } },
@@ -759,11 +760,15 @@ fun ByteLogNavHost(
         }
 
         // 14. Detailed & Customizable Reports
-        page("reports") {
+        page("reports?weight={weight}", listOf(navArgument("weight") {
+            type = NavType.BoolType
+            defaultValue = false
+        })) { entry ->
             val vm: com.bytelog.app.ui.reports.ReportsViewModel = viewModel(
                 factory = com.bytelog.app.ui.reports.ReportsViewModel.Factory(app.reportsRepository, app.reportConfigStore)
             )
             com.bytelog.app.ui.reports.ReportsScreen(
+                startOnWeight = entry.arguments?.getBoolean("weight") == true,
                 viewModel = vm,
                 onBack = { navController.popBackStack() }
             )
@@ -823,6 +828,7 @@ private fun homeActions(
         fasting = { go("fasting") },
         caffeine = { go("caffeine") },
         reports = { go("reports") },
+        weightReports = { go("reports?weight=true") },
         progressPhotos = { go("progress_photos") },
         healthConnect = { go("health_connect_detail") },
         editFood = { id -> go("food/${enc(id)}") },

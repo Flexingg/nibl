@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.bytelog.app.data.repository.FabAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -201,6 +202,23 @@ fun ExpressiveHomeScreen(
     androidx.activity.compose.BackHandler(enabled = selection.active) { selection.clear() }
     val todayList = rememberLazyListState()
     val logMeal = mealForLogging(null, mealTypes)
+    var shortcuts by remember { mutableStateOf(false) }
+    if (shortcuts) {
+        val layout by viewModel.fabMenuLayout.collectAsState()
+        val items = com.bytelog.app.ui.diary.diaryMenuItems(layout, buildMap {
+            put(FabAction.SEARCH) { actions.search(logMeal.first, logMeal.second, date, "") }
+            put(FabAction.SCAN) { actions.barcode(logMeal.first, logMeal.second, date) }
+            put(FabAction.ASK, actions.chat)
+            put(FabAction.PHOTO) { actions.photo(logMeal.first, logMeal.second, date) }
+            actions.family?.let { put(FabAction.FAMILY, it) }
+            put(FabAction.WATER) { overlays.showHydrationSheet = true }
+            put(FabAction.WEIGHT) { overlays.showWeightDialog = true }
+            put(FabAction.REPORTS, actions.reports)
+            put(FabAction.SETTINGS, actions.settings)
+            put(FabAction.IMPORT, actions.importRecipe)
+        })
+        com.bytelog.app.ui.diary.QuickActionSheet(items) { shortcuts = false }
+    }
     val all = remember(actions, date, logMeal) { actions.features(date, { logMeal }, { overlays.showWeightDialog = true }) }
     // Scrolling down tucks the toolbar into the FAB; scrolling up (or reaching the top) brings it back.
     val scrollingUp by todayList.isScrollingUp()
@@ -276,7 +294,7 @@ fun ExpressiveHomeScreen(
                     onPhoto = { actions.photo(logMeal.first, logMeal.second, date) },
                     onWater = { viewModel.logDefaultDrink() },
                     onAssistant = actions.chat,
-                    onFab = { actions.search(logMeal.first, logMeal.second, date, "") },
+                    onFab = { shortcuts = true },
                     onHold = { voiceHeld = true; voiceOpen = true },
                     onHoldEnd = { voiceHeld = false },
                     fabLabel = "Add to ${logMeal.second}"
@@ -300,7 +318,7 @@ fun ExpressiveHomeScreen(
 
     val quickMeal = com.bytelog.app.ui.viewmodel.RecipesViewModel.mealForNow(mealTypes)
     com.bytelog.app.ui.screens.DiaryOverlays(
-        state = overlays, viewModel = viewModel, recipesViewModel = recipesViewModel, familyViewModel = family,
+        onWeightReports = actions.weightReports, state = overlays, viewModel = viewModel, recipesViewModel = recipesViewModel, familyViewModel = family,
         family = familyState.value, selectedDate = date, mealTypes = mealTypes, quickLogMeal = quickMeal,
         snackbarHostState = snackbar, scope = homeScope, entryPhotos = entryPhotos, onEditFood = actions.editFood,
         onOpenRecipe = actions.openRecipe, onImportRecipe = actions.importRecipe
@@ -315,7 +333,7 @@ fun ExpressiveHomeScreen(
             activeBatches = batches, familyViewModel = family, scope = homeScope, snackbarHostState = snackbar,
             ctx = androidx.compose.ui.platform.LocalContext.current,
             onNavigateToSearch = { id, name, d -> actions.search(id, name, d, "") }, onNavigateToChat = actions.chat,
-            onOpenReports = actions.reports, onOpenFasting = actions.fasting, onOpenCaffeine = actions.caffeine,
+            onOpenReports = actions.reports, onWeightReports = actions.weightReports, onOpenFasting = actions.fasting, onOpenCaffeine = actions.caffeine,
             onOpenProgressPhotos = actions.progressPhotos, onOpenHealthConnect = actions.healthConnect,
             onOpenFamily = actions.family ?: {}, onOpenPlanner = actions.planner, onOpenShoppingList = actions.shopping
         ).holdActions(tile)

@@ -79,10 +79,7 @@ class CaffeineLoggingTest {
             }
         }
         val end = System.currentTimeMillis() + 20_000
-        while (compose.onAllNodesWithText("Snacks", substring = true).fetchSemanticsNodes().isEmpty()) {
-            org.robolectric.shadows.ShadowLooper.idleMainLooper(); check(System.currentTimeMillis() < end) { "Snacks never shown" }; Thread.sleep(25)
-        }
-        compose.waitForIdle()
+        compose.scrollToMeal("Snacks")
         // Snacks auto-folds 3h after its 15:00 defaultHour; expand it if folded
         if (compose.onAllNodesWithText("Drip Coffee", substring = true).fetchSemanticsNodes().isEmpty()) {
             compose.onAllNodesWithText("Snacks", substring = true)[0].performClick()
@@ -138,11 +135,7 @@ class CaffeineLoggingTest {
                     onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})
             }
         }
-        val end = System.currentTimeMillis() + 20_000
-        while (compose.onAllNodesWithText("Snacks", substring = true).fetchSemanticsNodes().isEmpty()) {
-            org.robolectric.shadows.ShadowLooper.idleMainLooper(); check(System.currentTimeMillis() < end) { "Snacks never shown" }; Thread.sleep(25)
-        }
-        compose.waitForIdle()
+        compose.scrollToMeal("Snacks")
 
         // A quick log now stores the meal's own name with its id
         LocalCaffeine(db.foodEntryDao(), db.userPrefDao(), db.mealTypeDao()).logCaffeineQuickEntry(today, "07:30", "Espresso", 63f, "breakfast").getOrThrow()
