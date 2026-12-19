@@ -1,11 +1,11 @@
 package com.bytelog.app.data.repository
 
-/** The first four visible actions become large shortcuts. */
+/** The four large shortcuts are fixed. Saved preferences apply to the smaller rows. */
 enum class FabAction(val key: String, val label: String, val hideable: Boolean = true) {
-    SEARCH("search", "Search"),
-    SCAN("scan", "Scan"),
-    ASK("ask", com.bytelog.app.Brand.ASSISTANT),
-    PHOTO("photo", "Picture"),
+    SEARCH("search", "Search", hideable = false),
+    PHOTO("photo", "Picture", hideable = false),
+    SCAN("scan", "Scan", hideable = false),
+    ASK("ask", "Donkey", hideable = false),
     FAMILY("family", "Family"),
     WATER("water", "Water"),
     WEIGHT("weight", "Weight"),
@@ -14,6 +14,7 @@ enum class FabAction(val key: String, val label: String, val hideable: Boolean =
     IMPORT("import", "Import recipe");
 
     companion object {
+        val primary = listOf(SEARCH, PHOTO, SCAN, ASK)
         fun fromKey(key: String): FabAction? = entries.firstOrNull { it.key == key }
     }
 }
@@ -22,11 +23,13 @@ enum class FabAction(val key: String, val label: String, val hideable: Boolean =
  * The order of the + menu and which actions are hidden.
  * Stored as "settings,-family,ask" ("-" = hidden). Settings can't be hidden: the menu is its only way in.
  */
-data class FabMenuLayout(val order: List<FabAction>, val hidden: Set<FabAction> = emptySet()) {
+@ConsistentCopyVisibility
+data class FabMenuLayout private constructor(val order: List<FabAction>, val hidden: Set<FabAction> = emptySet()) {
     val visible: List<FabAction> get() = order.filter { it !in hidden }
 
     fun move(from: Int, to: Int): FabMenuLayout {
-        if (from !in order.indices || to !in order.indices || from == to) return this
+        if (from !in order.indices || to !in order.indices || from == to ||
+            order[from] in FabAction.primary || order[to] in FabAction.primary) return this
         val list = order.toMutableList()
         list.add(to, list.removeAt(from))
         return copy(order = list)
@@ -58,7 +61,7 @@ data class FabMenuLayout(val order: List<FabAction>, val hidden: Set<FabAction> 
                 if (t.startsWith("-") && action.hideable) hidden += action
             }
             FabAction.entries.forEachIndexed { i, a -> if (a !in order) order.add(i.coerceAtMost(order.size), a) }
-            return FabMenuLayout(order, hidden)
+            return FabMenuLayout(FabAction.primary + order.filterNot { it in FabAction.primary }, hidden)
         }
     }
 }

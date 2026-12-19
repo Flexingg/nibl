@@ -28,7 +28,9 @@ internal fun QuickActionSheet(items: List<FabMenuItem>, dismiss: () -> Unit) {
             Modifier.testTag("quick-actions").fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items.take(4).chunked(2).forEach { pair ->
+            val primary = FabAction.primary.mapNotNull { action -> items.firstOrNull { it.action == action } }
+            val secondary = items.filterNot { it.action in FabAction.primary }
+            primary.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { item ->
                         Surface(
@@ -58,7 +60,7 @@ internal fun QuickActionSheet(items: List<FabMenuItem>, dismiss: () -> Unit) {
             }
             Surface(shape = RoundedCornerShape(22.dp), color = colors.surfaceContainerHigh) {
                 Column {
-                    items.drop(4).forEachIndexed { i, item ->
+                    secondary.forEachIndexed { i, item ->
                         if (i > 0) HorizontalDivider(Modifier.padding(start = 54.dp), color = colors.outlineVariant)
                         Surface(onClick = { dismiss(); item.onClick() }, color = Color.Transparent) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp),

@@ -261,6 +261,8 @@ fun LiquidHomeScreen(
                 onToday = { viewModel.setDate(java.time.LocalDate.now().toString()) }
             )
             Spacer(Modifier.height(12.dp))
+            com.bytelog.app.ui.diary.StreakCard(viewModel, actions.reports)
+            Spacer(Modifier.height(8.dp))
             SearchPill(
                 p = p, viewModel = viewModel, meal = logMeal.second, mealTypes = mealTypes,
                 onPickMeal = { pickedMeal = it },
@@ -286,8 +288,6 @@ fun LiquidHomeScreen(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            com.bytelog.app.ui.diary.StreakCard(viewModel, actions.reports)
-            Spacer(Modifier.height(8.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Vessel(

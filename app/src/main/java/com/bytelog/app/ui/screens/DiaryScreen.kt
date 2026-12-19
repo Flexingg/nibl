@@ -960,6 +960,11 @@ fun DiaryScreen(
                     }
                 )
             }
+            if (!editingHome) {
+                Box(Modifier.foldAway(headerFraction).then(scrollsList).padding(top = 6.dp)) {
+                    com.bytelog.app.ui.diary.StreakCard(viewModel, onOpenReports)
+                }
+            }
             updateBanner?.invoke(Modifier.padding(top = 6.dp))
             if (kitchenClosedNow) {
                 val reason = disciplineConfig.closedReason(eatenTodayCalories = eatenTodayCalories)
@@ -1067,9 +1072,6 @@ fun DiaryScreen(
                     .then(foldScroll),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (!editingHome) item("logging_streak") {
-                    com.bytelog.app.ui.diary.StreakCard(viewModel, onOpenReports)
-                }
                 // A small tile at the top opened: its panel comes first, just under the top
                 headerTiles.firstOrNull { it.tile == expandedTile && it.size == com.bytelog.app.data.repository.TileSize.SMALL }?.let { open ->
                     item(key = "open_${open.tile.key}") {

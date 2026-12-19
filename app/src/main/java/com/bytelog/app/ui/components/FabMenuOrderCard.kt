@@ -41,7 +41,7 @@ import com.bytelog.app.data.repository.FabMenuLayout
 import com.bytelog.app.ui.diary.fabActionIcon
 
 /**
- * The first four available actions are large shortcuts. Settings is always available.
+ * Only the secondary rows can be reordered.
  */
 @Composable
 fun FabMenuOrderCard(saved: FabMenuLayout, onChange: (FabMenuLayout) -> Unit, modifier: Modifier = Modifier) {
@@ -57,7 +57,7 @@ fun FabMenuOrderCard(saved: FabMenuLayout, onChange: (FabMenuLayout) -> Unit, mo
         summary = if (layout.isDefault) "The + button's menu, as it comes" else "The + button's menu, your order", spacing = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("The first four available actions get large buttons. Move actions to change their order.", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                Text("Search, Picture, Scan and Donkey stay at the top. Arrange the smaller shortcuts below.", color = cs.onSurfaceVariant, fontSize = 12.sp)
             }
             if (!layout.isDefault) {
                 Text(
@@ -67,6 +67,7 @@ fun FabMenuOrderCard(saved: FabMenuLayout, onChange: (FabMenuLayout) -> Unit, mo
             }
         }
         layout.order.forEachIndexed { index, action ->
+            if (action in com.bytelog.app.data.repository.FabAction.primary) return@forEachIndexed
             val shown = action !in layout.hidden
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh).padding(start = 12.dp, end = 4.dp),
@@ -80,7 +81,7 @@ fun FabMenuOrderCard(saved: FabMenuLayout, onChange: (FabMenuLayout) -> Unit, mo
                     action.label, modifier = Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium,
                     color = if (shown) cs.onSurface else cs.onSurfaceVariant
                 )
-                IconButton(onClick = { move(index, index - 1) }, enabled = index > 0) {
+                IconButton(onClick = { move(index, index - 1) }, enabled = index > com.bytelog.app.data.repository.FabAction.primary.size) {
                     Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move ${action.label} up")
                 }
                 IconButton(onClick = { move(index, index + 1) }, enabled = index < layout.order.lastIndex) {
