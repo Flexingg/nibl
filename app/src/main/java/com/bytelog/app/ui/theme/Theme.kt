@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -52,41 +53,28 @@ private val SeedLight = with(SeedTones) {
 
 /** The Living Flow corner family (see [FluidRadius]). */
 val ExpressiveShapes = androidx.compose.material3.Shapes(
-    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(FluidRadius.xs),
-    small = androidx.compose.foundation.shape.RoundedCornerShape(FluidRadius.sm),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(FluidRadius.md),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(FluidRadius.lg),
-    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(FluidRadius.xl)
+    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+    small = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+    large = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
 )
 
-/**
- * Living Flow surfaces: a calm neutral base (soft grey in light, true black in dark), opaque white or lifted-grey
- * cards, and the accent colours left as they are (tomato, or the wallpaper's accent with device colours on).
- */
-fun fluidize(scheme: ColorScheme, dark: Boolean, solid: Boolean = false): ColorScheme = (if (dark) scheme.copy(
-    background = Color(0xFF000000), surface = Color(0xFF000000), surfaceDim = Color(0xFF000000), surfaceBright = Color(0xFF2A2A2D),
-    surfaceContainerLowest = Color(0xFF000000), surfaceContainerLow = Color(0xFF121214), surfaceContainer = Color(0xFF1C1C1E),
-    surfaceContainerHigh = Color(0xFF2A2A2D), surfaceContainerHighest = Color(0xFF36363A),
-    onBackground = Color(0xFFEBEBEB), onSurface = Color(0xFFEBEBEB), onSurfaceVariant = Color(0xFFA1A1A6),
-    surfaceVariant = Color(0xFF2A2A2D), outline = Color(0xFF6E6E73), outlineVariant = Color(0x1AFFFFFF),
-    inverseSurface = Color(0xFFEBEBEB), inverseOnSurface = Color(0xFF1C1C1E), scrim = Color(0xFF000000)
-) else scheme.copy(
-    background = Color(0xFFF2F3F5), surface = Color(0xFFF2F3F5), surfaceDim = Color(0xFFE6E7EA), surfaceBright = Color(0xFFFFFFFF),
-    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF), surfaceContainer = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFF2F3F5), surfaceContainerHighest = Color(0xFFE8E9EC),
-    onBackground = Color(0xFF1A1A1C), onSurface = Color(0xFF1A1A1C), onSurfaceVariant = Color(0xFF5E5F63),
-    surfaceVariant = Color(0xFFE8E9EC), outline = Color(0xFF8E8E93), outlineVariant = Color(0x14000000),
-    inverseSurface = Color(0xFF2A2A2D), inverseOnSurface = Color(0xFFF2F3F5), scrim = Color(0xFF000000)
-)).let { if (solid) it else glassCards(it, dark) }
-
-/**
- * Cards and rows become frosted: translucent enough for the backdrop's light to come through, opaque enough to
- * keep text at full contrast. The page itself is see-through so the backdrop shows ([fluidBackdrop]).
- */
-private fun glassCards(scheme: ColorScheme, dark: Boolean) = scheme.copy(
-    background = Color.Transparent,
-    surfaceContainer = if (dark) Color(0xB81C1C1E) else Color(0xC2FFFFFF)
-)
+/** Surface tones follow the active accent. Card text always has an opaque base. */
+fun fluidize(scheme: ColorScheme, dark: Boolean, solid: Boolean = false): ColorScheme {
+    val base = if (dark) Color.Black else Color.White
+    val card = if (dark) Color(0xFF1C1C1E) else Color.White
+    fun tone(amount: Float) = lerp(card, scheme.primary, amount)
+    val page = lerp(base, scheme.primary, if (dark) 0.04f else 0.065f)
+    return scheme.copy(
+        background = page, surface = page, surfaceContainerLowest = base,
+        surfaceContainerLow = tone(0.035f), surfaceContainer = card,
+        surfaceContainerHigh = tone(0.10f), surfaceContainerHighest = tone(0.17f),
+        surfaceVariant = tone(0.15f), outlineVariant = tone(if (solid) 0.44f else 0.32f),
+        surfaceBright = if (dark) tone(0.25f) else base,
+        surfaceDim = if (dark) base else tone(0.19f)
+    )
+}
 
 /** Tomato accents tuned for the neutral Living Flow surfaces (contrast checked against white and #F2F3F5). */
 private fun fluidSeedLight(solid: Boolean) = fluidize(SeedLight.copy(
@@ -163,7 +151,13 @@ fun ByteLogTheme(
     CompositionLocalProvider(
         LocalReduceMotion provides rememberReduceMotion(),
         LocalByteExtraColors provides if (darkTheme) DarkExtraColors else LightExtraColors,
-        LocalFluid provides if (darkTheme) DarkFluid else LightFluid,
+        LocalFluid provides (if (darkTheme) DarkFluid else LightFluid).copy(
+            solidThin = colorScheme.surfaceContainerHigh, solidThick = colorScheme.surfaceContainerLow,
+            glassThin = colorScheme.surfaceContainerHigh.copy(alpha = 0.87f),
+            glassRegular = colorScheme.surfaceContainer.copy(alpha = 0.92f),
+            glassThick = colorScheme.surfaceContainerLow.copy(alpha = 0.96f),
+            edgeTop = Color.Transparent, edgeBottom = Color.Transparent
+        ),
         LocalReduceTransparency provides reduceTransparency
     ) {
         MaterialTheme(

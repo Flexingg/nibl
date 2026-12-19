@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.fasting
 
+import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -98,8 +99,7 @@ fun FastingCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(ByteSurfaceDark)
+            .saltPanel()
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onOpenDetails()

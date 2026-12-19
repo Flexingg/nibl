@@ -30,8 +30,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bytelog.app.ui.diary.MorphButton
-import com.bytelog.app.ui.theme.GlassLevel
-import com.bytelog.app.ui.theme.glass
+import com.bytelog.app.ui.theme.SaltDisplay
 import kotlin.math.roundToInt
 
 /**
@@ -54,8 +53,8 @@ fun ScreenHeader(
         Layout(
             content = {
                 Box(Modifier.layoutId("back")) {
-                    MorphButton(onBack, Modifier.size(40.dp).glass(GlassLevel.Thin, androidx.compose.foundation.shape.CircleShape), androidx.compose.ui.graphics.Color.Transparent, description = "Back") {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = cs.onSurface)
+                    MorphButton(onBack, Modifier.size(48.dp), cs.secondaryContainer, description = "Back") {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = cs.onSecondaryContainer)
                     }
                 }
                 Row(Modifier.layoutId("actions"), verticalAlignment = Alignment.CenterVertically, content = actions)
@@ -63,8 +62,8 @@ fun ScreenHeader(
                     if (leading != null) { leading(); Box(Modifier.padding(start = 10.dp)) }
                     Column {
                         Text(
-                            title, color = cs.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontSize = (28f + (19f - 28f) * (fraction?.invoke() ?: 1f).coerceIn(0f, 1f)).sp, letterSpacing = (-0.3).sp
+                            title, color = cs.onSurface, fontFamily = SaltDisplay, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontSize = (32f + (19f - 32f) * (fraction?.invoke() ?: 1f).coerceIn(0f, 1f)).sp, letterSpacing = (-0.5).sp, lineHeight = (40f - 15f * (fraction?.invoke() ?: 1f).coerceIn(0f, 1f)).sp
                         )
                         // On a page that scrolls, the subtitle fades out as the header folds and is gone once it's a
                         // slim bar; a header that doesn't fold keeps it
@@ -84,14 +83,14 @@ fun ScreenHeader(
             val pad = 12.dp.roundToPx()
             val back = measurables.first { it.layoutId == "back" }.measure(Constraints())
             val actions = measurables.first { it.layoutId == "actions" }.measure(Constraints())
-            val compactH = 56.dp.roundToPx()
+            val compactH = 60.dp.roundToPx()
             // Expanded: title on its own line under the buttons. Compact: title between them.
             val titleStartExpanded = 18.dp.roundToPx()
             val titleStartCompact = pad + back.width + 12.dp.roundToPx()
             val titleStart = (titleStartExpanded + (titleStartCompact - titleStartExpanded) * f).roundToInt()
             val titleMax = (constraints.maxWidth - titleStart - pad - (actions.width * f).roundToInt()).coerceAtLeast(0)
             val titleP = measurables.first { it.layoutId == "title" }.measure(Constraints(maxWidth = titleMax))
-            val expandedH = compactH + titleP.height + 4.dp.roundToPx()
+            val expandedH = compactH + titleP.height + 10.dp.roundToPx()
             val h = (expandedH + (compactH - expandedH) * f).roundToInt()
             layout(constraints.maxWidth, h) {
                 back.place(pad, (compactH - back.height) / 2)

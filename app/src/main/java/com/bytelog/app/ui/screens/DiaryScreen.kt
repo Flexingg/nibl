@@ -411,7 +411,13 @@ fun DiaryScreen(
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     // Whenever the list comes to rest, however it was scrolled (a finger, or the list moving by itself after
     // logging), the header settles to full cards or slim strips: it never stays half folded
-    LaunchedEffect(listState) {
+    // Restored list positions and accessibility jumps bypass nested scroll. Give the
+    // destination the same space as a swipe, clear of the floating day controls.
+    LaunchedEffect(listState, headerState) {
+        androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex > 0 }
+            .collect { if (it) headerState.collapse() }
+    }
+    LaunchedEffect(listState, headerState) {
         androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.collect { scrolling -> if (!scrolling) headerState.settle() }
     }
     // The title and the header cards sit above the list; a drag that starts on them scrolls the list too (folding

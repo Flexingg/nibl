@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.caffeine
 
+import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,8 +88,7 @@ fun CaffeineCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(ByteSurfaceDark)
+            .saltPanel()
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onOpenDetail()

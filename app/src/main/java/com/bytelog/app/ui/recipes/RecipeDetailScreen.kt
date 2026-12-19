@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.recipes
 
+import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import com.bytelog.app.ui.theme.fluidBackdrop
@@ -171,7 +172,7 @@ private fun RecipeDetailContent(
             )
             r.template.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = ByteTextSecondary, fontSize = 13.sp) }
             Spacer(Modifier.height(8.dp))
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ByteSurfaceDark).padding(12.dp)) {
+            Column(Modifier.fillMaxWidth().saltPanel(featured = true).padding(16.dp)) {
                 Text("Per serving · makes ${fmt1(r.servings)}", color = ByteTextSecondary, fontSize = 12.sp)
                 r.perServing?.let { MacroLine(it, size = 13) } ?: Text("No nutrition on this template yet.", color = ByteTextSecondary, fontSize = 12.sp)
                 val meta = listOfNotNull(
@@ -256,7 +257,7 @@ private fun LogServingsDialog(r: RecipeView, mealTypes: List<MealType>, onConfir
     var meal by remember { mutableStateOf(RecipesViewModel.mealForNow(mealTypes)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = ByteSurfaceDark,
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text("Log ${r.template.name}", color = ByteCream) },
         text = {
             Column {
@@ -291,7 +292,7 @@ fun RecipeDetailsEditor(details: RecipeDetails, onSave: (RecipeDetails) -> Unit,
     var storage by remember { mutableStateOf(details.storageNotes ?: "") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = ByteSurfaceDark,
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text("Directions & notes", color = ByteCream) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {

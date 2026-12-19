@@ -72,6 +72,7 @@ class HomeLayoutUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var db: ByteLogDatabase
+    private lateinit var repo: FoodRepository
     private lateinit var settings: SettingsRepository
     private lateinit var diaryVm: DiaryViewModel
     private lateinit var recipesVm: RecipesViewModel
@@ -82,7 +83,7 @@ class HomeLayoutUiTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, ByteLogDatabase::class.java).allowMainThreadQueries().build()
         settings = SettingsRepository(context)
-        val repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, settings, scope, db.prepBatchDao())
+        repo = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, NoFoodSearch, settings, scope, db.prepBatchDao())
         db.mealTypeDao().insertMealTypes(MealType.DEFAULT_MEAL_TYPES)
         val templates = MealTemplateRepository(db.mealTemplateDao(), scope, db.foodEntryDao(), repo)
         val recipes = RecipeRepository(db.recipeDetailsDao(), db.ingredientAliasDao(), db.foodDao(), repo, templates, NoAi, NoFoodSearch)
@@ -200,6 +201,36 @@ class HomeLayoutUiTest {
         shot("calendar")
         compose.onNodeWithText("Open diary").performScrollTo().performClick()
         waitFor { diaryVm.selectedDate.value == date.toString() }
+    }
+
+    @Test
+    fun settingsKeepsNavigationAndTonalGroups() {
+        var returned = false
+        compose.runOnUiThread { compose.activity.actionBar?.hide() }
+        compose.setContent {
+            ByteLogTheme(darkTheme = false, seedColor = androidx.compose.ui.graphics.Color(0xFF126747)) {
+                com.bytelog.app.ui.screens.SettingsScreen(settings, repo, onNavigateBack = { returned = true },
+                    onOpenMyFoods = {}, onOpenFamily = {}, onOpenHealthConnectDetail = {}, onOpenReports = {},
+                    onOpenProgressPhotos = {}, onOpenFasting = {}, onOpenCaffeine = {})
+            }
+        }
+        compose.onNodeWithText("Settings").assertExists()
+        shot("settings_light")
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertTrue(returned)
+    }
+
+    @Test
+    fun keypadRetainsDecimalAndDeleteActions() {
+        var amount by mutableStateOf("")
+        compose.setContent {
+            ByteLogTheme(darkTheme = false, seedColor = androidx.compose.ui.graphics.Color(0xFF126747)) {
+                com.bytelog.app.ui.components.CustomNumpad(amount, { amount = it })
+            }
+        }
+        listOf("3", ".", "5", "⌫", "2").forEach { compose.onNodeWithText(it).performClick() }
+        compose.runOnIdle { assertEquals("3.2", amount) }
+        shot("keypad")
     }
 
     @Test

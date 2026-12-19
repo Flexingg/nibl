@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.foundation.ExperimentalFoundationApi
 import com.bytelog.app.ui.theme.fluidBackdrop
 import androidx.compose.foundation.background
@@ -67,7 +68,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -228,10 +228,9 @@ internal fun DiaryOverlays(
 
     // Edit Food Entry Modal Bottom Sheet
     editingEntry?.let { entry ->
-        ModalBottomSheet(
+        SaltSheet(
             onDismissRequest = { editingEntry = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ByteSurfaceDark
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             EditFoodEntrySheet(
                 entry = entry,
@@ -349,10 +348,9 @@ internal fun DiaryOverlays(
 
     // Hydration Modal Bottom Sheet
     if (showHydrationSheet) {
-        ModalBottomSheet(
+        SaltSheet(
             onDismissRequest = { showHydrationSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ByteSurfaceDark
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             HydrationSheet(
                 todayLogs = waterLogs,

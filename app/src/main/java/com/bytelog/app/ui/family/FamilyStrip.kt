@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.family
 
+import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +42,7 @@ fun FamilyStrip(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxWidth().saltPanel().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onOpenFamily).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("FAMILY TODAY", color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
             Icon(Icons.Default.ChevronRight, contentDescription = "Open family", tint = cs.onSurfaceVariant)

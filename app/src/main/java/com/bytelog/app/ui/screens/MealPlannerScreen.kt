@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.theme.FlowerShape
+import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -176,7 +178,7 @@ private fun rangeLabel(from: LocalDate, to: LocalDate): String {
 private fun Settings(c: PlannerConfig, onChange: (PlannerConfig) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(16.dp),
+        Modifier.fillMaxWidth().saltPanel().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text("SHOW", color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
@@ -253,7 +255,7 @@ private fun DayCard(
     val past = day.date.isBefore(today)
     var addOpen by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer.copy(alpha = if (past) 0.6f else 1f))
+        Modifier.fillMaxWidth().saltPanel(if (past) cs.outline else cs.primary, featured = !past)
             .animateContentSize().padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -419,7 +421,7 @@ private fun ChipRow(options: List<String>, selected: String?, onPick: (String) -
 private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(cs.primaryContainer).clickable(role = Role.Button, onClick = onClick)
+        Modifier.size(48.dp).clip(FlowerShape).background(cs.primaryContainer).clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) { Icon(icon, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp)) }

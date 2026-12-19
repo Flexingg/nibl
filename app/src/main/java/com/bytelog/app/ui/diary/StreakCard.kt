@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.diary
 
+import com.bytelog.app.ui.theme.SaltDisplay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -31,7 +32,7 @@ internal fun StreakCard(viewModel: DiaryViewModel, onReports: () -> Unit) {
     Surface(onClick = { open = true }, shape = MaterialTheme.shapes.extraLarge, color = androidx.compose.ui.graphics.lerp(colors.surfaceContainer.copy(alpha = 1f), colors.primary, 0.085f)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${streak.count}-day streak", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontFamily = dashboardDisplay)
+                Text("${streak.count}-day streak", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontFamily = SaltDisplay)
                 Text("Logged", color = logged, style = MaterialTheme.typography.labelSmall)
                 Text("  •  ", color = colors.outline)
                 Text("On goal", color = goal, style = MaterialTheme.typography.labelSmall)

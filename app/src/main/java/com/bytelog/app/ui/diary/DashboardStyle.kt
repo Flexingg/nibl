@@ -8,13 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.bytelog.app.R
-
-internal val dashboardDisplay = FontFamily(Font(R.font.salt_jakarta_extrabold, FontWeight.ExtraBold))
 
 @Composable
 internal fun GoalBar(progress: Float, color: Color) {
@@ -28,15 +22,4 @@ internal fun GoalBar(progress: Float, color: Color) {
         if (start < size.width) drawRoundRect(track, androidx.compose.ui.geometry.Offset(start, 0f),
             size.copy(width = size.width - start), radius)
     }
-}
-
-internal object AddShape : androidx.compose.ui.graphics.Shape {
-    private val petals = BlobShape.FLOWER8.radii()
-    override fun createOutline(
-        size: androidx.compose.ui.geometry.Size,
-        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-        density: androidx.compose.ui.unit.Density
-    ) = androidx.compose.ui.graphics.Outline.Generic(
-        blobPath(petals, 0f, size.minDimension / 2.18f, androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2))
-    )
 }

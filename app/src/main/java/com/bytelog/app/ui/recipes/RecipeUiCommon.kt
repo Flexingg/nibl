@@ -124,7 +124,7 @@ fun FoodPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = ByteSurfaceDark,
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text("Choose food", color = ByteCream, fontWeight = FontWeight.Bold) },
         text = {
             Column {

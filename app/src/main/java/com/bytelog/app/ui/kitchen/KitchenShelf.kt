@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.kitchen
 
+import com.bytelog.app.ui.theme.SaltMenu
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clipToBounds
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -242,7 +242,7 @@ fun KitchenShelfRow(
 /** Hold menu for a shelf item: other amounts, the recipe or batch, and taking it out of the kitchen. */
 @Composable
 fun ShelfMenu(expanded: Boolean, item: ShelfItem, onDismiss: () -> Unit, onLog: (Float) -> Unit, onRemove: () -> Unit, onOpen: () -> Unit) {
-    DropdownMenu(expanded, onDismissRequest = onDismiss) {
+    SaltMenu(expanded, onDismissRequest = onDismiss) {
         if (item.quickLogs) listOf(0.5f to "Log ½", 1.5f to "Log 1½", 2f to "Log 2").forEach { (n, label) ->
             DropdownMenuItem(text = { Text(label) }, onClick = { onDismiss(); onLog(n) })
         }

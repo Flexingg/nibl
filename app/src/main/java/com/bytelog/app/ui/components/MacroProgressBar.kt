@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.components
 
+import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,8 +40,7 @@ fun DailyMacroHeader(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(ByteSurfaceDark)
+            .saltPanel()
             .padding(16.dp)
     ) {
         // Calories Top Row

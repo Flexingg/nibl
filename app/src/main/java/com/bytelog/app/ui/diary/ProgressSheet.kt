@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.diary
 
+import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -47,7 +48,7 @@ internal fun ProgressSheet(vm: DiaryViewModel, onReports: () -> Unit, close: () 
     var rewind by rememberSaveable { mutableStateOf(false) }
     val month = YearMonth.from(day)
     val target = summary.targetCalories
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    SaltSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

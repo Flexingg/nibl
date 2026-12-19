@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.theme.FlowerShape
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Check
 import android.graphics.Bitmap
@@ -167,7 +168,7 @@ fun ChatScreen(
     pendingAction?.let { action ->
         AlertDialog(
             onDismissRequest = { viewModel.resolvePendingAction(false) },
-            containerColor = ByteSurfaceDark,
+            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
             title = { Text(if (action.items.size > 1) "Allow these changes?" else "Allow this change?", color = ByteCream, fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
@@ -556,7 +557,7 @@ fun ChatScreen(
                         modifier = Modifier
                             .size(52.dp)
                             .pressBounce(0.9f)
-                            .clip(RoundedCornerShape(sendCorner))
+                            .clip(if (canSend) FlowerShape else RoundedCornerShape(sendCorner))
                             .background(if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
                             .clickable(interactionSource = sendSource, indication = androidx.compose.material3.ripple(), enabled = canSend) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -717,13 +718,13 @@ fun ChatMessageBubble(
                 modifier = Modifier
                     .clip(
                         RoundedCornerShape(
-                            topStart = if (isUser) 22.dp else 6.dp,
-                            topEnd = 22.dp,
-                            bottomStart = 22.dp,
-                            bottomEnd = if (isUser) 6.dp else 22.dp
+                            topStart = if (isUser) 28.dp else 8.dp,
+                            topEnd = 28.dp,
+                            bottomStart = 28.dp,
+                            bottomEnd = if (isUser) 8.dp else 28.dp
                         )
                     )
-                    .background(if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
                     .padding(horizontal = if (isUser) 14.dp else 16.dp, vertical = if (isUser) 10.dp else 12.dp)
             ) {
                 Column {

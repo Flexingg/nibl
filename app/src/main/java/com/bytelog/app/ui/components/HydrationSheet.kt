@@ -82,7 +82,7 @@ fun HydrationSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .clip(com.bytelog.app.ui.theme.SheetShape)
             .background(ByteSurfaceDark)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
@@ -117,7 +117,7 @@ fun HydrationSheet(
                     Text(
                         text = "Hydration Tracker",
                         color = ByteCream,
-                        fontSize = 19.sp,
+                        fontFamily = com.bytelog.app.ui.theme.SaltDisplay, fontSize = 21.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -154,7 +154,7 @@ fun HydrationSheet(
                 Text(
                     text = if (customAmountText.isEmpty()) "0" else customAmountText,
                     color = ByteCream,
-                    fontSize = 32.sp,
+                    fontFamily = com.bytelog.app.ui.theme.SaltDisplay, fontSize = 34.sp,
                     fontWeight = FontWeight.SemiBold
                 )
 
@@ -175,7 +175,7 @@ fun HydrationSheet(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(50))
                             .background(HydrationCyanSubtle)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

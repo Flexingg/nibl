@@ -59,8 +59,8 @@ fun AppearanceCard(
             val options = listOf(ThemeMode.SYSTEM to "System", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark")
             options.forEachIndexed { i, (m, label) ->
                 val selected = m == mode
-                val bg by animateColorAsState(if (selected) cs.secondaryContainer else cs.surfaceContainerHighest, label = "mode_bg")
-                val fg = if (selected) cs.onSecondaryContainer else cs.onSurface
+                val bg by animateColorAsState(if (selected) cs.primary else cs.surfaceContainerHigh, label = "mode_bg")
+                val fg = if (selected) cs.onPrimary else cs.onSurface
                 val outer = 20.dp; val inner = 6.dp
                 val shape = when (i) {
                     0 -> RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner)
@@ -88,7 +88,7 @@ fun AppearanceCard(
             val sizes = com.bytelog.app.ui.theme.UiSize.entries
             sizes.forEachIndexed { i, size ->
                 val selected = size == uiSize
-                val bg by animateColorAsState(if (selected) cs.secondaryContainer else cs.surfaceContainerHighest, label = "size_bg")
+                val bg by animateColorAsState(if (selected) cs.primary else cs.surfaceContainerHigh, label = "size_bg")
                 val outer = 20.dp; val inner = 6.dp
                 val shape = when (i) {
                     0 -> RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner)
@@ -102,7 +102,7 @@ fun AppearanceCard(
                     contentAlignment = Alignment.Center
                 ) {
                     // Each option is drawn at its own size, so the choice previews itself
-                    Text(size.label, color = if (selected) cs.onSecondaryContainer else cs.onSurface,
+                    Text(size.label, color = if (selected) cs.onPrimary else cs.onSurface,
                         fontSize = (14f * size.scale / uiSize.scale).sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
                 }
             }

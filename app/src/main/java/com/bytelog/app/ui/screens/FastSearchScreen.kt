@@ -359,8 +359,8 @@ fun FastSearchScreen(
                     },
                     singleLine = true,
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         focusedTextColor = ByteCream,
                         unfocusedTextColor = ByteCream,
                         cursorColor = ByteTomato,
@@ -444,7 +444,7 @@ fun FastSearchScreen(
                         ),
                         com.bytelog.app.ui.diary.GroupButton(
                             icon = Icons.Default.Mic, description = "Voice Log", weight = 0.8f,
-                            container = cs.surfaceContainerHighest, content = cs.onSurface,
+                            container = cs.tertiaryContainer, content = cs.onTertiaryContainer,
                             onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showVoiceLogDialog = true }
                         ),
                         com.bytelog.app.ui.diary.GroupButton(
@@ -478,13 +478,13 @@ fun FastSearchScreen(
                         val isSelected = cleanName.equals(selectedMealName, ignoreCase = true)
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (isSelected) ByteTomato else ByteSurfaceDark)
+                                .clip(RoundedCornerShape(if (isSelected) 24.dp else 14.dp))
+                                .background(if (isSelected) ByteTomato else MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.setTargetMeal(mt.id, cleanName)
                                 }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 14.dp, vertical = 9.dp)
                         ) {
                             Text(
                                 text = cleanName,

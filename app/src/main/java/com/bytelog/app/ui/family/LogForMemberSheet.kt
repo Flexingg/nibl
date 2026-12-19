@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.family
 
+import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -26,7 +27,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,7 +85,7 @@ fun LogForMemberSheet(
     LaunchedEffect(Unit) { onSearch(picker.query) }
     LaunchedEffect(picker.meals) { if (meal == null) meal = mealForHour(picker.meals, LocalTime.now().hour) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    SaltSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Add food for ${member.displayName}", color = cs.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             val food = chosen

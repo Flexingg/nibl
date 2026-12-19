@@ -1,5 +1,8 @@
 package com.bytelog.app.ui.diary
 
+import com.bytelog.app.ui.theme.SaltDisplay
+import com.bytelog.app.ui.theme.FlowerShape
+import com.bytelog.app.ui.theme.SaltMenu
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -184,7 +187,7 @@ fun CalorieHero(eaten: Int, goal: Int, progress: Float, shape: BlobShape, fracti
             modifier = Modifier.graphicsLayer { alpha = clamp01(1f - clamp01(fraction()) * 2.6f) }
         ) {
             val shown = rememberCountUp(eaten)
-            Text(String.format(Locale.getDefault(), "%,d", shown), color = cs.onPrimaryContainer, fontFamily = dashboardDisplay, fontSize = 33.sp, lineHeight = 40.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(String.format(Locale.getDefault(), "%,d", shown), color = cs.onPrimaryContainer, fontFamily = SaltDisplay, fontSize = 33.sp, lineHeight = 40.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             Text(
                 String.format(Locale.getDefault(), "OF %,d KCAL", goal),
                 color = cs.onPrimaryContainer.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, maxLines = 1
@@ -379,7 +382,7 @@ fun WaterSizeMenu(
     val cs = MaterialTheme.colorScheme
     val x = LocalByteExtraColors.current
     val haptic = LocalHapticFeedback.current
-    androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    SaltMenu(expanded = expanded, onDismissRequest = onDismiss) {
         sizes.forEach { (label, oz) ->
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(label, fontWeight = FontWeight.SemiBold) },
@@ -450,7 +453,7 @@ fun WeightExpanded(weight: Float?, unit: String, delta: Float?, recent: List<Flo
             Text("BODYWEIGHT", color = cs.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
             if (weight != null) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(String.format(Locale.US, "%.1f", weight), color = cs.onSurface, fontFamily = dashboardDisplay, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(String.format(Locale.US, "%.1f", weight), color = cs.onSurface, fontFamily = SaltDisplay, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold)
                     Text(" $unit", color = cs.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
                 }
             } else {
@@ -769,8 +772,8 @@ fun DiaryFabMenu(
                 .padding(end = 16.dp, bottom = 18.dp)
                 .size(60.dp)
                 .pressBounce(0.9f)
-                .shadow(5.dp, AddShape)
-                .clip(AddShape)
+                .shadow(5.dp, FlowerShape)
+                .clip(FlowerShape)
                 .background(cs.primary)
                 .pointerInput(expanded, onLongPress != null) {
                     var held = false
@@ -851,7 +854,7 @@ fun CompactDayLine(date: String, title: String, subtitle: String, badge: (@Compo
             modifier = Modifier.weight(1f)
         ) { (_, t, sub) ->
             Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
-                Text(t, color = cs.onSurface, fontFamily = dashboardDisplay, fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t, color = cs.onSurface, fontFamily = SaltDisplay, fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (sub.isNotBlank() && sub != t) {
                     Text(sub, color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.components
 
+import com.bytelog.app.ui.theme.saltPanel
+import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +32,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,10 +73,9 @@ fun MealTemplatesSheet(
 ) {
     val haptic = LocalHapticFeedback.current
 
-    ModalBottomSheet(
+    SaltSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = ByteInkDark
+        sheetState = sheetState
     ) {
         Column(
             modifier = Modifier
@@ -211,8 +211,7 @@ fun MealTemplatesSheet(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(ByteCardDark)
+                                .saltPanel()
                                 .clickable { onOpenRecipe(template.id) }
                                 .padding(14.dp)
                         ) {

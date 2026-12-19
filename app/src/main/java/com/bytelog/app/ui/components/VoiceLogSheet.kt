@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.components
 
+import com.bytelog.app.ui.theme.FlowerShape
+import com.bytelog.app.ui.theme.SaltSheet
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -35,7 +37,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -234,13 +235,12 @@ fun VoiceLogSheet(
         label = "scale"
     )
 
-    ModalBottomSheet(
+    SaltSheet(
         onDismissRequest = {
             session?.cancel()
             onDismiss()
         },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = ByteSurfaceDark
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
             modifier = Modifier
@@ -266,7 +266,7 @@ fun VoiceLogSheet(
                 modifier = Modifier
                     .size(64.dp)
                     .scale(if (listening) scale else 1f)
-                    .clip(CircleShape)
+                    .clip(if (listening) FlowerShape else CircleShape)
                     .background(if (listening) ByteTomato else ByteTomato.copy(alpha = 0.2f))
                     .clickable {
                         if (listening) stopListening()

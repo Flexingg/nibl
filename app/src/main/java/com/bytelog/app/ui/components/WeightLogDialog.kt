@@ -62,8 +62,8 @@ fun WeightLogDialog(
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ByteCardDark,
+            shape = androidx.compose.material3.MaterialTheme.shapes.extraLarge,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth()
         ) {
             WeightLogForm(initialWeight, currentUnit, dateString, onDismiss, onReports, onSaveWeight)
@@ -105,11 +105,11 @@ internal fun WeightLogForm(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
                     text = "Log Bodyweight",
                     color = ByteCream,
-                    fontSize = 18.sp,
+                    fontFamily = com.bytelog.app.ui.theme.SaltDisplay, fontSize = 21.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
@@ -138,7 +138,7 @@ internal fun WeightLogForm(
         // Unit Selector (lbs / kg)
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(50))
                 .background(ByteSurfaceVariantDark.copy(alpha = 0.5f))
                 .padding(4.dp)
         ) {
@@ -146,7 +146,7 @@ internal fun WeightLogForm(
                 val isSelected = selectedUnit.equals(unit, ignoreCase = true)
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(50))
                         .background(if (isSelected) MacroCarbs else Color.Transparent)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -201,7 +201,7 @@ internal fun WeightLogForm(
                 val label = if (step > 0) "+$step" else "$step"
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(50))
                         .background(ByteSurfaceVariantDark)
                         .clickable { adjustWeight(step) }
                         .padding(horizontal = 14.dp, vertical = 8.dp),

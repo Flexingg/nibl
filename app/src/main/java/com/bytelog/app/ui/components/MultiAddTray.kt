@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.components
 
+import com.bytelog.app.ui.theme.SaltMenu
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -120,7 +120,7 @@ fun MultiAddTray(
     Column(
         modifier
             .fillMaxWidth()
-            .glass(com.bytelog.app.ui.theme.GlassLevel.Thick, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+            .glass(com.bytelog.app.ui.theme.GlassLevel.Thick, com.bytelog.app.ui.theme.SheetShape)
             .navigationBarsPadding()
             .imePadding()
             .padding(horizontal = 16.dp, vertical = 14.dp)
@@ -247,7 +247,7 @@ fun MultiAddTray(
                     { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); open = true },
                     Modifier.size(56.dp), cs.primaryContainer, description = "Change meal"
                 ) { Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(28.dp)) }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                SaltMenu(expanded = open, onDismissRequest = { open = false }) {
                     meals.forEach { (id, name) ->
                         val current = name.equals(targetMealName, ignoreCase = true)
                         DropdownMenuItem(

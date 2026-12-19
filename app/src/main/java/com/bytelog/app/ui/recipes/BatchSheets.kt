@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.recipes
 
+import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,10 +83,9 @@ fun BatchSheet(
         BatchMath.macrosFor(status.total, batch.portions, batch.cookedWeightG, portions, null)
     }
 
-    ModalBottomSheet(
+    SaltSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = ByteInkDark
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
             Modifier
@@ -189,7 +188,7 @@ fun BatchSheet(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = ByteSurfaceDark,
+            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
             title = { Text("Delete this batch?", color = ByteCream) },
             text = { Text("Portions you already logged stay in your diary.", color = ByteTextSecondary) },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete", color = ByteTomato) } },
@@ -230,7 +229,7 @@ fun StartBatchDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = ByteSurfaceDark,
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text("Start a batch", color = ByteCream, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {

@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +70,7 @@ fun BestValueScreen(viewModel: BestValueViewModel, onBack: () -> Unit, onOpenFoo
             if (!s.loading && s.ranked.isEmpty()) {
                 item(key = "empty") {
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(20.dp),
+                        Modifier.fillMaxWidth().saltPanel().padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.Savings, contentDescription = null, tint = cs.tertiary, modifier = Modifier.size(32.dp))
@@ -86,7 +87,7 @@ fun BestValueScreen(viewModel: BestValueViewModel, onBack: () -> Unit, onOpenFoo
                 val per = v.perDollar(s.metric)
                 val id: String? = v.food.id.ifBlank { null } ?: v.price.foodId
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainer)
+                    Modifier.fillMaxWidth().saltPanel()
                         .clickable(enabled = id != null, role = Role.Button, onClickLabel = "Open ${v.food.name}") { id?.let(onOpenFood) }
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)

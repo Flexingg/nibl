@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.theme.saltPanel
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -193,7 +194,7 @@ fun ReceiptScreen(viewModel: ReceiptViewModel, onBack: () -> Unit, onShoppingLis
             ) {
                 item(key = "store") {
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(16.dp),
+                        Modifier.fillMaxWidth().saltPanel().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(value = s.store, onValueChange = viewModel::setStore, label = { Text("Store") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -225,7 +226,7 @@ private fun PickPhoto(modifier: Modifier, error: String?, capture: ReceiptCaptur
     val cs = MaterialTheme.colorScheme
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(20.dp),
+            Modifier.fillMaxWidth().saltPanel().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(Icons.Default.ReceiptLong, contentDescription = null, tint = cs.primary, modifier = Modifier.size(36.dp))
@@ -270,7 +271,7 @@ private fun Done(modifier: Modifier, d: Phase.Done, onShoppingList: () -> Unit, 
     val cs = MaterialTheme.colorScheme
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(20.dp),
+            Modifier.fillMaxWidth().saltPanel().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = cs.primary, modifier = Modifier.size(36.dp))
@@ -292,7 +293,7 @@ private fun LineCard(line: ReceiptViewModel.Line, viewModel: ReceiptViewModel, a
     fun startCreating() { viewModel.closeSearch(); creating = viewModel.newFoodFor(line.id) }
     val needsYou = line.include && line.problem != null
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainer)
+        Modifier.fillMaxWidth().saltPanel()
             .then(if (needsYou || highlighted) Modifier.border(2.dp, if (needsYou) cs.error.copy(alpha = 0.7f) else cs.primary, RoundedCornerShape(20.dp)) else Modifier)
             .animateContentSize().padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)

@@ -332,7 +332,7 @@ fun FoodEntryPhotosSection(
     if (showSourceDialog) {
         AlertDialog(
             onDismissRequest = { showSourceDialog = false },
-            containerColor = ByteSurfaceDark,
+            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
             title = {
                 Text(
                     text = "Add meal photo",

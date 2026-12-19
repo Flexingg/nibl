@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.components
 
+import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
@@ -113,7 +113,7 @@ fun WhenPickerSheet(
         if (setNow > 0) LocalTime.now().let { timeState.hour = it.hour; timeState.minute = it.minute }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    SaltSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -163,11 +163,11 @@ fun WhenPickerSheet(
 private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (selected) cs.secondaryContainer else cs.surfaceContainerHighest)
+        Modifier.clip(RoundedCornerShape(50)).background(if (selected) cs.primary else cs.surfaceContainerHigh)
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)
             .semantics { role = Role.Button; this.selected = selected }
     ) {
-        Text(label, color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+        Text(label, color = if (selected) cs.onPrimary else cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
     }
 }
 

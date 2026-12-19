@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.logging
 
+import com.bytelog.app.ui.theme.SaltSheet
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -42,7 +43,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -159,7 +159,7 @@ fun PhotoEstimateSheet(
     onDismiss: () -> Unit
 ) {
     if (state is PhotoState.Idle) return
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    SaltSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         PhotoEstimateContent(state, mealName, onAdd, onRetake, onGallery, onReestimate, Modifier.navigationBarsPadding())
     }
 }

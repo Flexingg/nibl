@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.photos
 
+import com.bytelog.app.ui.theme.SaltMenu
 import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -51,7 +52,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -408,7 +408,7 @@ private fun GalleryPhotoTile(
     Box(
         modifier = modifier
             .aspectRatio(3f / 4f)
-            .clip(RoundedCornerShape(FluidRadius.md))
+            .clip(MaterialTheme.shapes.medium)
             .background(cs.surfaceContainerHigh)
             .clickable(onClick = onClick)
     ) {
@@ -633,7 +633,7 @@ private fun CompareTabContent(
             }
 
             Surface(
-                shape = RoundedCornerShape(FluidRadius.lg),
+                shape = MaterialTheme.shapes.extraLarge,
                 color = cs.surfaceContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -728,7 +728,7 @@ private fun DatePickerDropdownChip(
 
     Box(modifier = modifier) {
         Surface(
-            shape = RoundedCornerShape(FluidRadius.md),
+            shape = MaterialTheme.shapes.medium,
             color = cs.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
@@ -762,7 +762,7 @@ private fun DatePickerDropdownChip(
             }
         }
 
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        SaltMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
                 val weightText = viewModel.formatWeight(option.weightKg, weightUnit)
                 DropdownMenuItem(
@@ -798,7 +798,7 @@ private fun ComparePhotoCard(
     Box(
         modifier = modifier
             .aspectRatio(3f / 4f)
-            .clip(RoundedCornerShape(FluidRadius.lg))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(cs.surfaceContainerHigh)
     ) {
         if (bitmap != null) {
@@ -886,7 +886,7 @@ private fun SplitSliderComparisonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(3f / 4f)
-                .clip(RoundedCornerShape(FluidRadius.lg))
+                .clip(MaterialTheme.shapes.extraLarge)
                 .background(cs.surfaceContainerHigh)
                 .onSizeChanged { boxWidthPx = it.width.coerceAtLeast(1) }
                 .pointerInput(Unit) {
@@ -1111,7 +1111,7 @@ private fun TimeLapseTabContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(3f / 4f)
-                .clip(RoundedCornerShape(FluidRadius.lg))
+                .clip(MaterialTheme.shapes.extraLarge)
                 .background(cs.surfaceContainerHigh)
                 .clickable { isPlaying = !isPlaying }
         ) {
@@ -1230,7 +1230,7 @@ private fun TimeLapseTabContent(
 
         // Controls: Play/Pause | Speed selector | Loop toggle
         Surface(
-            shape = RoundedCornerShape(FluidRadius.lg),
+            shape = MaterialTheme.shapes.extraLarge,
             color = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1250,7 +1250,7 @@ private fun TimeLapseTabContent(
                             }
                             isPlaying = !isPlaying
                         },
-                        shape = RoundedCornerShape(FluidRadius.md)
+                        shape = MaterialTheme.shapes.medium
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -1386,7 +1386,7 @@ private fun FullscreenPhotoDialog(
 
             if (!photo.isSynced) {
                 Surface(
-                    shape = RoundedCornerShape(FluidRadius.md),
+                    shape = MaterialTheme.shapes.medium,
                     color = Color.Black.copy(alpha = 0.65f),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1465,7 +1465,7 @@ private fun EmptyPhotosCard(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(FluidRadius.lg),
+            shape = MaterialTheme.shapes.extraLarge,
             color = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth()
         ) {

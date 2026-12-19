@@ -148,7 +148,7 @@ fun QuickPortionEditor(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(end = 8.dp)) {
                 items(units, key = { it }) { u ->
                     val selected = u.equals(portion.unit, ignoreCase = true)
-                    val bg by animateColorAsState(if (selected) cs.secondaryContainer else cs.surfaceContainerHighest, label = "unit_bg")
+                    val bg by animateColorAsState(if (selected) cs.primary else cs.surfaceContainerHigh, label = "unit_bg")
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(50))
@@ -163,7 +163,7 @@ fun QuickPortionEditor(
                     ) {
                         Text(
                             if (u == Portions.SERVING) "serving (${formatQuantity(food.servingSize)} ${food.servingUnit})" else u,
-                            color = if (selected) cs.onSecondaryContainer else cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                            color = if (selected) cs.onPrimary else cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold
                         )
                     }
                 }

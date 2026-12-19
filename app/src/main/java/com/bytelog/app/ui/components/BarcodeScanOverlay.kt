@@ -114,7 +114,7 @@ fun BarcodeScanOverlay(title: String, onCode: (String) -> Unit, onClose: () -> U
             // Where to hold the barcode
             Box(
                 Modifier.align(Alignment.Center).fillMaxWidth(0.8f).height(160.dp)
-                    .border(3.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(20.dp))
+                    .border(3.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(32.dp))
             )
         }
         androidx.compose.foundation.layout.Row(
@@ -132,7 +132,7 @@ fun BarcodeScanOverlay(title: String, onCode: (String) -> Unit, onClose: () -> U
             problem ?: if (granted) title else "Camera permission is needed to scan barcodes. You can read one from a picture instead.",
             color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp)
-                .clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 12.dp)
+                .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 16.dp, vertical = 12.dp)
         )
     }
 }

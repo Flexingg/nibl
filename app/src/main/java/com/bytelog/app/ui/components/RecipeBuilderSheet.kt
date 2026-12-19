@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.components
 
+import com.bytelog.app.ui.theme.saltPanel
+import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +36,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
@@ -120,10 +121,9 @@ fun RecipeBuilderSheet(
     val total = ingredients.fold(Macros()) { acc, i -> acc + i.macros }
     val perServing = total / totalServings
 
-    ModalBottomSheet(
+    SaltSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = ByteInkDark
+        sheetState = sheetState
     ) {
         Column(
             modifier = Modifier
@@ -188,7 +188,7 @@ fun RecipeBuilderSheet(
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(ByteCardDark).padding(14.dp)
+                        Modifier.fillMaxWidth().saltPanel().padding(14.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Per serving", color = ByteTomato, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -351,7 +351,7 @@ private fun IngredientAmountDialog(ingredient: BuilderIngredient, onConfirm: (Fl
     val units = listOf(food.servingUnit, "g", "oz", "lb", "ml", "cup", "tbsp", "tsp", "serving").distinct()
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = ByteSurfaceDark,
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text(food.name, color = ByteCream, fontSize = 16.sp) },
         text = {
             Column {

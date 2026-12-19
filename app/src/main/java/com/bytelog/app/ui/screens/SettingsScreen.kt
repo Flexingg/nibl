@@ -274,12 +274,12 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.tertiaryContainer),
+                            Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(cs.tertiaryContainer),
                             contentAlignment = Alignment.Center
                         ) { Icon(Icons.Default.Groups, contentDescription = null, tint = cs.onTertiaryContainer) }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Friends & Family", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("Friends & Family", color = cs.onSurface, style = MaterialTheme.typography.titleMedium)
                             Text("Cor925 friends, family sharing, split meals & foods", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
@@ -289,15 +289,17 @@ fun SettingsScreen(
 
             // 2. Balaam's Donkey (AI)
             sectionHeader("BALAAM'S DONKEY")
-            com.bytelog.app.ui.components.ResearchAssistantCard(settings = settingsRepository)
-            (context.applicationContext as? com.bytelog.app.ByteLogApplication)?.let { app ->
-                com.bytelog.app.ui.components.OnDeviceModelCard(models = app.onDeviceModels)
+            com.bytelog.app.ui.components.SettingsGroup {
+                com.bytelog.app.ui.components.ResearchAssistantCard(settings = settingsRepository)
+                (context.applicationContext as? com.bytelog.app.ByteLogApplication)?.let { app ->
+                    com.bytelog.app.ui.components.OnDeviceModelCard(models = app.onDeviceModels)
+                }
+                com.bytelog.app.ui.components.PhotoQualityCard(settings = settingsRepository)
+                com.bytelog.app.ui.components.McpSetupCard(
+                    accountManager = accountManager,
+                    onCopied = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                )
             }
-            com.bytelog.app.ui.components.PhotoQualityCard(settings = settingsRepository)
-            com.bytelog.app.ui.components.McpSetupCard(
-                accountManager = accountManager,
-                onCopied = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
-            )
 
             // 3. Health Connect & Tools
             sectionHeader("HEALTH & TOOLS")
@@ -313,12 +315,12 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer),
+                        Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(cs.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Default.MonitorHeart, contentDescription = null, tint = cs.onPrimaryContainer) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Health Connect", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Health Connect", color = cs.onSurface, style = MaterialTheme.typography.titleMedium)
                         Text("Permissions, meals, weight, activity, sleep, backfill & background sync", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                     }
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
@@ -518,12 +520,12 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer),
+                                Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(cs.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) { Icon(Icons.Default.Restaurant, contentDescription = null, tint = cs.onPrimaryContainer) }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("My foods", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("My foods", color = cs.onSurface, style = MaterialTheme.typography.titleMedium)
                                 Text("Edit names, servings and nutrition", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                             }
                             Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
@@ -542,12 +544,12 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.tertiaryContainer),
+                                Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(cs.tertiaryContainer),
                                 contentAlignment = Alignment.Center
                             ) { Icon(Icons.Default.BarChart, contentDescription = null, tint = cs.onTertiaryContainer) }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Detailed Reports", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Detailed Reports", color = cs.onSurface, style = MaterialTheme.typography.titleMedium)
                                 Text("Customizable charts, micronutrients, sleep & compare", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                             }
                             Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
@@ -566,12 +568,12 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer),
+                                Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(cs.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) { Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = cs.onPrimaryContainer) }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Progress Photos", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Progress Photos", color = cs.onSurface, style = MaterialTheme.typography.titleMedium)
                                 Text("Ghost overlay camera, side-by-side & time-lapse", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                             }
                             Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
@@ -590,12 +592,12 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.secondaryContainer),
+                                Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(cs.secondaryContainer),
                                 contentAlignment = Alignment.Center
                             ) { Icon(Icons.Default.Timer, contentDescription = null, tint = cs.onSecondaryContainer) }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Fasting", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Fasting", color = cs.onSurface, style = MaterialTheme.typography.titleMedium)
                                 Text("Protocols, metabolic zones, history & preferences", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                             }
                             Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
@@ -614,12 +616,12 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(cs.tertiaryContainer),
+                                Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(cs.tertiaryContainer),
                                 contentAlignment = Alignment.Center
                             ) { Icon(Icons.Default.LocalCafe, contentDescription = null, tint = cs.onTertiaryContainer) }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Caffeine", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Caffeine", color = cs.onSurface, style = MaterialTheme.typography.titleMedium)
                                 Text("Decay curve, bedtime cutoff & half-life settings", color = cs.onSurfaceVariant, fontSize = 12.5.sp)
                             }
                             Icon(Icons.Default.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)

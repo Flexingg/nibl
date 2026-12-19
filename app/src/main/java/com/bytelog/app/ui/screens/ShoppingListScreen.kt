@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.theme.saltPanel
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -217,7 +218,7 @@ fun ShoppingListScreen(viewModel: ShoppingListViewModel, onBack: () -> Unit, onS
             if (!s.loading && totalActiveCount == 0) {
                 item(key = "empty") {
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(24.dp),
+                        Modifier.fillMaxWidth().saltPanel().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = cs.primary, modifier = Modifier.size(32.dp))
@@ -288,8 +289,7 @@ fun ShoppingListScreen(viewModel: ShoppingListViewModel, onBack: () -> Unit, onS
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(cs.surfaceContainer)
+                                    .saltPanel()
                                     .clickable { viewModel.toggleCustomChecked(c.id) }
                                     .padding(horizontal = 14.dp, vertical = if (shoppingMode) 16.dp else 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -464,7 +464,7 @@ private fun RangeChip(label: String, on: Boolean, onClick: () -> Unit) {
 private fun Summary(s: ShoppingListViewModel.State, onClearTicks: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(16.dp),
+        Modifier.fillMaxWidth().saltPanel().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -497,7 +497,7 @@ private fun ItemRow(
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainer)
+        Modifier.fillMaxWidth().saltPanel()
             .clickable(onClickLabel = "Store and price", onClick = onPrice)
             .padding(start = 4.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically

@@ -43,7 +43,7 @@ fun CrashReportScreen(report: String, onContinue: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Surface(
-            Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+            Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             SelectionContainer {
