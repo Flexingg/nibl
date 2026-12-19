@@ -180,9 +180,20 @@ fun FastSearchScreen(
 
     // Photo logging: the AI lists each food on the plate; the chosen ones join the tray
     val photoState by viewModel.photoState.collectAsState()
+    // A dashboard photo launch owns this route until the user accepts food into the tray.
+    // Cancelling a retake returns to its estimate. Ordinary search keeps its own back stack.
+    var directPhoto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(startWithPhoto) }
     val photoCapture = com.bytelog.app.ui.logging.rememberMealPhotoCapture(
         onPhoto = { focusManager.clearFocus(); viewModel.estimatePhoto(it) },
-        onError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+        onError = { msg ->
+            if (directPhoto) {
+                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                if (photoState is FastSearchViewModel.PhotoState.Idle) onNavigateBack()
+            } else scope.launch { snackbarHostState.showSnackbar(msg) }
+        },
+        onCancel = {
+            if (directPhoto && photoState is FastSearchViewModel.PhotoState.Idle) onNavigateBack()
+        },
         title = "Log from a photo"
     )
     // Nutrition label: the photo is read by the user's AI model and fills the custom food form
@@ -201,13 +212,29 @@ fun FastSearchScreen(
         mealName = selectedMealName,
         onAdd = { items ->
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            directPhoto = false
             viewModel.stagePhotoItems(items)
         },
         onRetake = photoCapture.takePhoto,
         onGallery = photoCapture.pickFromGallery,
         onReestimate = { viewModel.reestimatePhoto(it) },
-        onDismiss = { viewModel.dismissPhoto() }
+        onDismiss = {
+            viewModel.dismissPhoto()
+            if (directPhoto) onNavigateBack()
+        }
     )
+    if (directPhoto) {
+        // Keep a usable destination if Android restores this route without the in-memory estimate.
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            if (photoState is FastSearchViewModel.PhotoState.Idle) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.material3.Button(onClick = photoCapture.takePhoto) { Text("Open camera") }
+                    androidx.compose.material3.TextButton(onClick = photoCapture.pickFromGallery) { Text("Choose from gallery") }
+                }
+            }
+        }
+        return
+    }
 
     // Right after something is added (nothing typed yet): what you usually have with it, one tap each
     val trayFoodIds = remember(stagedEntries) { stagedEntries.mapNotNull { it.foodId }.toSet() }

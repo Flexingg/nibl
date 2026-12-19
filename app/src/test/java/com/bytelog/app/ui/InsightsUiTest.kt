@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -119,6 +120,28 @@ class InsightsUiTest {
         root.draw(android.graphics.Canvas(bmp))
         File(dir).mkdirs()
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun shutterClearsTheBottomEdgeAndControlsRespond() {
+        val actions = mutableListOf<String>()
+        compose.setContent {
+            ByteLogTheme(darkTheme = true) {
+                com.bytelog.app.ui.logging.PhotoControls("Log from a photo", false, null,
+                    { actions += "close" }, { actions += "gallery" }, { actions += "capture" })
+            }
+        }
+        val shutter = compose.onNodeWithContentDescription("Take the photo")
+        val bounds = shutter.fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(root.center.x, bounds.center.x, 1f)
+        assertTrue(root.bottom - bounds.bottom >= with(compose.density) { 48.dp.toPx() })
+        assertEquals(bounds.width, bounds.height, 1f)
+        shot("photo_controls")
+        shutter.performClick()
+        compose.onNodeWithContentDescription("Pick a photo from your gallery").performClick()
+        compose.onNodeWithContentDescription("Close the camera").performClick()
+        assertEquals(listOf("capture", "gallery", "close"), actions)
     }
 
     @Test

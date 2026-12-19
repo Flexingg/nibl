@@ -14,10 +14,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -105,60 +106,78 @@ internal fun PhotoCameraDialog(
 
     Dialog(
         onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.matchParentSize(),
                 factory = { ctx ->
                     PreviewView(ctx).apply {
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                         scaleType = PreviewView.ScaleType.FILL_CENTER
                         this.controller = controller
                     }
                 }
             )
 
-            // Close on the left, the gallery on the right
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))) {
-                    Icon(Icons.Default.Close, contentDescription = "Close the camera", tint = Color.White)
-                }
-                Text(
-                    title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.6f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-                IconButton(onClick = onGallery, modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = "Pick a photo from your gallery", tint = Color.White)
-                }
-            }
+            PhotoControls(title, capturing, failed, onClose, onGallery, ::shoot)
+        }
+    }
+}
 
-            failed?.let {
-                Text(
-                    it, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp).clip(RoundedCornerShape(16.dp))
-                        .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 16.dp, vertical = 12.dp)
-                )
+/** Keep the controls inside the usable window, independently of the CameraX preview surface. */
+@Composable
+internal fun PhotoControls(
+    title: String,
+    capturing: Boolean,
+    failed: String?,
+    onClose: () -> Unit,
+    onGallery: () -> Unit,
+    shoot: () -> Unit
+) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        // Close on the left, the gallery on the right
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))) {
+                Icon(Icons.Default.Close, contentDescription = "Close the camera", tint = Color.White)
             }
+            Text(
+                title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.6f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+            IconButton(onClick = onGallery, modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))) {
+                Icon(Icons.Default.PhotoLibrary, contentDescription = "Pick a photo from your gallery", tint = Color.White)
+            }
+        }
 
-            // Shutter
+        failed?.let {
+            Text(
+                it, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.Center).padding(24.dp).clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 16.dp, vertical = 12.dp)
+            )
+        }
+
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(180.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f)))),
+            contentAlignment = Alignment.Center
+        ) {
             Box(
                 Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 32.dp)
                     .size(76.dp)
                     .clip(CircleShape)
                     .border(4.dp, Color.White, CircleShape)
+                    .clickable(enabled = !capturing, onClick = shoot)
+                    .semantics { contentDescription = "Take the photo" }
                     .padding(8.dp)
                     .clip(CircleShape)
-                    .background(if (capturing) Color.White.copy(alpha = 0.5f) else Color.White)
-                    .clickable(enabled = !capturing, onClick = ::shoot)
-                    .semantics { contentDescription = "Take the photo" },
+                    .background(if (capturing) Color.White.copy(alpha = 0.5f) else Color.White),
                 contentAlignment = Alignment.Center
             ) {
                 if (capturing) LoadingSpinner(modifier = Modifier.size(26.dp), color = Color.Black, strokeWidth = 3.dp)

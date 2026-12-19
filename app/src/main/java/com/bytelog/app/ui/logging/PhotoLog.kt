@@ -86,12 +86,14 @@ class MealPhotoCapture internal constructor(val takePhoto: () -> Unit, val pickF
 fun rememberMealPhotoCapture(
     onPhoto: (Bitmap) -> Unit,
     onError: (String) -> Unit,
-    title: String = "Take a photo"
+    title: String = "Take a photo",
+    onCancel: () -> Unit = {}
 ): MealPhotoCapture {
     val context = LocalContext.current
     val latestPhoto = rememberUpdatedState(onPhoto)
     val latestError = rememberUpdatedState(onError)
-    var pendingUri by remember { mutableStateOf<Uri?>(null) }
+    val latestCancel = rememberUpdatedState(onCancel)
+    var pendingUri by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Uri?>(null) }
     var showCamera by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     fun deliver(uri: Uri) {
@@ -101,9 +103,9 @@ fun rememberMealPhotoCapture(
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = pendingUri
-        if (ok && uri != null) deliver(uri)
+        if (ok && uri != null) deliver(uri) else latestCancel.value()
     }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(::deliver) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(::deliver) ?: latestCancel.value() }
 
     // The system camera app: only when the in-app camera can't start
     fun launchSystemCamera() {
@@ -124,7 +126,7 @@ fun rememberMealPhotoCapture(
             onPhoto = { showCamera = false; deliver(it) },
             onGallery = { showCamera = false; gallery.launch("image/*") },
             onUnavailable = { showCamera = false; launchSystemCamera() },
-            onClose = { showCamera = false }
+            onClose = { showCamera = false; latestCancel.value() }
         )
     }
 

@@ -10,17 +10,30 @@ import org.junit.Test
 class FabMenuLayoutTest {
     @Test fun theDefaultShowsFourPrimaryAndFiveSecondaryActions() {
         val d = FabMenuLayout.DEFAULT
-        assertEquals(listOf("search", "scan", "ask", "photo", "family", "water", "weight", "reports", "settings"), d.visible.map { it.key })
+        assertEquals(listOf("search", "photo", "scan", "ask", "family", "water", "weight", "reports", "settings"), d.visible.map { it.key })
         assertEquals(d, FabMenuLayout.parse("settings,family,ask,import,photo,scan,search"))
         assertTrue(d.isDefault)
         assertEquals(d, FabMenuLayout.parse(null)); assertEquals(d, FabMenuLayout.parse(""))
     }
 
     @Test fun anOrderSurvivesSavingAndHiddenActionsStayHidden() {
-        val l = FabMenuLayout.DEFAULT.move(1, 0).toggle(FabAction.FAMILY, false)
-        assertEquals(FabAction.SCAN, l.order.first())
+        val l = FabMenuLayout.DEFAULT.move(5, 4).toggle(FabAction.FAMILY, false)
+        assertEquals(FabAction.WATER, l.order[4])
         assertEquals(l, FabMenuLayout.parse(l.encode()))
         assertTrue(FabAction.FAMILY !in l.visible)
+    }
+
+    @Test fun existingOrdersAndHiddenFlagsCannotReplaceLargeCards() {
+        val saved = "import,photo,settings,family,scan,water,weight,reports,search,ask"
+        val layout = FabMenuLayout.parse(saved)
+        assertEquals(listOf("Search", "Picture", "Scan", "Donkey"), layout.visible.take(4).map { it.label })
+        assertEquals(listOf("import", "settings", "family", "water", "weight", "reports"),
+            layout.visible.drop(4).map { it.key })
+        assertEquals(layout, layout.move(4, 0))
+        assertEquals(layout, layout.move(0, 5))
+        assertEquals(layout, layout.toggle(FabAction.ASK, false))
+        assertEquals(layout, FabMenuLayout.parse(saved.replace("ask", "-ask").replace("search", "-search")))
+        assertEquals(layout, FabMenuLayout.parse(layout.encode()))
     }
 
     @Test fun settingsCanNeverBeHidden() {
@@ -44,8 +57,8 @@ class FabMenuLayoutTest {
         val items = diaryMenuItems(layout, mapOf(
             FabAction.SEARCH to { opened = "search" }, FabAction.SETTINGS to { opened = "settings" }, FabAction.ASK to { opened = "ask" }
         ))
-        // Family has no handler (not set up), Ask is hidden
-        assertEquals(listOf("Search", "Settings"), items.map { it.label })
-        items[1].onClick(); assertEquals("settings", opened)
+        // Family has no handler. A saved preference cannot hide Donkey.
+        assertEquals(listOf("Search", "Donkey", "Settings"), items.map { it.label })
+        items[2].onClick(); assertEquals("settings", opened)
     }
 }

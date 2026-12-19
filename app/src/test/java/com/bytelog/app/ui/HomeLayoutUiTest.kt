@@ -178,7 +178,7 @@ class HomeLayoutUiTest {
         waitFor { compose.onAllNodesWithText("0-day streak").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Add food").performClick()
         waitFor { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
-        listOf("Search", "Scan", "Picture", "Balaam's Donkey").forEach {
+        listOf("Search", "Picture", "Scan", "Donkey").forEach {
             assertTrue(compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty())
         }
         shot("shortcut_sheet")
@@ -381,10 +381,9 @@ class HomeLayoutUiTest {
 
     @Test
     fun theHomeScreenHasASmallDateAndTheMenuHoldsSettingsInTheSavedOrder() {
-        // Search moved to the top of the menu, the hidden action left out
-        val menu = com.bytelog.app.data.repository.FabMenuLayout.DEFAULT
-            .move(com.bytelog.app.data.repository.FabAction.entries.indexOf(com.bytelog.app.data.repository.FabAction.SEARCH), 0)
-            .toggle(com.bytelog.app.data.repository.FabAction.ASK, visible = false)
+        val menu = com.bytelog.app.data.repository.FabMenuLayout.parse(
+            "import,photo,settings,family,scan,water,weight,reports,search,-ask"
+        )
         runBlocking { settings.saveFabMenuLayout(menu); settings.fabMenuLayout.first { it == menu } }
         var opened = ""
         compose.setContent {
@@ -400,14 +399,22 @@ class HomeLayoutUiTest {
             assertTrue("$d is gone from the top", compose.onAllNodesWithContentDescription(d).fetchSemanticsNodes().isEmpty())
         }
         assertTrue(compose.onAllNodesWithText("Today").fetchSemanticsNodes().isNotEmpty())
-        // The calorie card starts near the top now
-        assertTrue("cards start high: ${top("HYDRATION")}", top("HYDRATION") < compose.onRoot().fetchSemanticsNode().size.height * 0.5f)
+        waitFor { compose.onAllNodesWithText("day streak", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(top("Today") < top("day streak"))
+        assertTrue(top("day streak") < top("PROTEIN"))
         shot("home_compact_top")
 
         compose.onNodeWithContentDescription("Add food").performClick()
         waitFor { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
-        assertTrue("hidden action left out", compose.onAllNodesWithText(com.bytelog.app.data.repository.FabAction.ASK.label).fetchSemanticsNodes().isEmpty())
-        assertTrue("search first, at the top", top("Search") < top("Settings"))
+        fun bounds(label: String) = compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("quick-actions")))
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds("Search").left < bounds("Picture").left)
+        assertEquals(bounds("Search").top, bounds("Picture").top, 1f)
+        assertTrue(bounds("Picture").top < bounds("Scan").top)
+        assertTrue(bounds("Scan").left < bounds("Donkey").left)
+        assertEquals(bounds("Scan").top, bounds("Donkey").top, 1f)
+        assertTrue(bounds("Donkey").bottom <= bounds("Import recipe").top)
+        assertTrue(bounds("Import recipe").top < bounds("Settings").top)
         shot("home_fab_menu")
         compose.onNodeWithText("Settings").performClick()
         compose.waitForIdle()
