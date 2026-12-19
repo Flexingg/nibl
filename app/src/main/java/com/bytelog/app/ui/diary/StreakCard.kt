@@ -1,6 +1,8 @@
 package com.bytelog.app.ui.diary
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -26,10 +28,10 @@ internal fun StreakCard(viewModel: DiaryViewModel, onReports: () -> Unit) {
     if (open) ProgressSheet(viewModel, onReports) { open = false }
     val goal = flameColor(Flame.GOAL)
     val logged = flameColor(Flame.LOGGED)
-    Surface(onClick = { open = true }, shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
+    Surface(onClick = { open = true }, shape = MaterialTheme.shapes.extraLarge, color = androidx.compose.ui.graphics.lerp(colors.surfaceContainer.copy(alpha = 1f), colors.primary, 0.085f)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${streak.count}-day streak", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text("${streak.count}-day streak", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontFamily = dashboardDisplay)
                 Text("Logged", color = logged, style = MaterialTheme.typography.labelSmall)
                 Text("  •  ", color = colors.outline)
                 Text("On goal", color = goal, style = MaterialTheme.typography.labelSmall)
@@ -41,7 +43,12 @@ internal fun StreakCard(viewModel: DiaryViewModel, onReports: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 streak.week.forEach { (day, flame) ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        DayFlame(day, flame, Modifier.size(24.dp))
+                        val tint = flameColor(flame)
+                        Box(Modifier.size(33.dp).background(tint.copy(alpha = if (flame == Flame.EMPTY) 0.08f else 0.16f), CircleShape),
+                            contentAlignment = Alignment.Center) {
+                            DayFlame(day, flame, Modifier.size(23.dp))
+                        }
+                        Spacer(Modifier.height(2.dp))
                         Text(day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
                             style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     }

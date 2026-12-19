@@ -132,6 +132,37 @@ class HomeLayoutUiTest {
     }
 
     @Test
+    fun materialDashboard() {
+        compose.runOnUiThread { compose.activity.actionBar?.hide() }
+        val today = java.time.LocalDate.now()
+        runBlocking {
+            db.foodEntryDao().insertEntries((0..8).map { i ->
+                com.bytelog.app.data.local.model.FoodEntry(id = "meal-$i", foodName = "Lunch", mealTypeId = "lunch",
+                    mealName = "Lunch", quantity = 1f, calories = when (i) { 0 -> 1460f; 2, 5 -> 1750f; else -> 2170f },
+                    protein = 108f, carbs = 158f, fat = 44f, entryDate = today.minusDays(i.toLong()).toString(),
+                    createdAt = System.currentTimeMillis() - 21600000L - i * 86400000L, syncStatus = "synced")
+            })
+            db.waterLogDao().insertLog(com.bytelog.app.data.local.model.WaterLogEntry(entryDate = today.toString(), waterMl = 1183f))
+            db.weightDao().insertOrUpdateAll(listOf(181f, 180f, 180.5f, 179f, 178f, 179f, 177.5f).mapIndexed { i, w ->
+                com.bytelog.app.data.local.model.WeightEntry(today.minusDays(6L - i).toString(), w)
+            })
+        }
+        val dark = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            ByteLogTheme(darkTheme = dark.value, seedColor = androidx.compose.ui.graphics.Color(0xFF126747)) {
+                DiaryScreen(diaryVm, recipesVm, onOpenRecipe = {}, onImportRecipe = {}, onNavigateToSearch = { _, _, _ -> }, onNavigateToBarcode = { _, _, _ -> }, onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})
+            }
+        }
+        waitFor { compose.onAllNodesWithText("9-day streak").fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.advanceTimeBy(1200)
+        assertTrue(top("9-day streak") < top("PROTEIN"))
+        shot("dashboard_light")
+        compose.runOnIdle { dark.value = true }
+        compose.mainClock.advanceTimeBy(1200)
+        shot("dashboard_dark")
+    }
+
+    @Test
     fun calendarBrowsesMonthsAndOpensTheSelectedDiary() {
         val today = java.time.LocalDate.now()
         val saturday = com.bytelog.app.data.analytics.lastWeekEnd(today)

@@ -396,3 +396,22 @@ fun ShowLessButton(onClick: () -> Unit) {
         }
     }
 }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun DashboardLink(face: TileFace, selected: Boolean, modifier: Modifier, onHold: () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier.clip(shape)
+            .background(androidx.compose.ui.graphics.lerp(cs.surfaceContainer.copy(alpha = 1f), face.accent, 0.13f))
+            .then(if (selected) Modifier.border(2.dp, face.accent, shape) else Modifier)
+            .combinedClickable(onClick = face.onClick, onLongClick = onHold)
+            .semantics(mergeDescendants = true) { contentDescription = face.spoken }
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(face.icon, null, Modifier.size(24.dp), tint = face.accent)
+        Text(face.title, color = cs.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

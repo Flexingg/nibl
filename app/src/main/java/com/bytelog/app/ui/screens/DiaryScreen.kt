@@ -379,7 +379,7 @@ fun DiaryScreen(
     }
     val dayDate = remember(selectedDate) { runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() } }
     val heroShape = com.bytelog.app.ui.diary.BlobShape.forDay(dayDate.toEpochDay())
-    val weightShape = com.bytelog.app.ui.diary.BlobShape.CIRCLE
+    val weightShape = com.bytelog.app.ui.diary.BlobShape.COOKIE9
 
     val headerState = com.bytelog.app.ui.components.rememberHeaderCollapseState()
     // ----- Home tiles: which show (a tile with nothing to show stays out of the way), and which fold at the top -----
@@ -913,10 +913,11 @@ fun DiaryScreen(
         )
     }
 
+    val page = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerLowest, MaterialTheme.colorScheme.primary, 0.04f)
     Scaffold(
-        modifier = Modifier.fluidBackdrop(),
+        modifier = Modifier.fillMaxSize(),
         snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbarHostState) },
-        containerColor = Color.Transparent
+        containerColor = page
     ) { paddingValues ->
       // The diary is the backdrop the floating toolbar and add button blur
       val haze = remember { dev.chrisbanes.haze.HazeState() }
@@ -941,13 +942,13 @@ fun DiaryScreen(
                             fastText?.let { t -> com.bytelog.app.ui.diary.FastingPill(t) }
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(50))
                                     .background(
                                         if (familyTableDishes.isNotEmpty()) ByteTomato.copy(alpha = 0.16f)
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                                        else MaterialTheme.colorScheme.primaryContainer
                                     )
                                     .clickable(onClick = onOpenKitchen)
-                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                                    .padding(horizontal = 13.dp, vertical = 10.dp)
                             ) {
                                 Text(
                                     text = if (familyTableDishes.isNotEmpty()) "Kitchen · ${familyTableDishes.size}" else "Kitchen",
@@ -1177,7 +1178,23 @@ fun DiaryScreen(
                             // Half and small tiles side by side
                             val rowKey = "row_" + row.joinToString("_") { it.tile.key }
                             item(key = rowKey) {
-                                com.bytelog.app.ui.dashboard.TileRow(row.map { it.size.span }, Modifier.homeItem(this, listState, rowKey)) {
+                                val links = row.size == 3 && row.all {
+                                    it.size == com.bytelog.app.data.repository.TileSize.SMALL &&
+                                        it.tile in setOf(com.bytelog.app.data.repository.HomeTile.REPORTS,
+                                            com.bytelog.app.data.repository.HomeTile.PROGRESS_PHOTOS,
+                                            com.bytelog.app.data.repository.HomeTile.HEALTH_CONNECT)
+                                }
+                                if (links) {
+                                    Row(Modifier.homeItem(this, listState, rowKey).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { t ->
+                                            val face = tileFaceFor(t)
+                                            com.bytelog.app.ui.dashboard.DashboardLink(face, t.tile == expandedTile, Modifier.weight(1f)) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                heldTile = t.tile
+                                            }
+                                        }
+                                    }
+                                } else com.bytelog.app.ui.dashboard.TileRow(row.map { it.size.span }, Modifier.homeItem(this, listState, rowKey)) {
                                     val h = com.bytelog.app.ui.dashboard.rowHeight(row.map { it.size })
                                     row.forEach { t ->
                                         com.bytelog.app.ui.dashboard.SummaryTile(tileFaceFor(t), t.size, onLongClick = {
@@ -1233,6 +1250,11 @@ fun DiaryScreen(
             nextLabel = describeDay(dayDate.plusDays(1).toString())
         )
 
+        if (!toolbarScroll.hidden && !editingHome) {
+            Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(104.dp).background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.54f to page)
+            ))
+        }
         // Floating day toolbar (hides while scrolling down) and the add menu
         androidx.compose.runtime.CompositionLocalProvider(com.bytelog.app.ui.theme.LocalHazeState provides haze) {
         com.bytelog.app.ui.diary.DayToolbar(
