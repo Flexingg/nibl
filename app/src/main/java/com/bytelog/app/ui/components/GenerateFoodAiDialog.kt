@@ -87,8 +87,8 @@ fun GenerateFoodAiDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isGenerating) onDismiss() },
-        containerColor = ByteSurfaceDark,
-        shape = RoundedCornerShape(24.dp),
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = androidx.compose.material3.MaterialTheme.shapes.extraLarge,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(

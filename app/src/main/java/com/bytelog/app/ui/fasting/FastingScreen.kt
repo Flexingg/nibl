@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.fasting
 
+import com.bytelog.app.ui.theme.saltPanel
+import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -44,7 +46,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -271,8 +272,7 @@ fun FastingScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(ByteSurfaceDark)
+                            .saltPanel()
                             .padding(20.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -380,10 +380,9 @@ fun FastingScreen(
     // Fasting Preferences Bottom Sheet
     if (showPreferencesSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        SaltSheet(
             onDismissRequest = { showPreferencesSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            sheetState = sheetState
         ) {
             FastingPreferencesSheetContent(
                 initial = preferences,
@@ -438,8 +437,7 @@ private fun FastingProgressRingCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(ByteSurfaceDark)
+            .saltPanel(ByteTomato, featured = true)
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -537,7 +535,7 @@ private fun FastingProgressRingCard(
                 Text(
                     text = if (isFasting) formatFastingTimer(elapsedMs) else "00:00:00",
                     color = ByteCream,
-                    fontSize = 34.sp,
+                    fontFamily = com.bytelog.app.ui.theme.SaltDisplay, fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp
                 )
@@ -635,8 +633,7 @@ private fun ProtocolSelectorCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(ByteSurfaceDark)
+            .saltPanel()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -749,8 +746,7 @@ private fun StatTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(ByteSurfaceDark)
+            .saltPanel()
             .padding(horizontal = 12.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -780,8 +776,7 @@ private fun MetabolicZoneTimelineCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(ByteSurfaceDark)
+            .saltPanel()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -883,8 +878,7 @@ private fun FastingHistoryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(ByteSurfaceDark)
+            .saltPanel()
             .clickable(onClick = onEdit)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1062,7 +1056,7 @@ private fun FastingPreferencesSheetContent(
         Text(
             text = "Fasting Preferences",
             color = ByteCream,
-            fontSize = 20.sp,
+            fontFamily = com.bytelog.app.ui.theme.SaltDisplay, fontSize = 20.sp,
             fontWeight = FontWeight.Bold
         )
 

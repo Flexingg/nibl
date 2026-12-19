@@ -200,7 +200,7 @@ private fun MealRow(meal: RecentMealItem, isSelected: Boolean, modifier: Modifie
         modifier = modifier
             .fillMaxWidth()
             .pressBounce()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(26.dp))
             .background(bg)
             .border(1.5.dp, edge, RoundedCornerShape(16.dp))
             .clickable(onClick = onToggle)

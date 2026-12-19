@@ -1,5 +1,8 @@
 package com.bytelog.app.ui.diary
 
+import com.bytelog.app.ui.theme.SaltDisplay
+import com.bytelog.app.ui.theme.FlowerShape
+import com.bytelog.app.ui.theme.SaltMenu
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -161,14 +164,14 @@ fun CalorieHero(eaten: Int, goal: Int, progress: Float, shape: BlobShape, fracti
             .semantics { contentDescription = "$eaten of $goal calories eaten" },
         contentAlignment = Alignment.Center
     ) {
-        val primary = cs.primary; val track = cs.surfaceContainerHighest; val blob = cs.primaryContainer
+        val primary = cs.primary; val track = primary.copy(alpha = 0.16f); val blob = cs.primaryContainer
         Canvas(Modifier.fillMaxSize()) {
             val f = clamp01(fraction())
             val ringAlpha = clamp01(1f - f * 1.8f)
             val r = size.minDimension / 2
             if (ringAlpha > 0f) {
-                drawWavyRing(animatedProgress, phase.value, primary.copy(alpha = ringAlpha), track.copy(alpha = ringAlpha),
-                    ringRadius = r * 0.9f, stroke = 7.dp.toPx() * 156f / HERO_DP, amplitude = 2.6.dp.toPx())
+                drawWavyRing(animatedProgress, phase.value, primary.copy(alpha = ringAlpha), track.copy(alpha = ringAlpha * track.alpha),
+                    ringRadius = r * 0.9f, stroke = 11.dp.toPx(), amplitude = 2.6.dp.toPx())
             }
             // Folded, the shape becomes a glass filled to how far the day is towards the calorie goal.
             val glass = clamp01((f - 0.3f) / 0.45f)
@@ -184,7 +187,7 @@ fun CalorieHero(eaten: Int, goal: Int, progress: Float, shape: BlobShape, fracti
             modifier = Modifier.graphicsLayer { alpha = clamp01(1f - clamp01(fraction()) * 2.6f) }
         ) {
             val shown = rememberCountUp(eaten)
-            Text(String.format(Locale.getDefault(), "%,d", shown), color = cs.onPrimaryContainer, fontSize = 36.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(String.format(Locale.getDefault(), "%,d", shown), color = cs.onPrimaryContainer, fontFamily = SaltDisplay, fontSize = 33.sp, lineHeight = 40.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             Text(
                 String.format(Locale.getDefault(), "OF %,d KCAL", goal),
                 color = cs.onPrimaryContainer.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, maxLines = 1
@@ -251,7 +254,7 @@ private fun MacroRow(label: String, value: Float, target: Float, color: Color) {
             Text("/ ${target.roundToInt()}", color = cs.onSurfaceVariant, fontSize = 11.sp)
         }
         Text("${value.roundToInt()} g", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        WavyLinearProgress(p, color, Modifier.fillMaxWidth(), amplitude = 2.2.dp, wavelength = 16.dp)
+        GoalBar(p, color)
     }
 }
 
@@ -348,20 +351,20 @@ fun WaterExpanded(
             }
             Text("${(clamp01(progress) * 100).roundToInt()}%", color = x.water, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
-        WavyLinearProgress(p, x.water, Modifier.fillMaxWidth(), wavelength = 20.dp)
+        GoalBar(p, x.water)
         ConnectedButtonGroup(
             listOf(
                 GroupButton(
                     label = "+${defaultOz.roundToInt()} oz", detail = containerName, icon = Icons.Default.LocalDrink, weight = 1.45f,
-                    container = x.waterContainer, content = x.onWaterContainer,
+                    container = x.water, content = x.waterContainer,
                     onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onLogDefault() },
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (sizes.isEmpty()) onLogDouble() else sizeMenu = true
                     }
                 ),
-                GroupButton(label = "Custom", weight = 1f, container = cs.surfaceContainerHighest, content = cs.onSurface, onClick = onCustom),
-                GroupButton(icon = Icons.Default.Remove, description = "Undo last drink", weight = 0.55f, container = cs.surfaceContainerHighest, content = cs.onSurface,
+                GroupButton(label = "Custom", weight = 1f, container = x.water.copy(alpha = 0.13f), content = x.water, onClick = onCustom),
+                GroupButton(icon = Icons.Default.Remove, description = "Undo last drink", weight = 0.55f, container = x.water.copy(alpha = 0.13f), content = x.water,
                     onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onUndo() })
             )
         )
@@ -379,7 +382,7 @@ fun WaterSizeMenu(
     val cs = MaterialTheme.colorScheme
     val x = LocalByteExtraColors.current
     val haptic = LocalHapticFeedback.current
-    androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    SaltMenu(expanded = expanded, onDismissRequest = onDismiss) {
         sizes.forEach { (label, oz) ->
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(label, fontWeight = FontWeight.SemiBold) },
@@ -450,7 +453,7 @@ fun WeightExpanded(weight: Float?, unit: String, delta: Float?, recent: List<Flo
             Text("BODYWEIGHT", color = cs.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
             if (weight != null) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(String.format(Locale.US, "%.1f", weight), color = cs.onSurface, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+                    Text(String.format(Locale.US, "%.1f", weight), color = cs.onSurface, fontFamily = SaltDisplay, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold)
                     Text(" $unit", color = cs.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
                 }
             } else {
@@ -711,12 +714,13 @@ fun DayToolbar(
     val cs = MaterialTheme.colorScheme
     val reduce = LocalReduceMotion.current
     val offset by animateFloatAsState(if (hidden) 1f else 0f, if (reduce) spring(stiffness = 10_000f) else fastSpatial(), label = "toolbar")
-    // A floating glass island over the diary, which blurs beneath it
+    // Opaque so food rows stay legible as they pass under the toolbar.
     Row(
         modifier
             .graphicsLayer { translationY = offset * 110.dp.toPx(); alpha = 1f - offset * 0.3f }
             .height(60.dp)
-            .glass(GlassLevel.Thin, RoundedCornerShape(percent = 50), elevation = 8.dp)
+            .shadow(5.dp, CircleShape)
+            .background(androidx.compose.ui.graphics.lerp(cs.surfaceContainer.copy(alpha = 1f), cs.primary, 0.17f), CircleShape)
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -768,11 +772,9 @@ fun DiaryFabMenu(
                 .padding(end = 16.dp, bottom = 18.dp)
                 .size(60.dp)
                 .pressBounce(0.9f)
-                .shadow(12.dp, CircleShape, ambientColor = cs.primary.copy(alpha = 0.5f), spotColor = cs.primary.copy(alpha = 0.5f))
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(lerp(cs.primary, Color.White, 0.12f), cs.primary)))
-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.05f))), CircleShape)
-                .touchGlow()
+                .shadow(5.dp, FlowerShape)
+                .clip(FlowerShape)
+                .background(cs.primary)
                 .pointerInput(expanded, onLongPress != null) {
                     var held = false
                     detectTapGestures(
@@ -798,7 +800,7 @@ fun DiaryFabMenu(
             Icon(
                 Icons.Default.Add, contentDescription = null,
                 tint = cs.onPrimary,
-                modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = open * 135f }
+                modifier = Modifier.size(32.dp).graphicsLayer { rotationZ = open * 135f }
             )
         }
     }
@@ -837,7 +839,7 @@ fun diaryMenuItems(
 fun CompactDayLine(date: String, title: String, subtitle: String, badge: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val reduce = LocalReduceMotion.current
-    Row(modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         AnimatedContent(
             targetState = Triple(date, title, subtitle),
             transitionSpec = {
@@ -849,12 +851,12 @@ fun CompactDayLine(date: String, title: String, subtitle: String, badge: (@Compo
                 }
             },
             label = "day_line",
-            modifier = Modifier.weight(1f, fill = false)
+            modifier = Modifier.weight(1f)
         ) { (_, t, sub) ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) { heading() }) {
-                Text(t, color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
+                Text(t, color = cs.onSurface, fontFamily = SaltDisplay, fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = (-1.3).sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (sub.isNotBlank() && sub != t) {
-                    Text("  ·  $sub", color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(sub, color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

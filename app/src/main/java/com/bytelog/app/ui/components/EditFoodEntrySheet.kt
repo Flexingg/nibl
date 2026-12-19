@@ -104,7 +104,7 @@ fun EditFoodEntrySheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .clip(com.bytelog.app.ui.theme.SheetShape)
             .background(ByteSurfaceDark)
             .padding(16.dp)
             .verticalScroll(rememberScrollState())

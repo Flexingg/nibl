@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.family
 
+import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -66,10 +66,9 @@ fun ShareMealSheet(
     onDismiss: () -> Unit,
     onConfirm: (shares: List<Share>, mode: ShareMode) -> Unit
 ) {
-    ModalBottomSheet(
+    SaltSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         ShareMealContent(mealName, entries, members, onConfirm)
     }

@@ -309,20 +309,29 @@ class RecipeScreensRenderTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Test Oats").fetchSemanticsNodes().isNotEmpty() }
         val root = compose.onRoot()
 
+        // The list jump folds the dashboard. Locate the calorie card in either state
+        // so the day gesture never starts on a swipe-to-delete meal row.
+        fun calorieY() = compose.onNode(androidx.compose.ui.test.hasContentDescription("calories eaten", substring = true))
+            .fetchSemanticsNode().boundsInRoot.center.y
+
         // Swipe left across the calorie card: next day
-        root.performTouchInput { swipe(Offset(width * 0.8f, height * 0.3f), Offset(width * 0.2f, height * 0.3f), 250) }
+        fun swipeDay(start: Float, end: Float, duration: Long = 250) {
+            val y = calorieY()
+            root.performTouchInput { swipe(Offset(width * start, y), Offset(width * end, y), duration) }
+        }
+        swipeDay(0.8f, 0.2f)
         compose.waitUntil(5_000) { diaryVm.selectedDate.value == day(1) }
         // Swipe right: back to today
-        root.performTouchInput { swipe(Offset(width * 0.2f, height * 0.3f), Offset(width * 0.8f, height * 0.3f), 250) }
+        swipeDay(0.2f, 0.8f)
         compose.waitUntil(5_000) { diaryVm.selectedDate.value == today }
 
         // A short drag springs back without changing day
-        root.performTouchInput { swipe(Offset(width * 0.6f, height * 0.3f), Offset(width * 0.5f, height * 0.3f), 400) }
+        swipeDay(0.6f, 0.5f, 400)
         compose.waitForIdle()
         assertEquals(today, diaryVm.selectedDate.value)
 
         // A drag that starts at the screen edge belongs to the system back gesture
-        root.performTouchInput { swipe(Offset(2f, height * 0.3f), Offset(width * 0.8f, height * 0.3f), 250) }
+        calorieY().let { cardY -> root.performTouchInput { swipe(Offset(2f, cardY), Offset(width * 0.8f, cardY), 250) } }
         compose.waitForIdle()
         assertEquals(today, diaryVm.selectedDate.value)
 

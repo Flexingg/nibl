@@ -98,7 +98,7 @@ fun TargetDatePicker(
             .distinctBy { it.second }.forEach { (label, d) ->
                 val selected = current == d
                 Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    Modifier.weight(1f).clip(RoundedCornerShape(if (selected) 28.dp else 14.dp))
                         .background(if (selected) accent else cs.surfaceContainerHighest)
                         .clickable { pick(d) }.padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center

@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.health
 
+import com.bytelog.app.ui.theme.saltPanel
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
@@ -326,8 +327,7 @@ private fun TodayHealthSummaryCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(FluidRadius.lg))
-            .background(ByteCardDark)
+            .saltPanel()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -436,8 +436,7 @@ private fun PermissionsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(FluidRadius.lg))
-            .background(ByteCardDark)
+            .saltPanel()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -536,8 +535,7 @@ private fun MetricTogglesCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(FluidRadius.lg))
-            .background(ByteCardDark)
+            .saltPanel()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -666,8 +664,7 @@ private fun HistoricalBackfillCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(FluidRadius.lg))
-            .background(ByteCardDark)
+            .saltPanel()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -828,8 +825,7 @@ private fun FoodHistoryImportCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(FluidRadius.lg))
-            .background(ByteCardDark)
+            .saltPanel()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -882,8 +878,7 @@ private fun SyncNowCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(FluidRadius.lg))
-            .background(ByteCardDark)
+            .saltPanel()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

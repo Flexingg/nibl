@@ -89,8 +89,8 @@ fun CopyMealDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ByteCardDark,
+            shape = androidx.compose.material3.MaterialTheme.shapes.extraLarge,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(

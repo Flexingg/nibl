@@ -283,24 +283,24 @@ fun BarcodeScannerScreen(
                 IconButton(
                     onClick = leave,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.6f))
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close",
-                        tint = ByteCream
+                        tint = Color.White
                     )
                 }
 
                 Text(
                     text = "Burst Scanner",
-                    color = ByteCream,
+                    color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.6f))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
@@ -308,14 +308,14 @@ fun BarcodeScannerScreen(
                 IconButton(
                     onClick = pickBarcodeImage,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.6f))
                 ) {
                     Icon(
                         imageVector = Icons.Default.PhotoLibrary,
                         contentDescription = "Read a barcode from a picture",
-                        tint = ByteCream
+                        tint = Color.White
                     )
                 }
             }
@@ -325,7 +325,7 @@ fun BarcodeScannerScreen(
                 modifier = Modifier
                     .size(260.dp)
                     .align(Alignment.Center)
-                    .border(2.dp, ByteTomato, RoundedCornerShape(24.dp))
+                    .border(2.dp, ByteTomato, RoundedCornerShape(32.dp))
             )
 
             // Scanned Notification Toast

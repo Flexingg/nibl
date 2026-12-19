@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.recipes
 
+import com.bytelog.app.ui.theme.saltPanel
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -190,8 +191,7 @@ fun KitchenScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(cs.surfaceContainer)
+                            .saltPanel()
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -261,8 +261,7 @@ fun KitchenScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(cs.surfaceContainer)
+                            .saltPanel()
                             .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -399,8 +398,7 @@ private fun KitchenRecipeCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(cs.surfaceContainer)
+            .saltPanel(cs.primary, featured = true)
             .clickable(onClick = onOpen)
     ) {
         if (heroImage != null) {

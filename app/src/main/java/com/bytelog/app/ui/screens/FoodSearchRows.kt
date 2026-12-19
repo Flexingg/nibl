@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.theme.FlowerShape
 import androidx.compose.foundation.ExperimentalFoundationApi
 import com.bytelog.app.ui.theme.fluidBackdrop
 import androidx.compose.foundation.background
@@ -174,7 +175,7 @@ internal fun MealSearchRow(template: com.bytelog.app.data.local.model.MealTempla
             .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(cs.tertiaryContainer), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(38.dp).clip(FlowerShape).background(cs.tertiaryContainer), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.RestaurantMenu, contentDescription = null, tint = cs.onTertiaryContainer, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(12.dp))
@@ -218,7 +219,7 @@ internal fun FoodSearchRowContent(
             .fillMaxWidth()
             .pressBounce(0.98f)
             .clip(shape)
-            .background(if (inTray) cs.secondaryContainer.copy(alpha = 0.55f) else cs.surfaceContainer)
+            .background(if (inTray) cs.secondaryContainer else cs.surfaceContainer)
             // No double-tap handler: a single tap adds instantly instead of waiting to rule out a second tap
             .combinedClickable(
                 onClick = onQuickAdd,
@@ -273,7 +274,7 @@ internal fun FoodSearchRowContent(
             // Calories for the amount a tap adds, with a + (or a check once it is in the tray)
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(if (inTray) RoundedCornerShape(50) else FlowerShape)
                     .background(if (inTray) cs.primary else cs.primaryContainer)
                     .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically

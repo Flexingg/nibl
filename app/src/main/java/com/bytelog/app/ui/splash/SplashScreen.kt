@@ -136,7 +136,7 @@ fun AnimatedSplashScreen(onSplashFinished: () -> Unit) {
     }
 
     val measurer = rememberTextMeasurer()
-    val letterStyle = TextStyle(color = Cream, fontSize = 64.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
+    val letterStyle = TextStyle(fontFamily = com.bytelog.app.ui.theme.SaltDisplay, color = Cream, fontSize = 64.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
     val tagStyle = TextStyle(color = Lilac.copy(alpha = 0.8f), fontSize = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp)
     val letters = remember(measurer) { "Salt".map { measurer.measure(it.toString(), letterStyle) } }
     val tagline = remember(measurer) { measurer.measure("a pinch of tracking", tagStyle) }

@@ -1,7 +1,10 @@
 package com.bytelog.app.ui.reports
 
+import com.bytelog.app.ui.theme.FlowerShape
+import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +43,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -267,10 +269,9 @@ fun ReportsScreen(
 
     if (showCustomizeSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        SaltSheet(
             onDismissRequest = { showCustomizeSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            sheetState = sheetState
         ) {
             CustomizeReportsSheet(
                 saved = state.customization,
@@ -294,8 +295,7 @@ internal fun ReportCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(FluidRadius.lg))
-            .background(ByteCardDark)
+            .saltPanel(accent, featured = onOpen != null)
             .then(if (onOpen == null) Modifier else Modifier.clickable(onClick = onOpen))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -303,16 +303,16 @@ internal fun ReportCard(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
+                    .size(40.dp)
+                    .clip(FlowerShape)
                     .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(title, color = ByteCream, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(subtitle, color = ByteTextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = ByteCream, style = MaterialTheme.typography.titleLarge)
+                Text(subtitle, color = ByteTextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (onOpen != null) Text("›", fontSize = 24.sp, color = ByteTextSecondary)
         }
@@ -325,7 +325,7 @@ internal fun StatChip(label: String, value: String, accent: Color, modifier: Mod
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(FluidRadius.sm))
-            .background(ByteSurfaceVariantDark.copy(alpha = 0.6f))
+            .background(accent.copy(alpha = 0.12f))
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Text(label, color = ByteTextSecondary, fontSize = 10.sp, maxLines = 1)
@@ -351,7 +351,7 @@ internal fun BarChartCanvas(
     Canvas(modifier = modifier) {
         val count = values.size.coerceAtLeast(1)
         val slotW = size.width / count
-        val barW = (slotW * 0.64f).coerceAtMost(18.dp.toPx())
+        val barW = (slotW * 0.78f).coerceAtMost(34.dp.toPx())
         val usableH = size.height * 0.88f
 
         if (goalValue != null && goalValue > 0.0) {

@@ -192,6 +192,8 @@ class HeaderCollapseState(private val rangePx: Float) {
         }
     }
 
+    fun collapse() { offset = rangePx }
+
     fun settle() {
         offset = if (offset / rangePx > 0.45f) rangePx else 0f
     }

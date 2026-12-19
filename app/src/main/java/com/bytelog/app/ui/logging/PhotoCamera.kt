@@ -146,8 +146,8 @@ internal fun PhotoControls(
                 Icon(Icons.Default.Close, contentDescription = "Close the camera", tint = Color.White)
             }
             Text(
-                title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.6f))
+                title, color = Color.White, fontFamily = com.bytelog.app.ui.theme.SaltDisplay, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             )
             IconButton(onClick = onGallery, modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))) {

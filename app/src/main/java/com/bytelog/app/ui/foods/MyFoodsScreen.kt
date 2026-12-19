@@ -75,7 +75,7 @@ fun MyFoodsScreen(viewModel: MyFoodsViewModel, onBack: () -> Unit, onOpenFood: (
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
                 Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(52.dp)
-                    .clip(RoundedCornerShape(50)).background(cs.surfaceContainerHigh).padding(horizontal = 16.dp),
+                    .clip(RoundedCornerShape(50)).background(cs.secondaryContainer).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Default.Search, null, tint = cs.primary)

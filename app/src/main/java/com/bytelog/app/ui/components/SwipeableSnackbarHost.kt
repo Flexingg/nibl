@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 fun SwipeableSnackbarHost(
     hostState: SnackbarHostState,
     modifier: Modifier = Modifier,
-    snackbar: @Composable (SnackbarData) -> Unit = { Snackbar(it) },
+    snackbar: @Composable (SnackbarData) -> Unit = { Snackbar(it, shape = androidx.compose.material3.MaterialTheme.shapes.medium) },
 ) {
     SnackbarHost(hostState = hostState, modifier = modifier) { data ->
         key(data) {

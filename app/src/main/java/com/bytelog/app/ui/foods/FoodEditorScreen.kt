@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.foods
 
+import com.bytelog.app.ui.theme.saltPanel
 import com.bytelog.app.ui.viewmodel.ServingRow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.filled.Image
@@ -261,12 +262,12 @@ fun FoodEditorScreen(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(end = 8.dp)) {
                         items(COMMON_UNITS, key = { it }) { u ->
                             val sel = u.equals(f.servingUnit.trim(), ignoreCase = true)
-                            val bg by animateColorAsState(if (sel) cs.secondaryContainer else cs.surfaceContainerHighest, label = "unit")
+                            val bg by animateColorAsState(if (sel) cs.primary else cs.surfaceContainerHigh, label = "unit")
                             Box(
                                 Modifier.clip(RoundedCornerShape(50)).background(bg)
                                     .clickable { viewModel.edit { it.copy(servingUnit = u) } }
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
-                            ) { Text(u, color = if (sel) cs.onSecondaryContainer else cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                            ) { Text(u, color = if (sel) cs.onPrimary else cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -374,7 +375,7 @@ fun FoodEditorScreen(
                 val logged = s.food?.logged ?: 0
                 if (logged > 0) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
+                        Modifier.fillMaxWidth().saltPanel()
                             .clickable { viewModel.setUpdatePastEntries(!s.updatePastEntries) }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -446,7 +447,7 @@ private fun Banner(text: String) {
 private fun Section(title: String, content: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer).padding(16.dp),
+        Modifier.fillMaxWidth().saltPanel().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(title.uppercase(), color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
@@ -541,7 +542,7 @@ private fun FoodPhotoCard(path: String?, onCamera: () -> Unit, onGallery: () -> 
     val cs = MaterialTheme.colorScheme
     val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, path) { value = FoodPhotos.load(path, 900) }
     Box(
-        Modifier.fillMaxWidth().height(if (bitmap != null) 200.dp else 96.dp).clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
+        Modifier.fillMaxWidth().height(if (bitmap != null) 200.dp else 96.dp).saltPanel()
     ) {
         bitmap?.let {
             androidx.compose.foundation.Image(

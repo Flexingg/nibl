@@ -1,6 +1,7 @@
 package com.bytelog.app.ui.recipes
 
 import androidx.compose.foundation.background
+import com.bytelog.app.ui.theme.saltPanel
 import com.bytelog.app.ui.theme.fluidBackdrop
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -233,7 +234,7 @@ private fun ImportReview(s: ImportState.Review, viewModel: RecipesViewModel, onS
             Spacer(Modifier.height(10.dp))
 
             // Totals and sanity check against the site's own nutrition
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ByteSurfaceDark).padding(12.dp)) {
+            Column(Modifier.fillMaxWidth().saltPanel(featured = true).padding(16.dp)) {
                 Text("Per serving", color = ByteTextSecondary, fontSize = 12.sp)
                 MacroLine(s.perServing, size = 13)
                 s.recipe.siteNutrition?.calories?.let { site ->
@@ -336,7 +337,7 @@ private fun IngredientRow(
         else -> OkGreen
     }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ByteSurfaceDark).clickable(onClick = onPick),
+        Modifier.fillMaxWidth().saltPanel().clickable(onClick = onPick),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.width(4.dp).height(72.dp).background(color))
@@ -390,7 +391,7 @@ private fun AmountDialog(m: IngredientMatch, onConfirm: (Float, String) -> Unit,
     val units = listOf("g", "oz", "lb", "ml", "cup", "tbsp", "tsp", "serving", food.servingUnit).distinct()
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = ByteSurfaceDark,
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text(food.name, color = ByteCream, fontSize = 16.sp) },
         text = {
             Column {

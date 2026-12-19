@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.components
 
+import com.bytelog.app.ui.theme.FlowerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -45,6 +46,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+private val InSettingsGroup = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+@Composable
+internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(InSettingsGroup provides true) {
+        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
+            verticalArrangement = Arrangement.spacedBy(3.dp), content = content)
+    }
+}
+
 /**
  * A settings card that tucks away: a header with an icon, its title and a one-line [summary] of what's set, and a
  * chevron. Tapping the header opens or closes the [content]. Open or closed is remembered while the screen lives.
@@ -62,7 +73,8 @@ fun CollapsibleCard(
     val cs = MaterialTheme.colorScheme
     var expanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
     val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)) {
+    val shape = if (InSettingsGroup.current && !expanded) RoundedCornerShape(5.dp) else MaterialTheme.shapes.large
+    Column(modifier.fillMaxWidth().clip(shape).background(cs.surfaceContainer)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -72,14 +84,14 @@ fun CollapsibleCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(cs.primaryContainer),
+                Modifier.size(42.dp).clip(if (expanded) FlowerShape else RoundedCornerShape(50)).background(cs.primaryContainer),
                 contentAlignment = Alignment.Center
             ) { Icon(icon, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, color = cs.onSurface, style = MaterialTheme.typography.titleMedium)
                 if (!summary.isNullOrBlank()) {
-                    Text(summary, color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(summary, color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             Icon(Icons.Default.ExpandMore, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.rotate(turn))

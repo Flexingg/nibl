@@ -20,10 +20,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.bytelog.app.ui.theme.ByteCream
 import com.bytelog.app.ui.theme.ByteCreamMuted
 import com.bytelog.app.ui.theme.ByteSurfaceDark
-import com.bytelog.app.ui.theme.ByteSurfaceVariantDark
 import com.bytelog.app.ui.theme.ByteTomato
 
 @Composable
@@ -171,17 +169,20 @@ fun NumpadKey(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    val erase = label == "⌫"
     Box(
         modifier = modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(ByteSurfaceVariantDark)
+            .height(52.dp).pressBounce()
+            .clip(RoundedCornerShape(if (erase) 26.dp else 18.dp))
+            .background(if (erase) cs.errorContainer else cs.surfaceContainerHighest)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = ByteCream,
+            color = if (erase) cs.onErrorContainer else cs.onSurface,
+            fontFamily = com.bytelog.app.ui.theme.SaltDisplay,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold
         )
@@ -196,9 +197,9 @@ fun QuickChip(
 ) {
     Box(
         modifier = modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(ByteSurfaceVariantDark)
+            .height(38.dp)
+            .clip(RoundedCornerShape(50))
+            .background(ByteTomato.copy(alpha = 0.12f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

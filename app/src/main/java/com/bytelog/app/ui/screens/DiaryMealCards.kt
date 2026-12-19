@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.theme.SaltMenu
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -61,7 +62,6 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -816,10 +816,9 @@ fun SwipeableFoodEntryRow(
                             )
                         }
 
-                        DropdownMenu(
+                        SaltMenu(
                             expanded = itemMenuExpanded,
-                            onDismissRequest = { itemMenuExpanded = false },
-                            modifier = Modifier.background(ByteSurfaceDark)
+                            onDismissRequest = { itemMenuExpanded = false }
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Edit details…", color = ByteCream) },
@@ -1076,7 +1075,7 @@ private fun MealMenu(
     onSelect: () -> Unit,
     onClearMeal: () -> Unit
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.background(ByteSurfaceDark)) {
+    SaltMenu(expanded = expanded, onDismissRequest = onDismiss) {
         @Composable
         fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, danger: Boolean = false, action: () -> Unit) =
             DropdownMenuItem(

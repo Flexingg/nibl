@@ -69,8 +69,8 @@ fun QuickAddDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = ByteSurfaceDark),
+            shape = androidx.compose.material3.MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow),
             modifier = Modifier.fillMaxWidth().padding(16.dp)
         ) {
             Column(
@@ -80,7 +80,7 @@ fun QuickAddDialog(
                 Text(
                     text = "Quick Macro Add",
                     color = ByteCream,
-                    fontSize = 20.sp,
+                    fontFamily = com.bytelog.app.ui.theme.SaltDisplay, fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold
                 )
 

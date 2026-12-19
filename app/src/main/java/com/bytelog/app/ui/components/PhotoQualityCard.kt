@@ -47,7 +47,7 @@ fun PhotoQualityCardContent(current: PhotoUploadQuality, onChange: (PhotoUploadQ
             val options = PhotoUploadQuality.entries
             options.forEachIndexed { i, q ->
                 val selected = q == current
-                val bg by animateColorAsState(if (selected) cs.secondaryContainer else cs.surfaceContainerHighest, label = "photo_q_bg")
+                val bg by animateColorAsState(if (selected) cs.primary else cs.surfaceContainerHigh, label = "photo_q_bg")
                 val outer = 20.dp; val inner = 6.dp
                 val shape = when (i) {
                     0 -> RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner)
@@ -60,7 +60,7 @@ fun PhotoQualityCardContent(current: PhotoUploadQuality, onChange: (PhotoUploadQ
                         .clickable { onChange(q) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(q.label, color = if (selected) cs.onSecondaryContainer else cs.onSurface,
+                    Text(q.label, color = if (selected) cs.onPrimary else cs.onSurface,
                         fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
                 }
             }

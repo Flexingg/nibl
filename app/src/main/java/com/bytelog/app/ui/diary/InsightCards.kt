@@ -209,7 +209,7 @@ private fun Stat(label: String, value: String, detail: String, modifier: Modifie
 fun FastingPill(text: String, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(cs.secondaryContainer).padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier.clip(RoundedCornerShape(50)).background(cs.secondaryContainer).padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(Icons.Default.Timer, contentDescription = null, tint = cs.onSecondaryContainer, modifier = Modifier.size(14.dp))

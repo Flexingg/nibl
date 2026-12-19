@@ -241,7 +241,7 @@ fun CookModeScreen(viewModel: RecipesViewModel, templateId: String, onClose: () 
 @Composable
 private fun CheckRow(done: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(if (done) 16.dp else 28.dp))
             .background(if (done) ByteSurfaceDark.copy(alpha = 0.5f) else ByteSurfaceDark)
             .clickable(onClick = onToggle)
             .padding(12.dp),

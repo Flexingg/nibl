@@ -69,7 +69,7 @@ fun ThemeColorPicker(color: ThemeColor, onColor: (ThemeColor) -> Unit, modifier:
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEachIndexed { i, (label, selected, value) ->
-                val bg by animateColorAsState(if (selected) cs.secondaryContainer else cs.surfaceContainerHighest, label = "tc_bg")
+                val bg by animateColorAsState(if (selected) cs.primary else cs.surfaceContainerHigh, label = "tc_bg")
                 val outer = 20.dp; val inner = 6.dp
                 val shape = when (i) {
                     0 -> RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner)
@@ -82,7 +82,7 @@ fun ThemeColorPicker(color: ThemeColor, onColor: (ThemeColor) -> Unit, modifier:
                         .clickable { onColor(value) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(label, color = if (selected) cs.onSecondaryContainer else cs.onSurface, fontSize = 14.sp,
+                    Text(label, color = if (selected) cs.onPrimary else cs.onSurface, fontSize = 14.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
                 }
             }
