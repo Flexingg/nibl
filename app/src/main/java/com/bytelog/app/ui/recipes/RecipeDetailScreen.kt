@@ -93,7 +93,7 @@ fun RecipeDetailScreen(
     LaunchedEffect(Unit) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
 
     Scaffold(
-        modifier = Modifier.fluidBackdrop(),snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Transparent) { pad ->
+        modifier = Modifier.fluidBackdrop(),snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbar) }, containerColor = Color.Transparent) { pad ->
         val r = recipe
         if (r == null) {
             Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {

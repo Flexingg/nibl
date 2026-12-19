@@ -180,10 +180,9 @@ fun DiaryScreen(
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.bytelog.app.ByteLogApplication
     val disciplineConfig by appCtx.settingsRepository.disciplineConfig.collectAsState(initial = com.bytelog.app.data.discipline.DisciplineConfig())
     val familyTableDishes by appCtx.familyTableRepository.dishes.collectAsState()
-    LaunchedEffect(Unit) { appCtx.familyTableRepository.refresh() }
-
     var copyPlanFrom by remember { mutableStateOf<List<com.bytelog.app.data.local.model.PlannedEntry>?>(null) }
     val family by (familyViewModel?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(com.bytelog.app.ui.viewmodel.FamilyState(loading = false)) }).collectAsState()
+    LaunchedEffect(family.members.size) { appCtx.familyTableRepository.refresh() }
     val selectedDate by viewModel.selectedDate.collectAsState()
     val dailySummary by viewModel.dailySummary.collectAsState()
     val entries by viewModel.entriesForDate.collectAsState()
@@ -915,7 +914,7 @@ fun DiaryScreen(
 
     Scaffold(
         modifier = Modifier.fluidBackdrop(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbarHostState) },
         containerColor = Color.Transparent
     ) { paddingValues ->
       // The diary is the backdrop the floating toolbar and add button blur

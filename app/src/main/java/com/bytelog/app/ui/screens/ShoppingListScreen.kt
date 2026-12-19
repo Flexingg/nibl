@@ -131,7 +131,7 @@ fun ShoppingListScreen(viewModel: ShoppingListViewModel, onBack: () -> Unit, onS
     Scaffold(
         modifier = Modifier.fluidBackdrop(),
         containerColor = Color.Transparent,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbar) },
         topBar = {
             ScreenHeader(
                 title = if (shoppingMode) "In-Store Mode" else "Shopping list",

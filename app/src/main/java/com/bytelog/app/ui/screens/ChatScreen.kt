@@ -291,7 +291,7 @@ fun ChatScreen(
 
     Scaffold(
         modifier = Modifier.fluidBackdrop(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbarHostState) },
         containerColor = Color.Transparent,
         topBar = {
             com.bytelog.app.ui.components.ScreenHeader(

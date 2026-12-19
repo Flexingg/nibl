@@ -88,7 +88,7 @@ fun RecipeImportScreen(
     }
 
     Scaffold(
-        modifier = Modifier.fluidBackdrop(),snackbarHost = { SnackbarHost(snackbar) }, containerColor = Color.Transparent) { pad ->
+        modifier = Modifier.fluidBackdrop(),snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbar) }, containerColor = Color.Transparent) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
             com.bytelog.app.ui.components.ScreenHeader(
                 title = if (state is ImportState.Review) "Review recipe" else "Import a recipe",

@@ -162,7 +162,7 @@ fun ProgressPhotosScreen(
             .fillMaxSize()
             .fluidBackdrop(),
         containerColor = Color.Transparent,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbarHostState) },
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 ScreenHeader(

@@ -284,6 +284,7 @@ internal fun DiaryOverlays(
             defaultMealName = target.defaultMealName,
             mealTypes = mealTypes,
             entries = target.entries,
+            familyMembers = family.members,
             onDismiss = { activeMoveCopy = null },
             onConfirm = { chosenMode, targetDate, targetTypeId, targetMealName, scale ->
                 if (chosenMode == MoveCopyMode.MOVE) {
@@ -301,6 +302,21 @@ internal fun DiaryOverlays(
                     }
                 }
                 activeMoveCopy = null
+            },
+            onCopyToMember = familyViewModel?.let { fvm ->
+                { member, targetDate, targetTypeId, targetMealName, scale ->
+                    fvm.copyEntriesToMember(member, target.entries, targetDate, targetTypeId, targetMealName, scale) { outcome ->
+                        scope.launch {
+                            val msg = if (outcome.ok) {
+                                "Copied ${outcome.sent} item${if (outcome.sent == 1) "" else "s"} to ${member.displayName}'s $targetMealName"
+                            } else {
+                                "Couldn't copy to ${member.displayName}: ${outcome.error?.take(90) ?: "Error"}"
+                            }
+                            snackbarHostState.showSnackbar(msg)
+                        }
+                    }
+                    activeMoveCopy = null
+                }
             }
         )
     }
@@ -416,6 +432,7 @@ internal fun DiaryOverlays(
             sourceMealName = mealName,
             sourceDate = selectedDate,
             mealTypes = mealTypes,
+            familyMembers = family.members,
             onDismiss = { copyingMealName = null },
             onCopyMeal = { targetDate, targetMeal ->
                 viewModel.copyMeal(
@@ -425,6 +442,24 @@ internal fun DiaryOverlays(
                     targetMeal = targetMeal
                 )
                 copyingMealName = null
+            },
+            onCopyToMember = familyViewModel?.let { fvm ->
+                { member, targetDate, targetTypeId, targetMeal ->
+                    val mealEntries = viewModel.entriesForDate.value.filter {
+                        it.mealName.trim().equals(mealName.trim(), ignoreCase = true)
+                    }
+                    fvm.copyEntriesToMember(member, mealEntries, targetDate, targetTypeId, targetMeal) { outcome ->
+                        scope.launch {
+                            val msg = if (outcome.ok) {
+                                "Copied ${outcome.sent} item${if (outcome.sent == 1) "" else "s"} to ${member.displayName}'s $targetMeal"
+                            } else {
+                                "Couldn't copy to ${member.displayName}: ${outcome.error?.take(90) ?: "Error"}"
+                            }
+                            snackbarHostState.showSnackbar(msg)
+                        }
+                    }
+                    copyingMealName = null
+                }
             }
         )
     }

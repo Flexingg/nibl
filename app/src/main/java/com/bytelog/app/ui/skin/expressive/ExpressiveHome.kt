@@ -190,7 +190,6 @@ fun ExpressiveHomeScreen(
         },
         onOpenKitchen = actions.kitchen
     )
-    LaunchedEffect(familyTable) { familyTable?.refresh() }
     // Every sheet and dialog the Classic diary has (edit, move/copy, templates, share, goals, water, weight...)
     val overlays = com.bytelog.app.ui.screens.rememberDiaryOverlayState()
     val selection = remember { EntrySelection() }
@@ -214,6 +213,7 @@ fun ExpressiveHomeScreen(
     var copyPlanFrom by remember { mutableStateOf<List<com.bytelog.app.data.local.model.PlannedEntry>?>(null) }
     val homeScope = androidx.compose.runtime.rememberCoroutineScope()
     val familyState = (family?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(com.bytelog.app.ui.viewmodel.FamilyState(loading = false)) }).collectAsState()
+    LaunchedEffect(familyTable, familyState.value.members.size) { familyTable?.refresh() }
     val familyUi = familyState.value.takeIf { family != null && it.members.isNotEmpty() }?.let { st ->
         FamilyUi(st.members, st.today, open = actions.family ?: {}, openMember = { id, add -> actions.familyMember?.invoke(id, add) })
     }
@@ -245,7 +245,7 @@ fun ExpressiveHomeScreen(
         }
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-            SnackbarHost(snackbar, Modifier.padding(horizontal = 16.dp)) { Snackbar(it, shape = RoundedCornerShape(20.dp)) }
+            com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbar, Modifier.padding(horizontal = 16.dp)) { Snackbar(it, shape = RoundedCornerShape(20.dp)) }
             // Foods picked on Today: the toolbar becomes what to do with them
             val picked = remember(entries, selection.ids) { entries.filter { it.id in selection.ids } }
             AnimatedVisibility(

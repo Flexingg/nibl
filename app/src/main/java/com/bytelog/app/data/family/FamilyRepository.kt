@@ -61,6 +61,10 @@ class FamilyRepository(
         entries.await().map { MemberDay(member, date, it, goals.await().getOrNull()) }
     }
 
+    /** One day's logged entries for a family member (without fetching their goals). */
+    suspend fun memberEntries(member: FamilyMember, date: String): Result<List<FoodEntry>> =
+        backend.entries(member, date)
+
     /** Calories for the [days] days ending on [endDate], oldest first (null where a day couldn't be loaded). */
     suspend fun memberCalories(member: FamilyMember, endDate: String, days: Int = 7): List<Pair<String, Float?>> = coroutineScope {
         val end = LocalDate.parse(endDate)
@@ -178,6 +182,35 @@ class FamilyRepository(
             )
         }
         foodRepository.commitMultiAdd(copies)
+    }
+
+    /**
+     * Copies [entries] directly into [member]'s diary on [targetDate] and [targetMealName], scaled by [scale].
+     * Leaves the signed-in user's own entries untouched.
+     */
+    suspend fun copyEntriesToMember(
+        member: FamilyMember,
+        entries: List<FoodEntry>,
+        targetDate: String,
+        targetMealTypeId: String,
+        targetMealName: String,
+        scale: Float = 1f,
+    ): ShareOutcome = withContext(Dispatchers.IO) {
+        if (entries.isEmpty()) return@withContext ShareOutcome(member, 100, 0, "Nothing to copy")
+        val cleanDate = if (targetDate.contains("T")) targetDate.substringBefore("T") else targetDate
+        val cleanMealName = targetMealName.trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        val prepared = entries.map { entry ->
+            com.bytelog.app.data.repository.CopyAmount.scaled(entry, scale).copy(
+                id = UUID.randomUUID().toString(),
+                entryTime = null,
+                entryDate = cleanDate,
+                mealTypeId = targetMealTypeId,
+                mealName = cleanMealName,
+                createdAt = clock(),
+            )
+        }
+        backend.sendMeal(prepared, listOf(Share(member, 100))).firstOrNull()
+            ?: ShareOutcome(member, 100, 0, "Couldn't reach ${member.displayName}'s diary")
     }
 
     companion object {

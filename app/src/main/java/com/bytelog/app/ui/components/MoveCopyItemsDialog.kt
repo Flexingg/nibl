@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
@@ -77,7 +80,11 @@ fun MoveCopyItemsDialog(
     /** The foods being moved or copied; a copy can change their amount. */
     entries: List<com.bytelog.app.data.local.model.FoodEntry> = emptyList(),
     /** [scale]: how much of each food to copy (1 = as logged). Always 1 for a move. */
-    onConfirm: (mode: MoveCopyMode, targetDate: String, targetMealTypeId: String, targetMealName: String, scale: Float) -> Unit
+    onConfirm: (mode: MoveCopyMode, targetDate: String, targetMealTypeId: String, targetMealName: String, scale: Float) -> Unit,
+    /** Family members whose diaries can be copied into. */
+    familyMembers: List<com.bytelog.app.data.remote.FamilyMember> = emptyList(),
+    /** Called instead of [onConfirm] when copying to a selected family member. */
+    onCopyToMember: ((member: com.bytelog.app.data.remote.FamilyMember, targetDate: String, targetMealTypeId: String, targetMealName: String, scale: Float) -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val dateFormatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd") }
@@ -90,6 +97,10 @@ fun MoveCopyItemsDialog(
     var targetMealName by remember { mutableStateOf(defaultMealName) }
     // A copy's amount: one food takes a new amount, several take a multiplier
     var scale by remember { mutableStateOf(1f) }
+    val writableMembers = remember(familyMembers) {
+        familyMembers.filter { it.canWriteDiary }.sortedByDescending { it.isFamily }
+    }
+    var targetMember by remember { mutableStateOf<com.bytelog.app.data.remote.FamilyMember?>(null) }
 
     val effectiveMealTypes = remember(mealTypes) {
         if (mealTypes.isNotEmpty()) mealTypes else MealType.DEFAULT_MEAL_TYPES
@@ -104,6 +115,7 @@ fun MoveCopyItemsDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp)
             ) {
                 // Header Row
@@ -238,6 +250,15 @@ fun MoveCopyItemsDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                if (mode == MoveCopyMode.COPY && onCopyToMember != null && writableMembers.isNotEmpty()) {
+                    CopyRecipientPicker(
+                        members = writableMembers,
+                        selectedMember = targetMember,
+                        onSelect = { targetMember = it },
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+
                 // Target Date Section
                 Text(
                     text = "TARGET DATE",
@@ -321,6 +342,7 @@ fun MoveCopyItemsDialog(
                     }
 
                     val buttonColor = if (mode == MoveCopyMode.MOVE) ByteTomato else MacroProtein
+                    val copyMember = if (mode == MoveCopyMode.COPY && onCopyToMember != null) targetMember else null
                     Button(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -328,7 +350,11 @@ fun MoveCopyItemsDialog(
                             val cleanTargetMeal = targetMealName.trim()
                             val matched = effectiveMealTypes.find { it.name.trim().equals(cleanTargetMeal, ignoreCase = true) }
                             val targetTypeId = matched?.id ?: cleanTargetMeal.lowercase()
-                            onConfirm(mode, cleanTargetDate, targetTypeId, cleanTargetMeal, if (mode == MoveCopyMode.COPY) scale else 1f)
+                            if (copyMember != null && onCopyToMember != null) {
+                                onCopyToMember(copyMember, cleanTargetDate, targetTypeId, cleanTargetMeal, scale)
+                            } else {
+                                onConfirm(mode, cleanTargetDate, targetTypeId, cleanTargetMeal, if (mode == MoveCopyMode.COPY) scale else 1f)
+                            }
                             onDismiss()
                         },
                         modifier = Modifier
@@ -344,10 +370,16 @@ fun MoveCopyItemsDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${if (mode == MoveCopyMode.MOVE) "Move" else "Copy"} to $targetMealName",
+                            text = when {
+                                mode == MoveCopyMode.MOVE -> "Move to $targetMealName"
+                                copyMember != null -> "Copy to ${copyMember.displayName}'s $targetMealName"
+                                else -> "Copy to $targetMealName"
+                            },
                             color = ByteCream,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -442,4 +474,92 @@ internal fun CopyAmountPicker(
         )
     }
 }
+
+/**
+ * Lets the user pick who receives a copied meal or food item: "Me" (null) or a writable family member.
+ */
+@Composable
+internal fun CopyRecipientPicker(
+    members: List<com.bytelog.app.data.remote.FamilyMember>,
+    selectedMember: com.bytelog.app.data.remote.FamilyMember?,
+    onSelect: (com.bytelog.app.data.remote.FamilyMember?) -> Unit,
+    accent: androidx.compose.ui.graphics.Color = MacroProtein,
+    onAccent: androidx.compose.ui.graphics.Color = ByteInkDark,
+) {
+    val haptic = LocalHapticFeedback.current
+    Text(
+        text = "COPY TO",
+        color = ByteCreamMuted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.5.sp
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        item(key = "me") {
+            val isSelected = selectedMember == null
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) accent else ByteSurfaceVariantDark)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(null)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Me",
+                    color = if (isSelected) onAccent else ByteCreamMuted,
+                    fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+        items(members, key = { it.userId }) { member ->
+            val isSelected = selectedMember?.userId == member.userId
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) accent else ByteSurfaceVariantDark)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(member)
+                    }
+                    .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) onAccent.copy(alpha = 0.18f) else ByteSurfaceDark),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = member.initial,
+                        color = if (isSelected) onAccent else ByteCream,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    text = member.displayName,
+                    color = if (isSelected) onAccent else ByteCreamMuted,
+                    fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
 

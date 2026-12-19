@@ -166,7 +166,7 @@ fun FastingScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbarHostState) },
         topBar = {
             ScreenHeader(
                 title = "Fasting",

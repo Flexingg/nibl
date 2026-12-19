@@ -137,6 +137,79 @@ class TargetDatePickerTest {
         shot("target_date_picker")
     }
 
+    @Test fun copyingShowsWritableFamilyMembersAndRoutesToMember() {
+        val sam = com.bytelog.app.data.remote.FamilyMember("sam", "Sam Rivera", "sam@x.com", mapOf("can_manage_diary" to true, "is_family" to true))
+        val kim = com.bytelog.app.data.remote.FamilyMember("kim", "Kim Lee", "kim@x.com", mapOf("can_view_reports" to true))
+        var confirmCalls = 0
+        var copiedMember: com.bytelog.app.data.remote.FamilyMember? = null
+        var copiedDate: String? = null
+        var copiedMeal: String? = null
+        var copiedScale = 0f
+
+        compose.setContent {
+            ByteLogTheme(darkTheme = true) {
+                MoveCopyItemsDialog(
+                    initialMode = MoveCopyMode.COPY, title = "Meal: Dinner", subtitle = "2 items • 700 kcal",
+                    sourceDate = LocalDate.now().toString(), defaultMealName = "Dinner", mealTypes = MealType.DEFAULT_MEAL_TYPES,
+                    entries = listOf(food("1", "Rice", 150f, "g", 200f), food("2", "Chicken", 1f, "serving", 500f)),
+                    familyMembers = listOf(sam, kim),
+                    onDismiss = {},
+                    onConfirm = { _, _, _, _, _ -> confirmCalls++ },
+                    onCopyToMember = { m, d, _, meal, s ->
+                        copiedMember = m; copiedDate = d; copiedMeal = meal; copiedScale = s
+                    }
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("COPY TO").assertExists()
+        compose.onNodeWithText("Me").assertExists()
+        compose.onNodeWithText("Sam Rivera").assertExists()
+        compose.onNodeWithText("Kim Lee").assertDoesNotExist()
+
+        compose.onNodeWithText("Sam Rivera").performClick()
+        compose.onNodeWithText("Lunch").performClick()
+        compose.onNodeWithText("½×").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Copy to Sam Rivera's Lunch").performClick()
+
+        assertEquals(0, confirmCalls)
+        assertEquals(sam.userId, copiedMember?.userId)
+        assertEquals(LocalDate.now().toString(), copiedDate)
+        assertEquals("Lunch", copiedMeal)
+        assertEquals(0.5f, copiedScale, 0.001f)
+    }
+
+    @Test fun switchingToMoveHidesCopyRecipientPickerAndCallsOnConfirm() {
+        val sam = com.bytelog.app.data.remote.FamilyMember("sam", "Sam Rivera", "sam@x.com", mapOf("can_manage_diary" to true))
+        var confirmedMode: MoveCopyMode? = null
+        var memberCalls = 0
+
+        compose.setContent {
+            ByteLogTheme(darkTheme = true) {
+                MoveCopyItemsDialog(
+                    initialMode = MoveCopyMode.COPY, title = "Meal: Dinner", subtitle = "2 items • 700 kcal",
+                    sourceDate = LocalDate.now().toString(), defaultMealName = "Dinner", mealTypes = MealType.DEFAULT_MEAL_TYPES,
+                    entries = listOf(food("1", "Rice", 150f, "g", 200f), food("2", "Chicken", 1f, "serving", 500f)),
+                    familyMembers = listOf(sam),
+                    onDismiss = {},
+                    onConfirm = { mode, _, _, _, _ -> confirmedMode = mode },
+                    onCopyToMember = { _, _, _, _, _ -> memberCalls++ }
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("COPY TO").assertExists()
+        compose.onNodeWithText("Sam Rivera").performClick()
+        compose.onNodeWithText("Move").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("COPY TO").assertDoesNotExist()
+        compose.onNodeWithText("Move to Dinner").performClick()
+
+        assertEquals(MoveCopyMode.MOVE, confirmedMode)
+        assertEquals(0, memberCalls)
+    }
+
     private fun shot(name: String) {
         val dir = System.getProperty("bytelog.screenshots") ?: return
         compose.waitForIdle()

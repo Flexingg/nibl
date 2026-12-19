@@ -11,6 +11,8 @@ import com.bytelog.app.data.repository.FoodRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,13 +33,24 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+/** What one family member logged for the same day and meal currently open in search. */
+data class FamilyMealEntries(
+    val member: com.bytelog.app.data.remote.FamilyMember,
+    val entries: List<FoodEntry>,
+) {
+    val calories: Float get() = entries.sumOf { it.calories.toDouble() }.toFloat()
+}
+
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class FastSearchViewModel(
     private val foodRepository: FoodRepository,
     /** Your saved meals and recipes, searched alongside foods. */
     private val mealTemplates: kotlinx.coroutines.flow.Flow<List<com.bytelog.app.data.local.model.MealTemplate>> = flowOf(emptyList()),
     /** Where food added to a future day goes: planned, not logged. */
-    private val plans: com.bytelog.app.data.repository.PlanRepository? = null
+    private val plans: com.bytelog.app.data.repository.PlanRepository? = null,
+    private val familyRepository: com.bytelog.app.data.family.FamilyRepository? = null,
+    initialFamilyMembers: List<com.bytelog.app.data.remote.FamilyMember> = emptyList(),
+    private val account: StateFlow<com.bytelog.app.cloud.Account?>? = null,
 ) : ViewModel() {
 
     /**
@@ -55,6 +68,26 @@ class FastSearchViewModel(
     var targetMealTypeId: String = "breakfast"
     var targetMealName: String = "Breakfast"
     var targetDate: String = ""
+    private val _targetDate = MutableStateFlow("")
+
+    private val initialViewableMembers = initialFamilyMembers.filter { it.canViewDiary }
+    private var viewableMembers: List<com.bytelog.app.data.remote.FamilyMember>? =
+        initialViewableMembers.takeIf { it.isNotEmpty() }
+    private var lastLoadedAccountUid: String? = account?.value?.uid
+    private val familyDayCache = mutableMapOf<String, List<Pair<com.bytelog.app.data.remote.FamilyMember, List<FoodEntry>>>>()
+
+    private val _hasFamilyMembers = MutableStateFlow(viewableMembers?.isNotEmpty() == true)
+    val hasFamilyMembers: StateFlow<Boolean> = _hasFamilyMembers.asStateFlow()
+
+    private val _familyMealLoading = MutableStateFlow(false)
+    val familyMealLoading: StateFlow<Boolean> = _familyMealLoading.asStateFlow()
+
+    private val _familyMealGroups = MutableStateFlow<List<FamilyMealEntries>>(emptyList())
+    val familyMealGroups: StateFlow<List<FamilyMealEntries>> = _familyMealGroups.asStateFlow()
+
+    private val stagedFamilySourceByEntryId = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val _stagedFamilySourceIds = MutableStateFlow<Set<String>>(emptySet())
+    val stagedFamilySourceIds: StateFlow<Set<String>> = _stagedFamilySourceIds.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -156,6 +189,62 @@ class FastSearchViewModel(
                     }
                 }
         }
+        val famRepo = familyRepository
+        if (famRepo != null) {
+            viewModelScope.launch {
+                val uidFlow = account?.map { it?.uid }?.distinctUntilChanged() ?: flowOf("local")
+                kotlinx.coroutines.flow.combine(_targetDate, _selectedMealName, uidFlow) { date, meal, uid ->
+                    Triple(date.take(10), meal, uid)
+                }
+                    .distinctUntilChanged()
+                    .collectLatest { (date, meal, uid) ->
+                        if (uid == null || date.isBlank()) {
+                            if (uid == null) {
+                                lastLoadedAccountUid = null
+                                familyDayCache.clear()
+                                viewableMembers = null
+                                _hasFamilyMembers.value = false
+                            }
+                            _familyMealGroups.value = emptyList()
+                            _familyMealLoading.value = false
+                            return@collectLatest
+                        }
+                        if (uid != lastLoadedAccountUid) {
+                            lastLoadedAccountUid = uid
+                            familyDayCache.clear()
+                            viewableMembers = null
+                        }
+                        val members = viewableMembers
+                            ?: famRepo.members().getOrNull()?.filter { it.canViewDiary }
+                                ?.also { viewableMembers = it }
+                                .orEmpty()
+                        _hasFamilyMembers.value = members.isNotEmpty()
+                        if (members.isEmpty()) {
+                            _familyMealGroups.value = emptyList()
+                            _familyMealLoading.value = false
+                            return@collectLatest
+                        }
+                        val dayEntries = familyDayCache[date] ?: run {
+                            _familyMealLoading.value = true
+                            try {
+                                coroutineScope {
+                                    members.map { m ->
+                                        async { m to famRepo.memberEntries(m, date).getOrNull().orEmpty() }
+                                    }.map { it.await() }
+                                }.also { familyDayCache[date] = it }
+                            } finally {
+                                _familyMealLoading.value = false
+                            }
+                        }
+                        _familyMealGroups.value = dayEntries.mapNotNull { (member, entries) ->
+                            val matching = entries.filter {
+                                com.bytelog.app.data.repository.MealPatterns.sameMeal(it.mealName, meal)
+                            }
+                            if (matching.isEmpty()) null else FamilyMealEntries(member, matching)
+                        }
+                    }
+            }
+        }
     }
 
     /**
@@ -168,6 +257,7 @@ class FastSearchViewModel(
     /** Logs to another day and/or time. A day ahead turns the tray into planning, as opening the screen on it would. */
     fun setEatenAt(at: com.bytelog.app.ui.components.EatenAt) {
         targetDate = at.date.toString()
+        _targetDate.value = targetDate
         _eatenAt.value = at
     }
 
@@ -178,6 +268,7 @@ class FastSearchViewModel(
         this.targetMealTypeId = mealTypeId
         this.targetMealName = cleanName
         this.targetDate = date
+        _targetDate.value = date
         _eatenAt.value = com.bytelog.app.ui.components.EatenAt(runCatching { java.time.LocalDate.parse(date.take(10)) }.getOrDefault(java.time.LocalDate.now()), null)
         this._selectedMealName.value = cleanName
     }
@@ -354,6 +445,52 @@ class FastSearchViewModel(
         entries.lastOrNull()?.let { _activeStagedId.value = it.id }
     }
 
+    private fun copyFamilyEntryForTray(source: FoodEntry): FoodEntry {
+        val newId = UUID.randomUUID().toString()
+        val entry = source.copy(
+            id = newId,
+            foodId = null,
+            mealTypeId = targetMealTypeId,
+            mealName = targetMealName,
+            entryDate = targetDate.ifBlank { source.entryDate },
+            entryTime = null,
+            syncStatus = FoodEntry.SYNC_STATUS_PENDING_INSERT,
+            createdAt = System.currentTimeMillis(),
+        )
+        stagedFoods[newId] = FoodItem(
+            id = newId,
+            name = source.foodName,
+            brand = source.brandName,
+            servingSize = source.quantity.takeIf { it > 0f } ?: 1f,
+            servingUnit = source.unit,
+            calories = source.calories,
+            protein = source.protein,
+            carbs = source.carbs,
+            fat = source.fat,
+        )
+        stagedFamilySourceByEntryId[newId] = source.id
+        return entry
+    }
+
+    /** Copies one family member's logged entry into the tray for the current meal and day. */
+    fun stageFamilyEntry(source: FoodEntry) {
+        val entry = copyFamilyEntryForTray(source)
+        _stagedEntries.value = _stagedEntries.value + entry
+        _stagedFamilySourceIds.value = stagedFamilySourceByEntryId.values.toSet()
+        _activeStagedId.value = entry.id
+    }
+
+    /** Copies all of [sources] into the tray (skipping ones already staged unless all of them are). */
+    fun stageFamilyEntries(sources: List<FoodEntry>) {
+        if (sources.isEmpty()) return
+        val stagedIds = _stagedFamilySourceIds.value
+        val fresh = sources.filter { it.id !in stagedIds }.ifEmpty { sources }
+        val entries = fresh.map { copyFamilyEntryForTray(it) }
+        _stagedEntries.value = _stagedEntries.value + entries
+        _stagedFamilySourceIds.value = stagedFamilySourceByEntryId.values.toSet()
+        _activeStagedId.value = null
+    }
+
     fun selectStagedEntry(entryId: String) { _activeStagedId.value = entryId }
 
     /** "Add": the food stays in the tray and its amount editor closes, so the next food is a tap away. */
@@ -362,6 +499,8 @@ class FastSearchViewModel(
     fun removeStagedEntry(entry: FoodEntry) {
         stagedFoods.remove(entry.id)
         libraryBacked -= entry.id
+        stagedFamilySourceByEntryId.remove(entry.id)
+        _stagedFamilySourceIds.value = stagedFamilySourceByEntryId.values.toSet()
         _stagedEntries.value = _stagedEntries.value.filter { it.id != entry.id }
         // Removing the food being edited closes the editor rather than opening another
         if (_activeStagedId.value == entry.id) _activeStagedId.value = null
@@ -407,6 +546,8 @@ class FastSearchViewModel(
             _planDays.value = emptySet()
             stagedFoods.clear()
             libraryBacked.clear()
+            stagedFamilySourceByEntryId.clear()
+            _stagedFamilySourceIds.value = emptySet()
             _activeStagedId.value = null
             onSuccess()
         }

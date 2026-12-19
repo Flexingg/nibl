@@ -129,7 +129,7 @@ fun MealPlannerScreen(
     Scaffold(
         modifier = Modifier.fluidBackdrop(),
         containerColor = Color.Transparent,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbar) },
         topBar = {
             ScreenHeader(
                 title = "Meal plan", subtitle = rangeLabel(s.from, s.to), onBack = onBack, fraction = rememberScrollFraction(list),

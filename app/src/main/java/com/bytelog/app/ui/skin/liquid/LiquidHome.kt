@@ -162,7 +162,8 @@ fun LiquidHomeScreen(
     entryPhotos: com.bytelog.app.data.remote.EntryPhotos?,
     recipesViewModel: com.bytelog.app.ui.viewmodel.RecipesViewModel? = null,
     familyTable: com.bytelog.app.data.family.FamilyTableRepository? = null,
-    onPickSkin: (AppSkin) -> Unit
+    familyViewModel: com.bytelog.app.ui.viewmodel.FamilyViewModel? = null,
+    onPickSkin: (AppSkin) -> Unit,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val p = LocalLiquidPalette.current
@@ -186,6 +187,7 @@ fun LiquidHomeScreen(
     var pickedMeal by remember { mutableStateOf<MealType?>(null) }
     val logMeal = mealForLogging(pickedMeal, mealTypes)
     if (recipesViewModel != null) LaunchedEffect(recipesViewModel) { recipesViewModel.messages.collect { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(it) } }
+    LaunchedEffect(viewModel) { viewModel.syncMessage.collect { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(it) } }
     // Family Table dishes, fridge leftovers and meal prep, as chips under the search pill
     val (shelf, shelfItems) = com.bytelog.app.ui.kitchen.rememberKitchenShelf(
         table = familyTable, recipes = recipesViewModel,
@@ -338,7 +340,7 @@ fun LiquidHomeScreen(
             DrawerHandle(p = p, onOpen = { drawer = true })
         }
 
-        SnackbarHost(
+        com.bytelog.app.ui.components.SwipeableSnackbarHost(
             snackbar,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 140.dp, start = 18.dp, end = 18.dp)
         ) { data ->
@@ -356,7 +358,7 @@ fun LiquidHomeScreen(
             onDismiss = { drawer = false }
         )
     }
-    SharedSkinSheets(sheets, viewModel, actions, undo, entryPhotos)
+    SharedSkinSheets(sheets, viewModel, actions, undo, entryPhotos, familyViewModel = familyViewModel, snackbarHostState = snackbar)
 }
 
 // -----------------------------------------------------------------------------------------------------------------

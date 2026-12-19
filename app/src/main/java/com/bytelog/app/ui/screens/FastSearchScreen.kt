@@ -139,11 +139,15 @@ fun FastSearchScreen(
     }
     val lastPortions by viewModel.lastPortions.collectAsState()
     val together by viewModel.together.collectAsState()
+    val hasFamilyMembers by viewModel.hasFamilyMembers.collectAsState()
+    val familyMealLoading by viewModel.familyMealLoading.collectAsState()
+    val familyMealGroups by viewModel.familyMealGroups.collectAsState()
+    val stagedFamilySourceIds by viewModel.stagedFamilySourceIds.collectAsState()
 
-    // The tab last used (Suggested, Recents or Favorites) is where the next search opens
+    // The tab last used (Suggested, Recents, Favorites or Family) is where the next search opens
     val context = androidx.compose.ui.platform.LocalContext.current
     val tabPrefs = remember { context.getSharedPreferences("bytelog_search", android.content.Context.MODE_PRIVATE) }
-    var selectedTabIndex by remember { mutableIntStateOf(runCatching { tabPrefs.getInt("tab", 0) }.getOrDefault(0).coerceIn(0, 2)) }
+    var selectedTabIndex by remember { mutableIntStateOf(runCatching { tabPrefs.getInt("tab", 0) }.getOrDefault(0).coerceIn(0, 3)) }
     LaunchedEffect(selectedTabIndex) { runCatching { tabPrefs.edit().putInt("tab", selectedTabIndex).apply() } }
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -352,7 +356,7 @@ fun FastSearchScreen(
                 }
             )
         },
-        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) }
+        snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbarHostState) }
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -498,28 +502,39 @@ fun FastSearchScreen(
             }
 
             // Zero-Query Context Tabs (when search query is blank)
+            val familyItemCount = remember(familyMealGroups) { familyMealGroups.sumOf { it.entries.size } }
+            val tabs = remember(hasFamilyMembers, familyItemCount) {
+                if (hasFamilyMembers) {
+                    listOf("Suggested", "Recents", "Favorites", if (familyItemCount > 0) "Family ($familyItemCount)" else "Family")
+                } else {
+                    listOf("Suggested", "Recents", "Favorites")
+                }
+            }
+            val safeTabIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
             if (searchQuery.isBlank()) {
-                val tabs = listOf("Suggested", "Recents", "Favorites")
                 TabRow(
-                    selectedTabIndex = selectedTabIndex,
+                    selectedTabIndex = safeTabIndex,
                     containerColor = Color.Transparent,
                     contentColor = ByteCream,
                     indicator = { tabPositions ->
                         TabRowDefaults.SecondaryIndicator(
-                            Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
+                            Modifier.tabIndicatorOffset(tabPositions[safeTabIndex]),
                             color = ByteTomato
                         )
                     }
                 ) {
                     tabs.forEachIndexed { index, title ->
                         Tab(
-                            selected = selectedTabIndex == index,
+                            selected = safeTabIndex == index,
                             onClick = { selectedTabIndex = index },
                             text = {
                                 Text(
                                     text = title,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selectedTabIndex == index) FontWeight.Bold else FontWeight.Medium
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    fontWeight = if (safeTabIndex == index) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
                         )
@@ -529,6 +544,16 @@ fun FastSearchScreen(
 
             // Food List
             val searching = searchQuery.isNotBlank()
+            val showFamilyTab = !searching && hasFamilyMembers && safeTabIndex == 3
+            val matchingFamilyEntries = remember(searchQuery, familyMealGroups) {
+                val tokens = com.bytelog.app.data.repository.FoodSearch.tokens(searchQuery)
+                if (tokens.isEmpty()) emptyList()
+                else familyMealGroups.flatMap { group ->
+                    group.entries.filter { entry ->
+                        com.bytelog.app.data.repository.FoodSearch.match(entry.foodName, entry.brandName, tokens) != null
+                    }.map { entry -> group.member to entry }
+                }
+            }
             val searchFoods = remember(searchResults) { searchResults.all.map { it.food } }
             val timesLogged = remember(searchResults) { searchResults.logged.associate { it.food.id to it.timesLogged } }
             // While searching, foods you've logged form their own group above everything else
@@ -536,8 +561,9 @@ fun FastSearchScreen(
             // List keys are food ids, so each food once
             val displayFoods = when {
                 searching -> searchFoods
-                selectedTabIndex == 0 -> suggestedFoods.distinctBy { it.id }
-                selectedTabIndex == 1 -> recentFoods.distinctBy { it.id }
+                showFamilyTab -> emptyList()
+                safeTabIndex == 0 -> suggestedFoods.distinctBy { it.id }
+                safeTabIndex == 1 -> recentFoods.distinctBy { it.id }
                 else -> favoriteFoods.distinctBy { it.id }
             }
 
@@ -614,7 +640,148 @@ fun FastSearchScreen(
                 typedMeal?.takeIf { searchQuery.isNotBlank() }?.let { plan ->
                     item(key = "typed_meal") { TypedMealRow(plan) { viewModel.stageTyped(plan) } }
                 }
-                if (searchQuery.isNotBlank() && displayFoods.isEmpty() && mealResults.isEmpty()) {
+                if (showFamilyTab) {
+                    val dayText = com.bytelog.app.ui.skin.dayLabel(eatenAt.date.toString())
+                    item(key = "family_caption") {
+                        Text(
+                            text = "Logged by family · $selectedMealName · $dayText",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
+                        )
+                    }
+                    when {
+                        familyMealLoading && familyMealGroups.isEmpty() -> item(key = "family_loading") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    com.bytelog.app.ui.diary.LoadingSpinner(
+                                        color = ByteTomato,
+                                        modifier = Modifier.size(28.dp),
+                                        strokeWidth = 2.5.dp
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text("Checking what family logged…", color = ByteCreamMuted, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                        familyMealGroups.isEmpty() -> item(key = "family_empty") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 20.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No one in your family has logged $selectedMealName on $dayText yet.",
+                                    color = ByteCreamMuted,
+                                    fontSize = 13.5.sp,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
+                        else -> familyMealGroups.forEach { group ->
+                            item(key = "family_member_${group.member.userId}") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 10.dp, bottom = 6.dp, start = 2.dp, end = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    com.bytelog.app.ui.family.Avatar(group.member, 28)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = group.member.displayName,
+                                            color = ByteCream,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${group.entries.size} item${if (group.entries.size == 1) "" else "s"} · ${group.calories.roundToInt()} kcal",
+                                            color = ByteCreamMuted,
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(ByteTomato.copy(alpha = 0.16f))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                viewModel.stageFamilyEntries(group.entries)
+                                                focusManager.clearFocus()
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "Add all",
+                                            color = ByteTomato,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            itemsIndexed(group.entries, key = { _, e -> "family_${group.member.userId}_${e.id}" }) { index, entry ->
+                                val outer = 24.dp; val inner = 6.dp
+                                val shape = RoundedCornerShape(
+                                    topStart = if (index == 0) outer else inner,
+                                    topEnd = if (index == 0) outer else inner,
+                                    bottomStart = if (index == group.entries.lastIndex) outer else inner,
+                                    bottomEnd = if (index == group.entries.lastIndex) outer else inner
+                                )
+                                FamilyLoggedFoodRow(
+                                    entry = entry,
+                                    subtitle = "${Portion(entry.quantity, entry.unit).label} · P ${entry.protein.roundToInt()} C ${entry.carbs.roundToInt()} F ${entry.fat.roundToInt()}",
+                                    shape = shape,
+                                    inTray = entry.id in stagedFamilySourceIds,
+                                    onAdd = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.stageFamilyEntry(entry)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                } else if (searching && matchingFamilyEntries.isNotEmpty()) {
+                    item(key = "family_search_header") {
+                        Text(
+                            text = "FAMILY'S ${selectedMealName.uppercase()}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.6.sp,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
+                        )
+                    }
+                    itemsIndexed(matchingFamilyEntries, key = { _, (m, e) -> "family_match_${m.userId}_${e.id}" }) { index, (member, entry) ->
+                        val outer = 24.dp; val inner = 6.dp
+                        val shape = RoundedCornerShape(
+                            topStart = if (index == 0) outer else inner,
+                            topEnd = if (index == 0) outer else inner,
+                            bottomStart = if (index == matchingFamilyEntries.lastIndex) outer else inner,
+                            bottomEnd = if (index == matchingFamilyEntries.lastIndex) outer else inner
+                        )
+                        FamilyLoggedFoodRow(
+                            entry = entry,
+                            subtitle = "${member.displayName} · ${Portion(entry.quantity, entry.unit).label}",
+                            shape = shape,
+                            inTray = entry.id in stagedFamilySourceIds,
+                            onAdd = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.stageFamilyEntry(entry)
+                                viewModel.setSearchQuery("")
+                                if (!searchFocused) focusManager.clearFocus()
+                            }
+                        )
+                    }
+                    item(key = "family_search_spacer") { Spacer(Modifier.height(10.dp)) }
+                }
+                if (!showFamilyTab && searchQuery.isNotBlank() && displayFoods.isEmpty() && mealResults.isEmpty() && matchingFamilyEntries.isEmpty()) {
                     item {
                         if (isSearchingRemote) {
                             Box(
@@ -897,3 +1064,64 @@ private fun TypedMealRow(plan: com.bytelog.app.assistant.QuickLogPlan, onAdd: ()
         Text("$kcal kcal", color = ByteTomato, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
+
+/** One entry a family member logged for the same day and meal, ready to copy into the tray. */
+@Composable
+private fun FamilyLoggedFoodRow(
+    entry: FoodEntry,
+    subtitle: String,
+    shape: RoundedCornerShape,
+    inTray: Boolean,
+    onAdd: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onAdd)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = entry.foodName,
+                color = ByteCream,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                color = ByteCreamMuted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "${entry.calories.roundToInt()} kcal",
+            color = ByteTomato,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (inTray) ByteTomato else ByteSurfaceVariantDark),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (inTray) Icons.Default.Check else Icons.Default.Add,
+                contentDescription = if (inTray) "Added to tray" else "Add ${entry.foodName}",
+                tint = if (inTray) ByteOnTomato else ByteCream,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
