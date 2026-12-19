@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -24,7 +25,7 @@ internal fun QuickActionSheet(items: List<FabMenuItem>, dismiss: () -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp),
+            Modifier.testTag("quick-actions").fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items.take(4).chunked(2).forEach { pair ->

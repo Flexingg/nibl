@@ -418,8 +418,11 @@ class SkinScreensRenderTest {
         compose.onNodeWithContentDescription("Back to top").assertDoesNotExist()
         compose.onNodeWithContentDescription("Search foods").assertExists()
 
-        // Tap the FAB to search; hold it to talk
+        // Tap the FAB for shortcuts and choose Search, then hold it to talk
         compose.onNodeWithContentDescription("Hold to log by voice", substring = true).performClick()
+        settle()
+        compose.onNodeWithText("Search").performClick()
+        settle()
         assertTrue(opened.any { it.startsWith("search:") })
         compose.onNodeWithContentDescription("Hold to log by voice", substring = true)
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
