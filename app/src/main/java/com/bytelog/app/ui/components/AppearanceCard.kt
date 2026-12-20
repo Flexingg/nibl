@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bytelog.app.ui.theme.ThemeMode
+import com.bytelog.app.ui.theme.ColorStyle
+import androidx.compose.foundation.layout.heightIn
 import com.bytelog.app.ui.theme.supportsDeviceColors
 
 /** Settings card: light/dark/system, size, and the theme colour (wallpaper, built-in or picked). */
@@ -41,12 +43,15 @@ fun AppearanceCard(
     reduceTransparency: Boolean = false,
     onReduceTransparency: (Boolean) -> Unit = {},
     uiSize: com.bytelog.app.ui.theme.UiSize = com.bytelog.app.ui.theme.UiSize.DEFAULT,
-    onUiSize: (com.bytelog.app.ui.theme.UiSize) -> Unit = {}
+    onUiSize: (com.bytelog.app.ui.theme.UiSize) -> Unit = {},
+    colorStyle: ColorStyle = ColorStyle.BALANCED,
+    onStyle: (ColorStyle) -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     val summary = listOfNotNull(
         when (mode) { ThemeMode.SYSTEM -> "System theme"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" },
-        when (themeColor) {
+        colorStyle.label,
+        if (colorStyle == ColorStyle.MONOTONE) null else when (themeColor) {
             com.bytelog.app.ui.theme.ThemeColor.Device -> if (supportsDeviceColors) "device colours" else null
             com.bytelog.app.ui.theme.ThemeColor.Default -> null
             is com.bytelog.app.ui.theme.ThemeColor.Custom -> "custom colour"
@@ -75,7 +80,7 @@ fun AppearanceCard(
                         .clip(if (selected) RoundedCornerShape(outer) else shape)
                         .background(bg)
                         .semantics { role = Role.RadioButton; this.selected = selected }
-                        .clickable { onMode(m) },
+                        .pressBounce(0.93f).clickable { onMode(m) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(label, color = fg, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
@@ -98,7 +103,7 @@ fun AppearanceCard(
                 Box(
                     Modifier.weight(1f).height(44.dp).pressBounce(0.94f).clip(if (selected) RoundedCornerShape(outer) else shape).background(bg)
                         .semantics { role = Role.RadioButton; this.selected = selected }
-                        .clickable { onUiSize(size) },
+                        .pressBounce(0.93f).clickable { onUiSize(size) },
                     contentAlignment = Alignment.Center
                 ) {
                     // Each option is drawn at its own size, so the choice previews itself
@@ -108,7 +113,23 @@ fun AppearanceCard(
             }
         }
         Text("Smaller sizes fit more on screen. Your phone's own text size still applies.", color = cs.onSurfaceVariant, fontSize = 12.sp)
-        ThemeColorPicker(themeColor, onThemeColor)
+        Text("Colour style", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            ColorStyle.entries.forEach { style ->
+                val selected = colorStyle == style
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).pressBounce()
+                    .clip(RoundedCornerShape(if (selected) 26.dp else 14.dp))
+                    .background(if (selected) cs.primary else cs.surfaceContainerHigh)
+                    .semantics { this.selected = selected }
+                    .pressBounce(0.93f).clickable(role = Role.RadioButton) { onStyle(style) }.padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(style.label, color = if (selected) cs.onPrimary else cs.onSurface,
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Text(colorStyle.description, color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (colorStyle != ColorStyle.MONOTONE) ThemeColorPicker(themeColor, onThemeColor)
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onReduceTransparency(!reduceTransparency) }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically

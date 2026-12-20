@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.dashboard
 
+import com.bytelog.app.ui.theme.cardMotif
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,7 +27,6 @@ import androidx.compose.ui.zIndex
 import com.bytelog.app.data.repository.TileGrid
 import com.bytelog.app.ui.components.pressBounce
 import com.bytelog.app.ui.theme.LocalByteExtraColors
-import com.bytelog.app.ui.diary.BlobShape
 import com.bytelog.app.ui.diary.drawBlob
 import com.bytelog.app.data.repository.HomeTile
 import kotlin.math.max
@@ -162,7 +162,7 @@ private fun FoldTile(fraction: () -> Float, spec: FoldTileSpec, foldedSpan: Int,
     val base = cs.surfaceContainer.copy(alpha = 1f)
     val surface = if (hero) androidx.compose.ui.graphics.lerp(base, cs.primaryContainer, 0.74f)
         else androidx.compose.ui.graphics.lerp(base, accent, 0.16f)
-    val petals = remember { BlobShape.FLOWER8.radii() }
+    val petals = remember(spec.key) { cardMotif(spec.key).radii() }
     val policy = remember(fraction, spec.stripHeight) { FoldTilePolicy(fraction, spec.stripHeight) }
     fun radius(f: Float) = lerp(TILE_RADIUS.value, 22f, f.coerceIn(0f, 1f)).dp
     // The card behind the strip; a tile with its own card shows that one until it starts to fold
@@ -181,8 +181,8 @@ private fun FoldTile(fraction: () -> Float, spec: FoldTileSpec, foldedSpan: Int,
                 val r = radius(f).toPx()
                 if (a > 0f) drawRoundRect(surface.copy(alpha = surface.alpha * a), cornerRadius = CornerRadius(r))
                 if (!spec.ownCard && f < 1f) {
-                    drawBlob(petals, 12f, accent.copy(alpha = 0.09f * (1f - f)),
-                        size.height * 0.78f, androidx.compose.ui.geometry.Offset(size.width, size.height * 0.9f))
+                    drawBlob(petals, 18f, accent.copy(alpha = 0.09f * (1f - f)),
+                        size.height * 0.78f, androidx.compose.ui.geometry.Offset(size.width - size.height * 0.12f, size.height * 0.9f))
                 }
                 drawContent()
             },

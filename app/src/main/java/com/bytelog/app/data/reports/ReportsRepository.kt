@@ -372,11 +372,12 @@ class ReportsRepository(
                     bodyFatPct = bf
                 )
             }
-            val smoothedValues = weightPoints.mapNotNull { it.smoothedWeight ?: it.actualWeight }
-            val deltaW = if (weightPoints.count { it.actualWeight != null } >= 2) smoothedValues.last() - smoothedValues.first() else null
-            val weeklyRate = deltaW?.let { it * (7f / (range.days - 1).coerceAtLeast(1)) }
-            val latestW = weightPoints.lastOrNull { it.actualWeight != null }?.actualWeight
-                ?: smoothedValues.lastOrNull()
+            val measured = weightPoints.withIndex().filter { it.value.actualWeight != null }
+            val deltaW = if (measured.size >= 2) {
+                requireNotNull(measured.last().value.smoothedWeight) - requireNotNull(measured.first().value.smoothedWeight)
+            } else null
+            val weeklyRate = deltaW?.let { it * 7f / (measured.last().index - measured.first().index) }
+            val latestW = measured.lastOrNull()?.value?.actualWeight
             val latestBf = weightPoints.lastOrNull { it.bodyFatPct != null }?.bodyFatPct
 
             val tdeeCalc = AdaptiveTdeeEngine.calculate(

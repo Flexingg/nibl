@@ -211,7 +211,7 @@ fun WeightVsCaloriesCard(
             // Canvas Chart
             if (validPoints.size >= 2) {
                 val maxCals = (validPoints.maxOfOrNull { it.calories } ?: 2500f).coerceAtLeast(2000f)
-                val weightsWithValues = validPoints.mapNotNull { it.smoothedWeight ?: it.actualWeight }
+                val weightsWithValues = validPoints.flatMap { listOfNotNull(it.actualWeight, it.smoothedWeight) }
                 val minWeight = (weightsWithValues.minOrNull() ?: 150f) - 1.5f
                 val maxWeight = (weightsWithValues.maxOrNull() ?: 180f) + 1.5f
                 val weightSpan = (maxWeight - minWeight).coerceAtLeast(2.0f)
@@ -295,7 +295,7 @@ fun WeightVsCaloriesCard(
                             )
                         }
 
-                        // 3. Draw Weight Trend Line (Smooth curve across smoothed points)
+                        // 3. Draw Weight Trend Line (Connect averages on measured dates)
                         val weightPath = Path()
                         val weightPoints = mutableListOf<Offset>()
 
@@ -314,10 +314,7 @@ fun WeightVsCaloriesCard(
                         if (weightPoints.isNotEmpty()) {
                             weightPath.moveTo(weightPoints.first().x, weightPoints.first().y)
                             for (j in 1 until weightPoints.size) {
-                                val p0 = weightPoints[j - 1]
-                                val p1 = weightPoints[j]
-                                val midX = (p0.x + p1.x) / 2f
-                                weightPath.cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                                weightPath.lineTo(weightPoints[j].x, weightPoints[j].y)
                             }
                             drawPath(
                                 path = weightPath,

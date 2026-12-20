@@ -13,7 +13,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Where the theme's accent comes from: the device's wallpaper (Android 12+), the skin's own built-in colours, or a
+ * Where the theme's accent comes from: the device's wallpaper (Android 12+), Salt's built-in colours, or a
  * colour the user picked.
  */
 sealed interface ThemeColor {
@@ -56,9 +56,18 @@ object SeedScheme {
     fun neutral(seed: Seed) = Palette(seed.hue, 4f)
     fun neutralVariant(seed: Seed) = Palette(seed.hue, 8f)
 
-    fun scheme(seedColor: Color, dark: Boolean): ColorScheme {
+    fun scheme(seedColor: Color, dark: Boolean, style: ColorStyle = ColorStyle.BALANCED): ColorScheme {
         val seed = seedOf(seedColor)
-        val p = primary(seed); val s = secondary(seed); val t = tertiary(seed); val n = neutral(seed); val nv = neutralVariant(seed)
+        fun palette(standard: Palette, vivid: Float) = when (style) {
+            ColorStyle.MONOTONE -> Palette(0f, 0f)
+            ColorStyle.BALANCED -> standard
+            ColorStyle.VIVID -> Palette(standard.hue, max(vivid, standard.chroma * 1.4f))
+        }
+        val p = palette(primary(seed), 90f)
+        val s = palette(secondary(seed), 42f)
+        val t = palette(tertiary(seed), 60f)
+        val n = palette(neutral(seed), 6f)
+        val nv = palette(neutralVariant(seed), 12f)
         return if (dark) darkColorScheme(
             primary = p.tone(80), onPrimary = p.tone(20), primaryContainer = p.tone(30), onPrimaryContainer = p.tone(90),
             inversePrimary = p.tone(40),

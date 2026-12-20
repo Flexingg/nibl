@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.dashboard
 
+import com.bytelog.app.ui.theme.cornerMotif
+import com.bytelog.app.ui.theme.cardMotif
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -162,6 +164,7 @@ fun SummaryTile(
             .fillMaxWidth()
             .then(if (enabled) Modifier.pressBounce() else Modifier)
             .tileCard(radius)
+            .then(if (face.fill == null && size != TileSize.SMALL) Modifier.cornerMotif(face.accent, cardMotif(face.title)) else Modifier)
             .then(if (selected) Modifier.border(2.dp, face.accent, RoundedCornerShape(radius)) else Modifier)
             .then(face.fill?.let { Modifier.waterFill(it, face.accent, face.container) } ?: Modifier)
             .then(if (enabled) Modifier.combinedClickable(onClick = face.onClick, onLongClick = onLongClick) else Modifier)
@@ -403,7 +406,7 @@ internal fun DashboardLink(face: TileFace, selected: Boolean, modifier: Modifier
     val shape = RoundedCornerShape(24.dp)
     val cs = MaterialTheme.colorScheme
     Column(
-        modifier.clip(shape)
+        modifier.pressBounce(0.94f).clip(shape)
             .background(androidx.compose.ui.graphics.lerp(cs.surfaceContainer.copy(alpha = 1f), face.accent, 0.13f))
             .then(if (selected) Modifier.border(2.dp, face.accent, shape) else Modifier)
             .combinedClickable(onClick = face.onClick, onLongClick = onHold)

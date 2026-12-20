@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
 
 /**
  * One thing in the kitchen that can be eaten now: a dish on the Family Table (its first 12 hours), the leftovers in
- * the fridge (the 10 days after), or a meal-prep batch. Every skin shows these as a strip that logs a serving in one
+ * the fridge (the 10 days after), or a meal-prep batch. The dashboard shows these as a strip that logs a serving in one
  * tap, so cooked food is the quickest thing to log.
  */
 sealed interface ShelfItem {

@@ -231,7 +231,7 @@ fun SettingsScreen(
         topBar = {
             com.bytelog.app.ui.components.ScreenHeader(
                 title = "Settings",
-                subtitle = "Server, goals, reminders and AI",
+                subtitle = "Appearance, goals, reminders and more",
                 onBack = onNavigateBack,
                 fraction = headerFraction
             )
@@ -1162,11 +1162,11 @@ fun SettingsScreen(
             val themeColor by settingsRepository.themeColor.collectAsState(initial = com.bytelog.app.ui.theme.ThemeColor.Device)
             val reduceTransparency by settingsRepository.reduceTransparency.collectAsState(initial = false)
             val uiSize by settingsRepository.uiSize.collectAsState(initial = com.bytelog.app.ui.theme.UiSize.DEFAULT)
-            val appSkin by settingsRepository.appSkin.collectAsState(initial = com.bytelog.app.ui.skin.LocalAppSkin.current)
-            com.bytelog.app.ui.skin.SkinPickerCard(appSkin, onSkin = { scope.launch { settingsRepository.saveAppSkin(it) } })
-
+            val colorStyle by settingsRepository.colorStyle.collectAsState(initial = com.bytelog.app.ui.theme.ColorStyle.BALANCED)
             com.bytelog.app.ui.components.AppearanceCard(
                 mode = themeMode,
+                colorStyle = colorStyle,
+                onStyle = { scope.launch { settingsRepository.saveColorStyle(it) } },
                 themeColor = themeColor,
                 onMode = { scope.launch { settingsRepository.saveThemeMode(it) } },
                 onThemeColor = { scope.launch { settingsRepository.saveThemeColor(it) } },

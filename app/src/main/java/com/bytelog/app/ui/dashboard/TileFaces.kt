@@ -57,7 +57,7 @@ class DashboardData(
     val weightUnit: String,
     val weightDelta: Float?,
     /** Recent weigh-ins, oldest first, in [weightUnit]. */
-    val recentWeights: List<Float>,
+    val recentWeights: List<WeightSample>,
     val weeklyReview: WeeklyReview?,
     val activeFast: FastingLog?,
     /** Since food was last eaten, when there's no fast running. */
@@ -222,7 +222,7 @@ internal fun tileFace(tile: HomeTile, d: DashboardData, a: DashboardActions, c: 
                 chart = d.recentWeights.takeIf { it.size >= 2 }?.let { TileChart.Spark(it) },
                 lines = listOfNotNull(
                     if (first != null && last != null && d.recentWeights.size >= 2)
-                        "Last ${d.recentWeights.size} weigh-ins" to String.format(Locale.US, "%+.1f %s", last - first, d.weightUnit) else null,
+                        "Last ${d.recentWeights.size} weigh-ins" to String.format(Locale.US, "%+.1f %s", last.value - first.value, d.weightUnit) else null,
                     d.tdee?.weightChangeRatePerWeek?.let { "Trend per week" to String.format(Locale.US, "%+.2f %s", it, d.weightUnit) }
                 ).ifEmpty { listOf("Weigh in a few days" to "", "to see your trend" to "") }
             )
@@ -415,7 +415,9 @@ internal fun tileFace(tile: HomeTile, d: DashboardData, a: DashboardActions, c: 
             lines = d.mealShortcuts.map { (meal, foods) -> foods to "yesterday's ${meal.lowercase()}" }.ifEmpty { listOf("Search, scan or snap a photo" to "") }
         )
         HomeTile.TRENDS -> {
-            val weights = d.days.mapNotNull { it.smoothedWeight ?: it.actualWeight }
+            val weights = d.days.mapIndexedNotNull { i, day ->
+                day.smoothedWeight?.let { WeightSample(i.toLong(), it) }
+            }
             face(
                 c.tertiary, Icons.Default.Insights, d.tdee?.let { int(it.tdee) }, "kcal TDEE", a.trends,
                 chart = weights.takeIf { it.size >= 2 }?.let { TileChart.Spark(it) }

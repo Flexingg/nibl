@@ -668,7 +668,7 @@ fun FastSearchScreen(
                     item(key = "typed_meal") { TypedMealRow(plan) { viewModel.stageTyped(plan) } }
                 }
                 if (showFamilyTab) {
-                    val dayText = com.bytelog.app.ui.skin.dayLabel(eatenAt.date.toString())
+                    val dayText = describeDay(eatenAt.date.toString())
                     item(key = "family_caption") {
                         Text(
                             text = "Logged by family · $selectedMealName · $dayText",

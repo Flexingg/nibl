@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.recipes
 
+import com.bytelog.app.ui.diary.BlobShape
 import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
@@ -172,7 +173,7 @@ private fun RecipeDetailContent(
             )
             r.template.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = ByteTextSecondary, fontSize = 13.sp) }
             Spacer(Modifier.height(8.dp))
-            Column(Modifier.fillMaxWidth().saltPanel(featured = true).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().saltPanel(featured = true, motif = BlobShape.CLOVER4).padding(16.dp)) {
                 Text("Per serving · makes ${fmt1(r.servings)}", color = ByteTextSecondary, fontSize = 12.sp)
                 r.perServing?.let { MacroLine(it, size = 13) } ?: Text("No nutrition on this template yet.", color = ByteTextSecondary, fontSize = 12.sp)
                 val meta = listOfNotNull(

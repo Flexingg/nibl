@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.caffeine
 
+import com.bytelog.app.ui.diary.BlobShape
 import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -362,7 +363,7 @@ private fun MetricTile(
 ) {
     Column(
         modifier = modifier
-            .saltPanel(valueColor, featured = true)
+            .saltPanel(valueColor, featured = true, motif = BlobShape.PENTAGON)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

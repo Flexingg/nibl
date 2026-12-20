@@ -57,24 +57,11 @@ internal fun ProgressSummary(section: ReportSectionId, snap: ReportsSnapshot, op
         }
         ReportSectionId.WEIGHT_TDEE -> {
             val weight = snap.weightTdee
-            val readings = weight.points.mapIndexedNotNull { i, p -> p.actualWeight?.let { i to it } }
-            ReportCard("Weight", "${readings.size} weigh-ins · ${weight.weightUnit}",
+            val count = weight.points.count { it.actualWeight != null }
+            ReportCard("Weight", "$count weigh-ins · ${weight.weightUnit}",
                 Icons.Default.MonitorWeight, MacroCarbs, { open(ProgressTab.WEIGHT) }) {
                 WeightStats(weight)
-                if (readings.isNotEmpty()) {
-                    val low = readings.minOf { it.second }
-                    val high = readings.maxOf { it.second }
-                    val accent = MacroCarbs
-                    Canvas(Modifier.fillMaxWidth().height(76.dp).padding(6.dp)) {
-                        val points = readings.map { (index, value) ->
-                            Offset(size.width * index / weight.points.lastIndex.coerceAtLeast(1),
-                                size.height * (0.5f - (value - (high + low) / 2) / (high - low).coerceAtLeast(1f)))
-                        }
-                        points.zipWithNext { a, b -> drawLine(accent, a, b, 2.dp.toPx()) }
-                        points.forEach { drawCircle(accent, 3.dp.toPx(), it) }
-                    }
-                    DateLabels(nutrition)
-                }
+                WeightPlot(weight, detailed = false)
             }
         }
         ReportSectionId.HYDRATION -> {
@@ -140,5 +127,56 @@ internal fun HistoryRow(date: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween) {
         Text(date, color = ByteTextSecondary, fontSize = 13.sp)
         Text(value, color = ByteCream, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    }
+}
+
+/** Both reports use the full date range as the x-axis and the same scale for dots and averages. */
+@Composable
+internal fun WeightPlot(data: WeightTdeeReportData, detailed: Boolean) {
+    val days = data.points
+    val readings = days.withIndex().filter { it.value.actualWeight != null }
+    if (readings.isEmpty()) return
+    val values = readings.flatMap { listOfNotNull(it.value.actualWeight, it.value.smoothedWeight) }
+    val low = kotlin.math.floor(values.min() - 0.5f)
+    val high = kotlin.math.ceil(values.max() + 0.5f)
+    val cs = MaterialTheme.colorScheme
+    val dot = cs.primary
+    val line = MacroCarbs
+    val ticks = listOf(high, (high + low) / 2, low)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(end = 10.dp).height(if (detailed) 158.dp else 102.dp),
+            verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
+            ticks.forEach { Text("%.1f".format(it), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant) }
+        }
+        Canvas(Modifier.weight(1f).height(if (detailed) 142.dp else 86.dp).padding(horizontal = 5.dp)) {
+            fun at(i: Int, weight: Float) = Offset(
+                if (days.size == 1) size.width / 2 else size.width * i / days.lastIndex,
+                size.height * (high - weight) / (high - low)
+            )
+            ticks.forEach { drawLine(cs.outlineVariant, at(0, it), at(days.lastIndex, it), 1.dp.toPx()) }
+            if (readings.size > 1) {
+                val points = readings.map { (i, day) -> at(i, day.smoothedWeight ?: requireNotNull(day.actualWeight)) }
+                points.zipWithNext { a, b -> drawLine(line, a, b, 2.dp.toPx()) }
+                points.forEach { drawCircle(line, 2.5.dp.toPx(), it) }
+            }
+            readings.forEach { (i, day) ->
+                val center = at(i, requireNotNull(day.actualWeight))
+                drawCircle(cs.surfaceContainer, 5.dp.toPx(), center)
+                drawCircle(dot, 3.5.dp.toPx(), center)
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(days.first().label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+        Text(data.weightUnit, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+        Text(days.last().label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+    }
+    if (readings.size == 1) {
+        Text("Log another weigh-in to see your trend.", style = MaterialTheme.typography.bodySmall)
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("●  Weigh-ins", color = dot, style = MaterialTheme.typography.labelMedium)
+            Text("━  7-day average", color = line, style = MaterialTheme.typography.labelMedium)
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.components
 
+import com.bytelog.app.ui.diary.WavyLinearProgress
 import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -63,7 +64,6 @@ fun HydrationCard(
     val haptic = LocalHapticFeedback.current
 
     val progress = if (targetOz > 0f) (currentOz / targetOz).coerceIn(0f, 1f) else 0f
-    val animatedProgress = animateBouncy(progress, "water_progress_oz").coerceIn(0f, 1f)
     val percentage = (progress * 100).roundToInt()
 
     Column(
@@ -153,22 +153,7 @@ fun HydrationCard(
             }
         }
 
-        // Progress Bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(ByteSurfaceVariantDark)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedProgress)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(HydrationCyan)
-            )
-        }
+        WavyLinearProgress(progress, HydrationCyan, Modifier.fillMaxWidth())
 
         // Speed Logging Action Buttons: Default Container, Custom Amount, Undo
         Row(

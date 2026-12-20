@@ -29,8 +29,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * What a held home tile can do, for every skin: the same quick actions whether the Classic diary or the Expressive
- * Today tab shows the tile. Sheets and dialogs open through [overlays]; the rest goes where the callbacks say.
+ * Quick actions for a held dashboard tile. Sheets and dialogs open through [overlays].
  */
 internal class TileHoldEnv(
     val viewModel: DiaryViewModel,

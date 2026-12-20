@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.fasting
 
+import com.bytelog.app.ui.diary.drawWavyRing
+import com.bytelog.app.ui.diary.BlobShape
 import com.bytelog.app.ui.theme.saltPanel
 import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.animation.AnimatedVisibility
@@ -413,6 +415,7 @@ private fun FastingProgressRingCard(
     onEditStartTime: () -> Unit
 ) {
     val trackColor = ByteSurfaceVariantDark
+    val phase = com.bytelog.app.ui.diary.rememberWavePhase()
     val ringAccent = if (isFasting) zoneColor else ByteTomato
     val successColor = LocalByteExtraColors.current.success
 
@@ -437,7 +440,7 @@ private fun FastingProgressRingCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .saltPanel(ByteTomato, featured = true)
+            .saltPanel(ByteTomato, featured = true, motif = BlobShape.SUNNY12)
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -448,49 +451,8 @@ private fun FastingProgressRingCard(
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeWidth = 16.dp.toPx()
-                val inset = strokeWidth / 2f + 4.dp.toPx()
-                val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                val topLeft = Offset(inset, inset)
-
-                // Background track
-                drawArc(
-                    color = trackColor,
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                )
-
-                // Progress sweep arc
-                val sweep = (progress * 360f).coerceIn(0f, 360f)
-                if (sweep > 0.5f) {
-                    val brush = Brush.sweepGradient(
-                        colors = listOf(ringAccent.copy(alpha = 0.75f), ringAccent, successColor)
-                    )
-                    drawArc(
-                        brush = brush,
-                        startAngle = -90f,
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                    )
-
-                    // Tip indicator dot
-                    val angleRad = (-90.0 + sweep) * PI / 180.0
-                    val radius = arcSize.width / 2f
-                    val cx = size.width / 2f + (radius * cos(angleRad)).toFloat()
-                    val cy = size.height / 2f + (radius * sin(angleRad)).toFloat()
-                    drawCircle(
-                        color = Color.White,
-                        radius = strokeWidth * 0.28f,
-                        center = Offset(cx, cy)
-                    )
-                }
+                drawWavyRing(progress, phase.value, if (progress >= 1f) successColor else ringAccent,
+                    trackColor, size.minDimension / 2 - 11.dp.toPx(), 11.dp.toPx(), 4.dp.toPx(), waves = 18)
             }
 
             Column(

@@ -23,6 +23,14 @@ class FabMenuLayoutTest {
         assertTrue(FabAction.FAMILY !in l.visible)
     }
 
+    @Test fun eachGroupCanMoveWithoutCrossingTheBoundary() {
+        val custom = FabMenuLayout.DEFAULT.move(3, 0).move(7, 4)
+        assertEquals(listOf("ask", "search", "photo", "scan", "reports"), custom.visible.take(5).map { it.key })
+        assertEquals(custom, FabMenuLayout.parse(custom.encode()))
+        assertEquals(custom, custom.move(3, 4))
+        assertEquals(custom, custom.move(4, 3))
+    }
+
     @Test fun existingOrdersAndHiddenFlagsCannotReplaceLargeCards() {
         val saved = "import,photo,settings,family,scan,water,weight,reports,search,ask"
         val layout = FabMenuLayout.parse(saved)

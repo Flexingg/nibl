@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.components
 
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import com.bytelog.app.ui.theme.FlowerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -72,12 +74,14 @@ fun CollapsibleCard(
 ) {
     val cs = MaterialTheme.colorScheme
     var expanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
-    val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    val reduce = com.bytelog.app.ui.theme.LocalReduceMotion.current
+    val turn = animateBouncy(if (expanded) 180f else 0f, "chevron")
     val shape = if (InSettingsGroup.current && !expanded) RoundedCornerShape(5.dp) else MaterialTheme.shapes.large
     Column(modifier.fillMaxWidth().clip(shape).background(cs.surfaceContainer)) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .pressBounce(0.975f)
                 .clickable(role = Role.Button) { expanded = !expanded }
                 .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed"; contentDescription = title }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -96,7 +100,10 @@ fun CollapsibleCard(
             }
             Icon(Icons.Default.ExpandMore, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.rotate(turn))
         }
-        AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        AnimatedVisibility(expanded,
+            enter = if (reduce) EnterTransition.None else expandVertically(animationSpec = bouncySpec(0.72f, 440f)) + fadeIn(),
+            exit = if (reduce) ExitTransition.None else shrinkVertically() + fadeOut()
+        ) {
             Column(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing)

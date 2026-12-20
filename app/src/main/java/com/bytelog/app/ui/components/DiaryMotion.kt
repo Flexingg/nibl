@@ -100,7 +100,7 @@ fun animateBouncy(target: Float, label: String = "bouncy"): Float {
 }
 
 /** Squashes slightly while pressed and springs back. Observes touches without consuming them. */
-fun Modifier.pressBounce(scaleDown: Float = 0.965f): Modifier = composed {
+fun Modifier.pressBounce(scaleDown: Float = 0.955f): Modifier = composed {
     val reduce = LocalReduceMotion.current
     var pressed by remember { mutableStateOf(false) }
     // Living Flow feedback: compress quickly on press, rebound with one small overshoot on release
@@ -130,13 +130,13 @@ fun Modifier.popIn(key: Any, seen: MutableSet<Any>, delayMillis: Long = 0L): Mod
         if (progress.value < 1f) {
             seen += key
             if (delayMillis > 0) kotlinx.coroutines.delay(delayMillis)
-            progress.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f))
+            progress.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 420f))
         }
     }
     return graphicsLayer {
         val p = progress.value
         translationY = (1f - p) * 18.dp.toPx()
-        val s = 0.96f + 0.04f * p
+        val s = 0.92f + 0.08f * p
         scaleX = s; scaleY = s
     }
 }

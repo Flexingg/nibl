@@ -110,20 +110,58 @@ enum class UiSize(val label: String, val scale: Float) {
 /** True when the device can supply its own (wallpaper) colours. */
 val supportsDeviceColors: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-@Composable
-fun byteColorScheme(darkTheme: Boolean, dynamicColor: Boolean, solid: Boolean = false, seedColor: Color? = null): ColorScheme {
-    val context = LocalContext.current
-    return androidx.compose.runtime.remember(darkTheme, dynamicColor, solid, seedColor) { byteColorSchemeFor(context, darkTheme, dynamicColor, solid, seedColor) }
+enum class ColorStyle(val label: String, val description: String) {
+    MONOTONE("Monotone", "Neutral greys with colour for status and alerts."),
+    BALANCED("Balanced", "Soft surfaces with your usual accent colours."),
+    VIVID("Vivid", "Stronger colours on cards, controls and charts.")
 }
 
-/** The app's colours without a composition (home screen widgets): device colours when allowed, else the seed theme. */
-fun byteColorSchemeFor(context: android.content.Context, darkTheme: Boolean, dynamicColor: Boolean, solid: Boolean = true, seedColor: Color? = null): ColorScheme = when {
-    // A colour the user picked: its tonal palette supplies the accents, on the same Living Flow neutrals
-    seedColor != null -> fluidize(SeedScheme.scheme(seedColor, darkTheme), darkTheme, solid)
-    // The wallpaper supplies the accent; the surfaces stay Living Flow neutrals
-    dynamicColor && supportsDeviceColors -> fluidize(if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context), darkTheme, solid)
-    darkTheme -> fluidSeedDark(solid)
-    else -> fluidSeedLight(solid)
+fun ColorStyle.extras(dark: Boolean): ByteExtraColors {
+    val base = if (dark) DarkExtraColors else LightExtraColors
+    if (this == ColorStyle.BALANCED) return base
+    fun accent(color: Color, tone: Int): Color {
+        val seed = SeedScheme.seedOf(color)
+        return if (this == ColorStyle.MONOTONE) SeedScheme.Palette(0f, 0f).tone(if (dark) 120 - tone else tone)
+            else SeedScheme.Palette(seed.hue, 90f).tone(if (dark) 80 else 39)
+    }
+    return base.copy(
+        protein = accent(base.protein, 26), carbs = accent(base.carbs, 38), fat = accent(base.fat, 47),
+        water = accent(base.water, 32),
+        waterContainer = if (this == ColorStyle.MONOTONE) (if (dark) Color(0xFF303030) else Color(0xFFEEEEEE)) else base.waterContainer,
+        onWaterContainer = if (this == ColorStyle.MONOTONE) (if (dark) Color.White else Color.Black) else base.onWaterContainer
+    )
+}
+
+@Composable
+fun byteColorScheme(darkTheme: Boolean, dynamicColor: Boolean, solid: Boolean = false,
+                    seedColor: Color? = null, colorStyle: ColorStyle = ColorStyle.BALANCED): ColorScheme {
+    val context = LocalContext.current
+    return androidx.compose.runtime.remember(context, darkTheme, dynamicColor, solid, seedColor, colorStyle) {
+        byteColorSchemeFor(context, darkTheme, dynamicColor, solid, seedColor, colorStyle)
+    }
+}
+
+fun byteColorSchemeFor(context: android.content.Context, darkTheme: Boolean, dynamicColor: Boolean,
+                       solid: Boolean = true, seedColor: Color? = null,
+                       colorStyle: ColorStyle = ColorStyle.BALANCED): ColorScheme {
+    val device = if (dynamicColor && supportsDeviceColors && seedColor == null) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else null
+    if (colorStyle != ColorStyle.BALANCED) {
+        val palette = SeedScheme.scheme(seedColor ?: device?.primary ?: BrandTomato, darkTheme, colorStyle)
+        val scheme = fluidize(palette, darkTheme, solid)
+        return if (colorStyle == ColorStyle.VIVID) scheme.copy(
+            surfaceContainer = lerp(scheme.surfaceContainer, palette.primaryContainer, 0.24f),
+            surfaceContainerHigh = lerp(scheme.surfaceContainerHigh, palette.secondaryContainer, 0.44f),
+            surfaceContainerHighest = lerp(scheme.surfaceContainerHighest, palette.primaryContainer, 0.54f)
+        ) else scheme
+    }
+    return when {
+        seedColor != null -> fluidize(SeedScheme.scheme(seedColor, darkTheme), darkTheme, solid)
+        device != null -> fluidize(device, darkTheme, solid)
+        darkTheme -> fluidSeedDark(solid)
+        else -> fluidSeedLight(solid)
+    }
 }
 
 @Composable
@@ -132,9 +170,10 @@ fun ByteLogTheme(
     dynamicColor: Boolean = true,
     reduceTransparency: Boolean = false,
     seedColor: Color? = null,
+    colorStyle: ColorStyle = ColorStyle.BALANCED,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = byteColorScheme(darkTheme, dynamicColor, solid = reduceTransparency, seedColor = seedColor)
+    val colorScheme = byteColorScheme(darkTheme, dynamicColor, solid = reduceTransparency, seedColor = seedColor, colorStyle = colorStyle)
     val view = LocalView.current
 
     if (!view.isInEditMode) {
@@ -150,7 +189,7 @@ fun ByteLogTheme(
 
     CompositionLocalProvider(
         LocalReduceMotion provides rememberReduceMotion(),
-        LocalByteExtraColors provides if (darkTheme) DarkExtraColors else LightExtraColors,
+        LocalByteExtraColors provides androidx.compose.runtime.remember(colorStyle, darkTheme) { colorStyle.extras(darkTheme) },
         LocalFluid provides (if (darkTheme) DarkFluid else LightFluid).copy(
             solidThin = colorScheme.surfaceContainerHigh, solidThick = colorScheme.surfaceContainerLow,
             glassThin = colorScheme.surfaceContainerHigh.copy(alpha = 0.87f),

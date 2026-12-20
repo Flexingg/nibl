@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.diary.WavyLinearProgress
 import com.bytelog.app.ui.theme.saltPanel
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -171,8 +172,8 @@ fun ShoppingListScreen(viewModel: ShoppingListViewModel, onBack: () -> Unit, onS
                             Text("Shopping Progress", color = cs.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Text("$totalCheckedCount / $totalActiveCount", color = cs.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
-                        androidx.compose.material3.LinearProgressIndicator(
-                            progress = { (totalCheckedCount.toFloat() / totalActiveCount.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        WavyLinearProgress(
+                            progress = totalCheckedCount.toFloat() / totalActiveCount.coerceAtLeast(1),
                             modifier = Modifier.fillMaxWidth(),
                             color = cs.primary,
                             trackColor = cs.onPrimaryContainer.copy(alpha = 0.2f),
