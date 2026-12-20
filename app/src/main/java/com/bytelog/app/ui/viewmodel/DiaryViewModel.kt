@@ -140,6 +140,7 @@ class DiaryViewModel(
         GoalSettingsData(autoAdjust, mode, offset, fallbackCal, unit)
     }
 
+    // Run history scans off Main so initial Room emissions can’t block dashboard input.
     val adaptiveTdeeCalculation: StateFlow<AdaptiveTdeeCalculation> = combine(
         allEntries,
         allWeights,
@@ -155,11 +156,12 @@ class DiaryViewModel(
             weightUnit = settings.weightUnit,
             fallbackTdee = settings.fallbackCalories
         )
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        AdaptiveTdeeEngine.calculate(emptyList(), emptyList(), LocalDate.now().format(dateFormatter))
-    )
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            AdaptiveTdeeEngine.calculate(emptyList(), emptyList(), LocalDate.now().format(dateFormatter))
+        )
 
     val dailySummary: StateFlow<DailySummary> = combine(
         entriesForDate,
@@ -210,7 +212,8 @@ class DiaryViewModel(
             targetCalories = summary.targetCalories,
             weightUnit = unit
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recentMealsHistory: StateFlow<List<RecentMealItem>> = combine(
         recentEntries,
@@ -326,7 +329,8 @@ class DiaryViewModel(
         (if (types.isNotEmpty()) types else MealType.DEFAULT_MEAL_TYPES)
             .associate { MealPatterns.mealKey(it.name) to MealShortcuts.of(history, it.name, day) }
             .filterValues { !it.isEmpty }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     val logHistory = foodRepository.dailyNutrition().map { com.bytelog.app.data.analytics.LogHistory(it) }
         .flowOn(kotlinx.coroutines.Dispatchers.Default)
@@ -352,7 +356,8 @@ class DiaryViewModel(
         if (day.toString() != todayIso()) return@combine emptyList()
         val left = Remaining(s.targetCalories - s.totalCalories, s.targetProtein - s.totalProtein, s.targetCarbs - s.totalCarbs, s.targetFat - s.totalFat)
         WhatFits.suggest(left, WhatFits.candidates(history.filter { it.entryDate != day.toString() }))
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun logFit(option: FitOption, mealTypeId: String, mealName: String, onLogged: (LoggedBatch) -> Unit) =
         logShortcut(option.foods, mealTypeId, mealName, onLogged)
@@ -368,7 +373,8 @@ class DiaryViewModel(
             s.targetCalories, s.targetProtein,
             weights.asDayWeights { com.bytelog.app.ui.components.displayWeight(it, unit) })
         review.takeIf { it.end.toString() != dismissed && it.daysLogged > 0 }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** Food planned for the day shown, not yet eaten. */
     val plannedEntries: StateFlow<List<com.bytelog.app.data.local.model.PlannedEntry>> = selectedDate
@@ -401,7 +407,8 @@ class DiaryViewModel(
         val (ticked, removed) = com.bytelog.app.data.repository.PriceRepository.split(ch)
         val built = com.bytelog.app.data.repository.ShoppingList.build(list, priceOf = { byKey[it] }, foodOf = { foods[it] })
         com.bytelog.app.data.repository.ShoppingListResult(built.items.filter { it.key !in removed }) to ticked
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, com.bytelog.app.data.repository.ShoppingListResult(emptyList()) to emptySet())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.bytelog.app.data.repository.ShoppingListResult(emptyList()) to emptySet())
 
     /** Ticks planned food off: logged on its day. */
     fun eatPlanned(planned: List<com.bytelog.app.data.local.model.PlannedEntry>) {

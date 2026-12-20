@@ -1,330 +1,250 @@
 package com.bytelog.app.ui.splash
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.sp
+import com.bytelog.app.Brand
+import com.bytelog.app.ui.diary.BlobShape
+import com.bytelog.app.ui.diary.blobPath
 import com.bytelog.app.ui.theme.LocalReduceMotion
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.sin
+import com.bytelog.app.ui.theme.SaltDisplay
+import kotlin.math.*
 
-/** Seconds of the splash's timeline. It plays in real time: about 2.6 s from opening Salt to the app. */
-private const val DURATION = 2.6f
+private const val DURATION_MS = 1720
+private const val REVEAL = 1.12f
+private const val PI_F = PI.toFloat()
+private val Cream = Color(0xFFFFF7E8)
+private val Purple = Color(0xFFBF9AFF)
+private val Mint = Color(0xFF92F4C7)
+private val Grain = BlobShape.SQUIRCLE.radii()
+private val Flower = BlobShape.FLOWER8.radii()
+private val LettersX = floatArrayOf(265f, 379f, 466f, 533f)
+private val Glints = listOf(Offset(190f, 820f), Offset(536f, 675f), Offset(718f, 823f), Offset(249f, 715f))
 
-/** When the closing reveal starts; a tap skips straight here. */
-private const val REVEAL = 2.15f
+// Only installed during launch. Keep the real button laid out but hidden under its animated twin.
+internal val LocalSplashFab = compositionLocalOf<MutableState<LayoutCoordinates?>?> { null }
 
-/** Fast out, long settle. */
-private val FLOW = CubicBezierEasing(0.2f, 0.9f, 0.1f, 1f)
-
-/** A value over time from (seconds, value) keyframes, eased between them; held before the first and after the last. */
-private fun kf(t: Float, vararg k: Pair<Float, Float>): Float {
-    if (t <= k.first().first) return k.first().second
-    for (i in 1 until k.size) {
-        val (t1, v1) = k[i]
-        if (t <= t1) {
-            val (t0, v0) = k[i - 1]
-            val p = if (t1 == t0) 1f else FLOW.transform((t - t0) / (t1 - t0))
-            return v0 + (v1 - v0) * p
-        }
-    }
-    return k.last().second
+@Composable
+internal fun Modifier.splashLanding(): Modifier {
+    val landing = LocalSplashFab.current ?: return this
+    return onGloballyPositioned { landing.value = it }.alpha(0f)
 }
 
-// Salt's colours: the icon's deep plum and lavender, with cream for the word
-private val PlumTop = Color(0xFF221733)
-private val PlumBottom = Color(0xFF0F0B17)
-private val Lavender = Color(0xFFAE88EC)
-private val Lilac = Color(0xFFD9C7FF)
-private val Cream = Color(0xFFFFF4E6)
-private val Grain = Color(0xFFF7F2FF)
-
-/** One grain of salt (or a leaf) thrown by a shake: when, and how fast, from the shaker's cap. */
-private class Flake(val born: Float, val vx: Float, val vy: Float, val size: Float, val leaf: Boolean, val spin: Float)
-
-private val FLAKES: List<Flake> = kotlin.random.Random(925).let { r ->
-    listOf(0.86f, 1.12f, 1.38f).flatMap { shake ->
-        List(16) { i ->
-            Flake(
-                born = shake + r.nextFloat() * 0.1f,
-                vx = -210f + r.nextFloat() * 300f,
-                vy = -40f + r.nextFloat() * 160f,
-                size = 1.6f + r.nextFloat() * 2.2f,
-                leaf = i % 6 == 0,
-                spin = (r.nextFloat() - 0.5f) * 900f,
-            )
-        }
-    }
+private fun ease(value: Float): Float {
+    val p = value.coerceIn(0f, 1f)
+    return p * p * (3 - 2 * p)
 }
 
-/**
- * Salt's opening: a salt shaker drops in and lands with a squash, flips over and shakes three times. Salt and
- * little leaves spray out and bounce, and the letters of "Salt" tumble out one by one and land with a bounce.
- * The shaker hops upright, a leaf sprouts on the t, and a circle opens from the shaker into the app beneath, so
- * the first screen appears from it rather than after a cut. A tap anywhere skips to that reveal. Reduced motion
- * shows the finished picture briefly.
- */
+private fun springAt(t: Float, decay: Float, frequency: Float) =
+    1f - exp(-decay * t) * (cos(frequency * t) + decay / frequency * sin(frequency * t))
+
+/** The last grain springs off the underline, opens the live app and becomes the diary's add button. */
 @Composable
 fun AnimatedSplashScreen(onSplashFinished: () -> Unit) {
-    val reduceMotion = LocalReduceMotion.current
-    val dark = isSystemInDarkTheme()
-    // What the app's own background is, so the reveal opens onto it
-    val appBackground = if (dark) Color(0xFF000000) else Color(0xFFF2F3F5)
-    val time = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
+    val reduce = LocalReduceMotion.current
+    val clock = remember { Animatable(0f) }
+    val onFinish by rememberUpdatedState(onSplashFinished)
     var finished by remember { mutableStateOf(false) }
-    var skipping by remember { mutableStateOf(false) }
-    fun finish() { if (!finished) { finished = true; onSplashFinished() } }
-
-    LaunchedEffect(Unit) {
-        if (reduceMotion) {
-            time.snapTo(REVEAL)
-            delay(450)
-            time.snapTo(DURATION)
-        } else {
-            time.animateTo(DURATION, tween((DURATION * 1000).toInt(), easing = LinearEasing))
+    fun finish() {
+        if (!finished) {
+            finished = true
+            onFinish()
+        }
+    }
+    LaunchedEffect(reduce) {
+        // Bound the lifetime of the touch-blocking overlay even if animation frames stall.
+        if (!reduce) kotlinx.coroutines.withTimeoutOrNull(2500L) {
+            clock.animateTo(DURATION_MS / 1000f, tween(DURATION_MS, easing = LinearEasing))
         }
         finish()
     }
-
-    fun skip() {
-        if (skipping || finished) return
-        skipping = true
-        scope.launch {
-            if (reduceMotion) { time.snapTo(DURATION); finish(); return@launch }
-            val from = maxOf(time.value, REVEAL)
-            time.snapTo(from)
-            time.animateTo(DURATION, tween(((DURATION - from) * 1000).toInt().coerceAtLeast(1), easing = LinearEasing))
-            finish()
-        }
-    }
-
+    if (finished || reduce) return
+    val landing = LocalSplashFab.current
+    val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
-    val letterStyle = TextStyle(fontFamily = com.bytelog.app.ui.theme.SaltDisplay, color = Cream, fontSize = 64.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
-    val tagStyle = TextStyle(color = Lilac.copy(alpha = 0.8f), fontSize = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp)
-    val letters = remember(measurer) { "Salt".map { measurer.measure(it.toString(), letterStyle) } }
-    val tagline = remember(measurer) { measurer.measure("a pinch of tracking", tagStyle) }
-
-    Canvas(
-        Modifier.fillMaxSize()
-            .pointerInput(Unit) { detectTapGestures { skip() } }
-            .semantics { contentDescription = "${com.bytelog.app.Brand.APP}. Tap to skip" }
+    // The wordmark is artwork in the same 800-unit coordinate system as the illustration.
+    val textSize = with(LocalDensity.current) { 178f.toSp() }
+    val letters = remember(measurer, textSize) {
+        val style = TextStyle(fontFamily = SaltDisplay, fontWeight = FontWeight.ExtraBold, fontSize = textSize)
+        "Salt".map { measurer.measure(it.toString(), style) }
+    }
+    Canvas(Modifier.fillMaxSize()
+        .semantics { contentDescription = "${Brand.APP}. Tap to skip" }
+        .clickable(remember { MutableInteractionSource() }, indication = null, onClick = ::finish)
     ) {
-        val t = time.value
-        val dp = density
-        val cx = size.width / 2f
-        val cy = size.height * 0.47f
+        val t = clock.value
+        val unit = min(size.width / 800f, size.height / 860f)
+        if (unit <= 0f) return@Canvas
+        val origin = center - Offset(400f, 860f) * unit
+        val revealCenter = origin + Offset(648f, 930f) * unit
+        val radius = hypot(max(revealCenter.x, size.width - revealCenter.x),
+            max(revealCenter.y, size.height - revealCenter.y)) * ease((t - REVEAL) / 0.50f)
+        val opening = Path().apply { if (radius > 0) addOval(Rect(revealCenter, radius)) }
+        clipPath(opening, ClipOp.Difference) {
+            drawRect(Brush.radialGradient(listOf(Color(0xFF2B1D41), Color(0xFF110D1A)), center, size.maxDimension * 0.54f))
+            withTransform({ translate(origin.x, origin.y); scale(unit, unit, Offset.Zero) }) {
+                if (t < 0.56f) drawShaker(t)
+                drawWordmark(t, letters)
+            }
+        }
+        val target = landing?.value?.takeIf { it.isAttached }?.boundsInRoot()?.takeUnless { it.isEmpty }
+        val end = target?.let { (it.center - origin) / unit }
+        withTransform({ translate(origin.x, origin.y); scale(unit, unit, Offset.Zero) }) {
+            drawCrystal(t, end, target?.width?.div(2.18f * unit) ?: 0f, colors.primary, colors.onPrimary)
+        }
+    }
+}
 
-        // ----- backdrop: plum, with two soft lavender glows breathing -----
-        drawRect(Brush.verticalGradient(listOf(PlumTop, PlumBottom)))
-        val breathe = if (reduceMotion) 0f else sin(t * 2.4f) * 0.08f
-        glow(Lavender.copy(alpha = 0.22f), Offset(cx - 120f * dp, cy - 220f * dp), 260f * dp * (1f + breathe))
-        glow(Color(0x33FF8FB8), Offset(cx + 140f * dp, cy + 260f * dp), 240f * dp * (1f - breathe))
+private fun DrawScope.drawShaker(t: Float) {
+    val exit = ease((t - 0.34f) / 0.22f)
+    val pop = springAt(t, 13f, 25f)
+    val s = 0.42f * pop * (1f - exit * 0.3f)
+    if (s <= 0f) return
+    val edge = Purple.copy(alpha = 1f - exit)
+    val ink = Color(0xFF38274E).copy(alpha = 1f - exit)
+    val leaf = Mint.copy(alpha = 1f - exit)
+    val angle = 31f + 18f * exp(-((t - 0.18f) / 0.048f).pow(2)) - 7f * exp(-((t - 0.255f) / 0.055f).pow(2))
+    withTransform({
+        translate(462f, 694f - 75f * exit + 35f * (1f - pop))
+        rotate(angle, Offset.Zero)
+        scale(s, s, Offset.Zero)
+    }) {
+        drawRoundRect(ink, Offset(-126f, -229f), Size(252f, 313f), CornerRadius(65f))
+        drawRoundRect(edge, Offset(-126f, -229f), Size(252f, 313f), CornerRadius(65f), style = Stroke(18f))
+        drawRoundRect(ink, Offset(-102f, 78f), Size(204f, 44f), CornerRadius(14f))
+        drawRoundRect(edge, Offset(-102f, 78f), Size(204f, 44f), CornerRadius(14f), style = Stroke(16f))
+        drawRoundRect(edge, Offset(-137f, 112f), Size(274f, 98f), CornerRadius(43f))
+        for (i in -1..1) drawCircle(ink, 12f, Offset(62f * i, 161f))
+        drawLine(edge, Offset(-91f, -139f), Offset(-91f, -30f), 9f, StrokeCap.Round)
+        drawPath(Path().apply {
+            moveTo(-26f, -54f)
+            cubicTo(-82f, -124f, 6f, -145f, 40f, -156f)
+            cubicTo(54f, -100f, 39f, -42f, -14f, -54f)
+            lineTo(20f, -120f)
+            close()
+        }, leaf)
+        drawLine(leaf, Offset(-27f, -36f), Offset(0f, -91f), 9f, StrokeCap.Round)
+    }
+}
 
-        // ----- the word: each letter tumbles from the cap and lands with a bounce -----
-        val widths = letters.map { it.size.width.toFloat() }
-        val total = widths.sum() - 3f * 2f * dp
-        val baseline = cy + 46f * dp
-        var x = cx - total / 2f
+private fun wave(t: Float, x: Float): Float {
+    val dt = t - 0.48f
+    val sag = if (dt < 0f) 0f else 59f * exp(-9f * dt) * sin(32f * dt)
+    val ripple = sin(x * 4 * PI_F - 14 * t) * (5 + 14 * exp(-6 * abs(dt)))
+    return 958f + (sag + ripple) * cos(PI_F * x / 2).pow(2)
+}
 
-        // Where the shaker is and how it's turned, for the cap the salt comes out of
-        val drop = -(1f - (t / 0.32f).coerceIn(0f, 1f).let { it * it })  // falling in, speeding up
-        val landSquash = kf(t, 0.30f to 0f, 0.34f to 1f, 0.44f to -0.45f, 0.52f to 0.15f, 0.58f to 0f)
-        val hop = kf(t, 1.62f to 0f, 1.74f to -26f, 1.86f to 0f, 1.92f to 0f) * dp
-        val endSquash = kf(t, 1.84f to 0f, 1.87f to 0.7f, 1.95f to -0.3f, 2.02f to 0f)
-        val shakeX = kf(t, 0.58f to 0f, 0.78f to 70f, 1.6f to 70f, 1.85f to 0f) * dp
-        val shakeY = kf(t, 0.58f to 0f, 0.78f to -40f, 1.6f to -40f, 1.85f to 0f) * dp
-        val wobble = if (t in 0.8f..1.58f) sin((t - 0.8f) / 0.26f * 2f * PI.toFloat()) * 14f else 0f
-        val tilt = kf(t, 0.58f to 0f, 0.8f to -138f, 1.58f to -138f, 1.84f to 0f) + wobble
-        val restY = cy - 96f * dp
-        val sx0 = cx + shakeX
-        val sy0 = restY + shakeY + drop * (restY + 140f * dp) + hop
-        val scaleS = 0.82f
-        val capLocal = Offset(0f, -76f * dp * scaleS)
-        // The cap while pouring (tilted -138°, shifted up and right), where the salt and letters come from
-        val pour = -138f * PI.toFloat() / 180f
-        val pourCap = Offset(cx + 70f * dp - capLocal.y * sin(pour), restY - 40f * dp + capLocal.y * cos(pour))
-
-        letters.forEachIndexed { i, layout ->
-            val w = widths[i]
-            val slot = Offset(x + w / 2f, baseline)
-            x += w - 2f * dp
-            val start = 0.92f + i * 0.17f
-            val p = ((t - start) / 0.24f).coerceIn(0f, 1f)
-            if (t < start && !reduceMotion) return@forEachIndexed
-            // a little arc from the cap to its place, falling faster as it goes
-            val from = pourCap
-            val px = from.x + (slot.x - from.x) * p
-            val py = from.y + (slot.y - from.y) * p * p - sin(p * PI.toFloat()) * 40f * dp
-            val land = start + 0.24f
-            val bounce = kf(t, land to 0f, land + 0.08f to -16f, land + 0.16f to 0f, land + 0.21f to -4f, land + 0.26f to 0f) * dp
-            val sq = kf(t, land - 0.01f to 0f, land + 0.02f to 1f, land + 0.1f to -0.4f, land + 0.18f to 0f)
-            val popIn = kf(t, start to 0.3f, land to 1f)
-            val spin = (1f - p) * (if (i % 2 == 0) -160f else 140f)
-            val pos = if (reduceMotion) slot else Offset(px, py + bounce)
+private fun DrawScope.drawWordmark(t: Float, letters: List<TextLayoutResult>) {
+    val reach = ease((t - 0.035f) / 0.25f)
+    if (reach > 0f) {
+        val path = Path()
+        for (i in -70..70) {
+            val x = reach * i / 70
+            if (i == -70) path.moveTo(400 + 214 * x, wave(t, x))
+            else path.lineTo(400 + 214 * x, wave(t, x))
+        }
+        drawPath(path, lerp(Purple, Mint, ease((t - 0.48f) / 0.21f)), style = Stroke(12f, cap = StrokeCap.Round))
+    }
+    letters.forEachIndexed { i, letter ->
+        val dt = t - 0.56f - 0.035f * i
+        if (dt > 0f) {
+            val rest = 1f - springAt(dt, 12f, 26f)
             withTransform({
-                rotate(if (reduceMotion) 0f else spin, pos)
-                scale(popIn * (1f + 0.18f * sq), popIn * (1f - 0.22f * sq), pos)
+                translate(LettersX[i], 840 + rest * 79)
+                rotate((8 - 5 * i) * rest, Offset.Zero)
+                scale(1f - 0.08f * rest, 1f - 0.4f * rest, Offset.Zero)
             }) {
-                drawText(layout, topLeft = Offset(pos.x - w / 2f, pos.y - layout.firstBaseline))
-            }
-            // a sprout on the t once everything has landed
-            if (i == 3) {
-                val grow = kf(t, 1.78f to 0f, 2.0f to 1f)
-                if (grow > 0f) sprout(Offset(slot.x + 3f * dp, slot.y - layout.firstBaseline + 12f * dp), grow, dp)
+                drawText(letter, Cream.copy(alpha = ease(dt / 0.075f)), Offset(-letter.size.width / 2f, 64f - letter.firstBaseline))
             }
         }
+    }
+    Glints.forEachIndexed { i, pos ->
+        val p = ((t - 0.55f - i * 0.023f) / 0.53f).coerceIn(0f, 1f)
+        val r = (if (i < 2) 18f else 10f) * sin(PI_F * p)
+        if (r > 0f) translate(pos.x, pos.y + 78f * (1 - p).pow(2)) {
+            drawPath(Path().apply {
+                moveTo(0f, -r); quadraticBezierTo(0f, 0f, r, 0f); quadraticBezierTo(0f, 0f, 0f, r)
+                quadraticBezierTo(0f, 0f, -r, 0f); quadraticBezierTo(0f, 0f, 0f, -r)
+            }, if (i % 2 == 0) Purple else Mint)
+        }
+    }
+    val p = (t - 0.505f) / 0.44f
+    if (p in 0f..1f) for (i in 0..3) {
+        val x = 400 + (if (i % 2 == 0) 1 else -1) * (90 + i * 26) * p
+        val y = 964 - (55 + i * 19) * 4 * p * (1 - p)
+        val r = (5 + i % 3) * sin(PI_F * p)
+        if (r > 0f) drawRoundRect(if (i % 3 == 0) Cream else Purple, Offset(x - r, y - r), Size(2*r, 2*r), CornerRadius(2f))
+    }
+}
 
-        // ----- salt and leaves sprayed by each shake, bouncing on the word's line -----
-        if (!reduceMotion) FLAKES.forEach { f ->
-            val age = t - f.born
-            if (age <= 0f || age > 0.95f) return@forEach
-            val pos = fall(pourCap, f, age, baseline + 4f * dp, dp)
-            val alpha = kf(age, 0f to 1f, 0.6f to 1f, 0.95f to 0f)
-            if (f.leaf) {
-                rotate(f.spin * age, pos) { leaf(pos, 5f * dp, Lavender.copy(alpha = alpha), 0f) }
-            } else {
-                drawCircle(Grain.copy(alpha = alpha), f.size * dp, pos)
+private fun DrawScope.drawCrystal(t: Float, end: Offset?, endRadius: Float, accent: Color, ink: Color) {
+    if (t <= 0.205f) return
+    val pos: Offset
+    val radius: Float
+    val turns: Float
+    when {
+        t < 0.48f -> {
+            val p = (t - 0.205f) / 0.275f
+            pos = Offset(381 + 19 * p, 758 + 176 * p * p)
+            radius = 25 * ease(p * 3.5f)
+            turns = p * 0.76f
+        }
+        t < 0.585f -> {
+            pos = Offset(400f, wave(t, 0f) - 25)
+            radius = 25f
+            turns = 0.76f
+        }
+        t < REVEAL -> {
+            val p = (t - 0.585f) / (REVEAL - 0.585f)
+            pos = Offset(400 + 248 * (1 - (1 - p).pow(3)), 930 - 247 * 4 * p * (1 - p))
+            radius = 25 + 10 * sin(PI_F * p)
+            turns = 0.76f + 1.5f * p
+        }
+        else -> {
+            // Shortcuts can open a screen without an add button. Let the grain dissolve there.
+            if (end == null) {
+                drawCircle(Cream, 25 * (1 - ease((t - REVEAL) / 0.10f)), Offset(648f, 930f))
+                return
             }
-        }
-
-        // ----- the shaker -----
-        withTransform({
-            translate(sx0, sy0)
-            // squash on landings, from its base
-            val sq = landSquash + endSquash
-            // shrinks into the reveal's circle as it opens
-            val gone = 1f - kf(t, REVEAL to 0f, REVEAL + 0.2f to 1f)
-            scale(gone, gone, Offset.Zero)
-            scale(scaleS * (1f + 0.16f * sq), scaleS * (1f - 0.2f * sq), Offset(0f, 70f * dp))
-            rotate(tilt, Offset.Zero)
-        }) { shaker(dp, t) }
-
-        // ----- tagline -----
-        val tag = kf(t, 1.75f to 0f, 2.0f to 1f)
-        if (tag > 0f) {
-            drawText(tagline, topLeft = Offset(cx - tagline.size.width / 2f, baseline + 34f * dp + (1f - tag) * 12f * dp), alpha = tag)
-        }
-
-        // ----- the reveal: a circle opens from the shaker onto the app -----
-        val reveal = kf(t, REVEAL to 0f, DURATION to 1f)
-        if (reveal > 0f) {
-            val center = Offset(sx0, sy0)
-            val far = hypot(maxOf(center.x, size.width - center.x), maxOf(center.y, size.height - center.y))
-            val r = far * 1.05f * reveal
-            drawCircle(Lavender.copy(alpha = 0.5f * (1f - reveal)), r + 14f * dp, center)
-            drawCircle(appBackground, r, center)
+            val dt = t - REVEAL
+            val p = ease(dt / 0.36f)
+            val settle = (dt - 0.36f).coerceAtLeast(0f)
+            val hop = sin(31 * settle) * exp(-14 * settle)
+            pos = Offset(648f, 930f) * (1 - p) + end * p + Offset(24f, -94f) * sin(PI_F * p) - Offset(0f, 18f * hop)
+            radius = 25 + (endRadius - 25) * springAt(dt, 12f, 26f) + 6 * hop
+            turns = 2.26f + 0.74f * p
         }
     }
-}
-
-/** Where a flake is [age] seconds after leaving the cap: thrown, pulled down, bouncing (losing most of it) on [floor]. */
-private fun fall(from: Offset, f: Flake, age: Float, floor: Float, dp: Float): Offset {
-    val g = 1900f * dp
-    var px = from.x; var py = from.y
-    var vx = f.vx * dp; var vy = f.vy * dp
-    var left = age
-    val step = 1f / 120f
-    while (left > 0f) {
-        val d = minOf(step, left)
-        vy += g * d; px += vx * d; py += vy * d
-        if (py > floor && vy > 0f) { py = floor; vy = -vy * 0.38f; vx *= 0.7f }
-        left -= d
-    }
-    return Offset(px, py)
-}
-
-private fun DrawScope.glow(color: Color, center: Offset, radius: Float) {
-    drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), center, radius), radius, center)
-}
-
-/** A leaf: a pointed oval along [angle] degrees. */
-private fun DrawScope.leaf(at: Offset, length: Float, color: Color, angle: Float) {
-    val path = Path().apply {
-        moveTo(at.x - length, at.y)
-        quadraticTo(at.x, at.y - length * 0.75f, at.x + length, at.y)
-        quadraticTo(at.x, at.y + length * 0.75f, at.x - length, at.y)
-        close()
-    }
-    rotate(angle, at) { drawPath(path, color) }
-}
-
-/** A little stem with two leaves, grown [grow] of the way. */
-private fun DrawScope.sprout(base: Offset, grow: Float, dp: Float) {
-    val top = Offset(base.x + 4f * dp * grow, base.y - 22f * dp * grow)
-    drawLine(Lavender, base, top, strokeWidth = 2.5f * dp)
-    val l = kf(grow, 0.3f to 0f, 1f to 1f)
-    if (l > 0f) {
-        leaf(Offset(top.x - 6f * dp * l, top.y + 3f * dp), 7f * dp * l, Lavender, -30f)
-        leaf(Offset(top.x + 7f * dp * l, top.y - 1f * dp), 8f * dp * l, Lilac, 25f)
-    }
-}
-
-/** The shaker, centred on its middle, 150 dp tall: a glass body with a vine inside and a domed, holed cap. */
-private fun DrawScope.shaker(dp: Float, t: Float) {
-    fun r(l: Float, tp: Float, rt: Float, b: Float) = Rect(l * dp, tp * dp, rt * dp, b * dp)
-    // soft shadow-glow
-    drawCircle(Brush.radialGradient(listOf(Lavender.copy(alpha = 0.25f), Color.Transparent), Offset(0f, 10f * dp), 110f * dp), 110f * dp, Offset(0f, 10f * dp))
-    // glass body
-    val body = r(-40f, -42f, 40f, 72f)
-    drawRoundRect(Lavender.copy(alpha = 0.16f), body.topLeft, body.size, CornerRadius(24f * dp))
-    // the vine inside, swaying
-    val sway = sin(t * 6f) * 3f
-    val stem = Path().apply {
-        moveTo(0f, 64f * dp)
-        cubicTo(-14f * dp, 36f * dp, (14f + sway) * dp, 6f * dp, (2f + sway) * dp, -30f * dp)
-    }
-    drawPath(stem, Lavender, style = Stroke(3.5f * dp))
-    leaf(Offset(-12f * dp, 38f * dp), 11f * dp, Lavender, -35f)
-    leaf(Offset(12f * dp, 18f * dp), 11f * dp, Lilac, 30f)
-    leaf(Offset((-8f + sway) * dp, -6f * dp), 10f * dp, Lavender, -40f)
-    leaf(Offset((10f + sway) * dp, -24f * dp), 9f * dp, Lilac, 35f)
-    drawRoundRect(Lavender, body.topLeft, body.size, CornerRadius(24f * dp), style = Stroke(4.5f * dp))
-    // a glint
-    drawLine(Color.White.copy(alpha = 0.55f), Offset(-28f * dp, -22f * dp), Offset(-28f * dp, 30f * dp), strokeWidth = 4f * dp,
-        cap = androidx.compose.ui.graphics.StrokeCap.Round)
-    // collar and domed cap
-    val collar = r(-36f, -56f, 36f, -40f)
-    drawRoundRect(Lavender, collar.topLeft, collar.size, CornerRadius(6f * dp))
-    val dome = r(-32f, -78f, 32f, -52f)
-    drawRoundRect(Lilac, dome.topLeft, dome.size, CornerRadius(16f * dp, 16f * dp))
-    listOf(-16f to -68f, 0f to -71f, 16f to -68f, -8f to -61f, 8f to -61f).forEach { (hx, hy) ->
-        drawCircle(PlumBottom, 2.8f * dp, Offset(hx * dp, hy * dp))
+    val f = ease((t - 1.09f) / 0.14f)
+    val radii = FloatArray(Grain.size) { Grain[it] * (1 - f) + Flower[it] * f }
+    rotate(turns * 180, pos) {
+        drawPath(blobPath(radii, 0f, radius, pos), lerp(Cream, accent, f))
+        if (f < 0.35f) {
+            drawLine(Purple, pos + Offset(-0.4f, 0.1f) * radius, pos - Offset(0.2f, 0.4f) * radius, radius * 0.18f, StrokeCap.Round)
+        } else {
+            val arm = radius * 0.39f * ease((f - 0.35f) / 0.65f)
+            drawLine(ink, pos - Offset(arm, 0f), pos + Offset(arm, 0f), radius * 0.1f)
+            drawLine(ink, pos - Offset(0f, arm), pos + Offset(0f, arm), radius * 0.1f)
+        }
     }
 }

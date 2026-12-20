@@ -2,6 +2,15 @@ package com.bytelog.app.ui
 
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.LayoutCoordinates
+import com.bytelog.app.ui.diary.DiaryFabMenu
+import com.bytelog.app.ui.splash.LocalSplashFab
+import com.bytelog.app.ui.theme.LocalReduceMotion
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
@@ -18,7 +27,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** The Salt splash plays through (the shaker lands, shakes out the word, hops, opens onto the app) and a tap skips it. */
+/** The last grain reveals the app, with a tap or reduced motion bypassing the sequence. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi")
@@ -41,8 +50,8 @@ class SplashScreenTest {
         compose.setContent { ByteLogTheme(darkTheme = false, dynamicColor = false) { AnimatedSplashScreen(onSplashFinished = { finished = true }) } }
         compose.onNodeWithContentDescription(com.bytelog.app.Brand.APP, substring = true).assertExists()
         var t = 0L
-        val frames = listOf(150L to "1_drop", 360L to "2_land", 700L to "3_tip", 1000L to "4_shake", 1250L to "5_letters",
-            1500L to "6_letters", 1760L to "7_hop", 2100L to "8_done", 2350L to "9_reveal")
+        val frames = listOf(192L to "shaker", 416L to "grain", 544L to "impact", 800L to "word",
+            1056L to "hop", 1296L to "reveal", 1552L to "landing")
         for ((at, name) in frames) {
             compose.mainClock.advanceTimeBy(at - t); t = at
             compose.waitForIdle()
@@ -55,7 +64,7 @@ class SplashScreenTest {
     }
 
     @Test
-    fun tapSkipsToTheReveal() {
+    fun tapSkipsTheAnimation() {
         var finished = false
         compose.mainClock.autoAdvance = false
         compose.setContent { ByteLogTheme(darkTheme = false, dynamicColor = false) { AnimatedSplashScreen(onSplashFinished = { finished = true }) } }
@@ -64,5 +73,46 @@ class SplashScreenTest {
         compose.mainClock.advanceTimeBy(600)
         compose.waitForIdle()
         assertTrue("a tap skips the rest", finished)
+    }
+
+    @Test
+    fun reducedMotionHandsOverImmediately() {
+        var completions = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                AnimatedSplashScreen { completions++ }
+            }
+        }
+        compose.mainClock.advanceTimeBy(32)
+        compose.waitForIdle()
+        assertEquals(1, completions)
+    }
+
+    @Test
+    fun landsOnTheRealButtonAndReleasesIt() {
+        val target = mutableStateOf<LayoutCoordinates?>(null)
+        val showing = mutableStateOf(true)
+        var opened = false
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            ByteLogTheme(darkTheme = true, dynamicColor = false) {
+                CompositionLocalProvider(LocalSplashFab provides if (showing.value) target else null) {
+                    Box {
+                        DiaryFabMenu(false, { opened = it }, emptyList())
+                        if (showing.value) AnimatedSplashScreen { showing.value = false }
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1504)
+        compose.waitForIdle()
+        assertTrue(target.value?.isAttached == true)
+        shot("splash_button")
+        compose.mainClock.advanceTimeBy(320)
+        compose.waitForIdle()
+        assertFalse(showing.value)
+        compose.onNodeWithContentDescription("Add food").performClick()
+        assertTrue(opened)
     }
 }

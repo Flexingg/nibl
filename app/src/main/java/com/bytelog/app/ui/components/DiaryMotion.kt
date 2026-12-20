@@ -89,7 +89,7 @@ private const val HEADER_DAMPING = 0.58f
 private const val HEADER_STIFFNESS = 420f
 
 /** Springy settle used by bars, rings and counters. */
-fun <T> bouncySpec(damping: Float = 0.34f, stiffness: Float = 390f) = spring<T>(dampingRatio = damping, stiffness = stiffness)
+fun <T> bouncySpec(damping: Float = 0.6f, stiffness: Float = Spring.StiffnessLow) = spring<T>(dampingRatio = damping, stiffness = stiffness)
 
 /** A bar or ring value that springs to its target (snaps when motion is reduced). */
 @Composable
@@ -138,13 +138,13 @@ fun Modifier.popIn(key: Any, seen: MutableSet<Any>, delayMillis: Long = 0L): Mod
         if (progress.value < 1f) {
             seen += key
             if (delayMillis > 0) kotlinx.coroutines.delay(delayMillis)
-            progress.animateTo(1f, spring(dampingRatio = 0.34f, stiffness = 390f))
+            progress.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 420f))
         }
     }
     return graphicsLayer {
         val p = progress.value
-        translationY = (1f - p) * 28.dp.toPx()
-        val s = 0.84f + 0.16f * p
+        translationY = (1f - p) * 18.dp.toPx()
+        val s = 0.92f + 0.08f * p
         scaleX = s; scaleY = s
     }
 }
