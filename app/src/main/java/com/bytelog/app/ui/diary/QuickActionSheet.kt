@@ -50,7 +50,7 @@ internal fun QuickActionSheet(items: List<FabMenuItem>, dismiss: () -> Unit) {
                         }
                         Surface(
                             onClick = { dismiss(); item.onClick() },
-                            modifier = Modifier.weight(1f).popIn(item.action, shown, primary.indexOf(item) * 35L).pressBounce(0.93f)
+                            modifier = Modifier.weight(1f).popIn(item.action, shown, 105L + primary.indexOf(item) * 55L).pressBounce(0.93f)
                                 .saltPanel(accent, featured = true, motif = cardMotif(item.action.key)),
                             color = Color.Transparent, contentColor = colors.onSurface,
                             shape = MaterialTheme.shapes.extraLarge
@@ -69,7 +69,7 @@ internal fun QuickActionSheet(items: List<FabMenuItem>, dismiss: () -> Unit) {
                     }
                 }
             }
-            Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+            Surface(modifier = Modifier.popIn("rows", shown, 310L), shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
                 Column {
                     secondary.forEachIndexed { i, item ->
                         if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), color = colors.outlineVariant)

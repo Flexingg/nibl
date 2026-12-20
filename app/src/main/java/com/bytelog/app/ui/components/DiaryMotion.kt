@@ -89,7 +89,7 @@ private const val HEADER_DAMPING = 0.58f
 private const val HEADER_STIFFNESS = 420f
 
 /** Springy settle used by bars, rings and counters. */
-fun <T> bouncySpec(damping: Float = 0.6f, stiffness: Float = Spring.StiffnessLow) = spring<T>(dampingRatio = damping, stiffness = stiffness)
+fun <T> bouncySpec(damping: Float = 0.34f, stiffness: Float = 390f) = spring<T>(dampingRatio = damping, stiffness = stiffness)
 
 /** A bar or ring value that springs to its target (snaps when motion is reduced). */
 @Composable
@@ -101,24 +101,32 @@ fun animateBouncy(target: Float, label: String = "bouncy"): Float {
 
 /** Squashes slightly while pressed and springs back. Observes touches without consuming them. */
 fun Modifier.pressBounce(scaleDown: Float = 0.955f): Modifier = composed {
-    val reduce = LocalReduceMotion.current
-    var pressed by remember { mutableStateOf(false) }
-    // Living Flow feedback: compress quickly on press, rebound with one small overshoot on release
-    val scale by animateFloatAsState(
-        if (pressed && !reduce) scaleDown else 1f,
-        if (pressed) com.bytelog.app.ui.theme.FluidMotion.press() else com.bytelog.app.ui.theme.FluidMotion.release(),
-        label = "press"
-    )
-    this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
-        .pointerInput(Unit) {
+    if (LocalReduceMotion.current) return@composed this
+    val pressure = remember { Animatable(0f) }
+    // Keep the hit target still. Tiny controls can travel further than full-width cards.
+    this.pointerInput(Unit) {
+        kotlinx.coroutines.coroutineScope {
+            var motion: kotlinx.coroutines.Job? = null
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
-                pressed = true
-                waitForUpOrCancellation()
-                pressed = false
+                motion?.cancel()
+                motion = launch { pressure.animateTo(1f, com.bytelog.app.ui.theme.FluidMotion.press()) }
+                val released = waitForUpOrCancellation() != null
+                motion?.cancel()
+                motion = launch {
+                    // Fast taps still get a visible impulse. Scroll cancellation settles quietly.
+                    if (released && pressure.value < 0.55f) pressure.snapTo(0.55f)
+                    pressure.animateTo(0f, if (released) com.bytelog.app.ui.theme.FluidMotion.release()
+                        else spring(dampingRatio = 1f, stiffness = 800f))
+                }
             }
         }
+    }.graphicsLayer {
+        val amount = (1f - scaleDown) * pressure.value
+        scaleX = 1f - amount * 1.65f
+        scaleY = 1f - amount * 2.1f
+        translationY = amount * 29.dp.toPx()
+    }
 }
 
 /** List rows pop up a little the first time they appear (once per key), overshooting like the header does. */
@@ -130,13 +138,13 @@ fun Modifier.popIn(key: Any, seen: MutableSet<Any>, delayMillis: Long = 0L): Mod
         if (progress.value < 1f) {
             seen += key
             if (delayMillis > 0) kotlinx.coroutines.delay(delayMillis)
-            progress.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 420f))
+            progress.animateTo(1f, spring(dampingRatio = 0.34f, stiffness = 390f))
         }
     }
     return graphicsLayer {
         val p = progress.value
-        translationY = (1f - p) * 18.dp.toPx()
-        val s = 0.92f + 0.08f * p
+        translationY = (1f - p) * 28.dp.toPx()
+        val s = 0.84f + 0.16f * p
         scaleX = s; scaleY = s
     }
 }

@@ -130,11 +130,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // Expressive spring tokens
-private const val FAST_DAMPING = 0.6f
-private const val FAST_STIFFNESS = 800f
+private const val FAST_DAMPING = 0.38f
+private const val FAST_STIFFNESS = 600f
 
 private fun <T> fastSpatial() = spring<T>(dampingRatio = FAST_DAMPING, stiffness = FAST_STIFFNESS)
-private fun <T> spatial() = spring<T>(dampingRatio = 0.6f, stiffness = 380f)
+private fun <T> spatial() = spring<T>(dampingRatio = 0.29f, stiffness = 420f)
 
 // ======================================================================
 // Calories (the shape flies between the card and its strip in the home header), water, weight
@@ -311,15 +311,29 @@ private fun WaterBadge(oz: Float, size: androidx.compose.ui.unit.Dp) {
     val x = LocalByteExtraColors.current
     var shape by remember { mutableStateOf(BlobShape.CIRCLE) }
     var last by remember { mutableFloatStateOf(oz) }
+    val reduce = LocalReduceMotion.current
+    val lift = remember { Animatable(0f) }
     LaunchedEffect(oz) {
         if (oz != last) {
             shape = if (oz > last) BlobShape.SUNNY12 else BlobShape.CLOVER4
             last = oz
-            kotlinx.coroutines.delay(420)
+            if (!reduce) {
+                launch {
+                    lift.snapTo(1f)
+                    lift.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = 380f))
+                }
+                kotlinx.coroutines.delay(420)
+            }
             shape = BlobShape.CIRCLE
         }
     }
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).graphicsLayer {
+        val t = if (reduce) 0f else lift.value
+        scaleX = 1f + t * 0.24f
+        scaleY = 1f + t * 0.34f
+        translationY = -8.dp.toPx() * t
+        rotationZ = -20f * t
+    }, contentAlignment = Alignment.Center) {
         MorphingBlob(shape, x.waterContainer, Modifier.fillMaxSize(), spinDegrees = 30f, fill = 0.95f)
         Icon(Icons.Default.WaterDrop, contentDescription = null, tint = x.water, modifier = Modifier.size(size * 0.45f))
     }
@@ -521,7 +535,8 @@ fun ConnectedButtonGroup(buttons: List<GroupButton>, modifier: Modifier = Modifi
             val pressed by source.collectIsPressedAsState()
             LaunchedEffect(pressed) { pressedIndex = if (pressed) i else if (pressedIndex == i) -1 else pressedIndex }
             val grow = when {
-                pressedIndex == i -> 1.3f
+                reduce -> 1f
+                pressedIndex == i -> 1.44f
                 pressedIndex >= 0 -> 0.85f
                 else -> 1f
             }
@@ -533,6 +548,7 @@ fun ConnectedButtonGroup(buttons: List<GroupButton>, modifier: Modifier = Modifi
                 Modifier
                     .weight(weight)
                     .fillMaxSize()
+                    .pressBounce(0.95f)
                     .clip(RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end))
                     .background(b.container)
                     .touchGlow()
@@ -740,7 +756,7 @@ fun DiaryFabMenu(
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 18.dp)
                 .size(60.dp)
-                .pressBounce(0.9f)
+                .pressBounce(0.84f)
                 .shadow(5.dp, FlowerShape)
                 .clip(FlowerShape)
                 .background(cs.primary)

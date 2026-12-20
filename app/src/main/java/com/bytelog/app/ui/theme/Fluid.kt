@@ -56,9 +56,9 @@ object FluidRadius {
 /** Spring motion. */
 object FluidMotion {
     /** Pressing down: quick, no wobble. */
-    fun <T> press(): AnimationSpec<T> = spring(dampingRatio = 0.8f, stiffness = 800f)
+    fun <T> press(): AnimationSpec<T> = spring(dampingRatio = 0.62f, stiffness = 1150f)
     /** Letting go: one visible overshoot, settles in about 400 ms. */
-    fun <T> release(): AnimationSpec<T> = spring(dampingRatio = 0.48f, stiffness = 520f)
+    fun <T> release(): AnimationSpec<T> = spring(dampingRatio = 0.29f, stiffness = 435f)
     /** Container changes: menus, sheets, a pill growing into a page. */
     fun <T> morph(): AnimationSpec<T> = spring(dampingRatio = 0.68f, stiffness = 380f)
     /** A list row gliding to a new place (the morph spring, for positions). */
