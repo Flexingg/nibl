@@ -121,7 +121,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.bytelog.app.data.local.model.DailySummary
+import com.bytelog.app.ui.components.bounceLayer
 import com.bytelog.app.ui.components.pressBounce
+import com.bytelog.app.ui.splash.LocalSplashFab
 import com.bytelog.app.ui.splash.splashLanding
 import com.bytelog.app.ui.theme.LocalByteExtraColors
 import com.bytelog.app.ui.theme.LocalReduceMotion
@@ -734,8 +736,23 @@ fun DiaryFabMenu(
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val reduce = LocalReduceMotion.current
     val spec = if (reduce) spring<Float>(stiffness = 10_000f) else spatial()
+    // A tap during the final bounce requests the menu immediately, but the modal window
+    // should only take focus after the splash has handed the dashboard back to the app.
+    val launching = LocalSplashFab.current != null
+    var pressed by remember { mutableStateOf(false) }
+    val pressure = remember { Animatable(0f) }
+    LaunchedEffect(pressed, expanded, reduce) {
+        when {
+            reduce -> pressure.snapTo(0f)
+            pressed -> pressure.animateTo(1f, com.bytelog.app.ui.theme.FluidMotion.press())
+            else -> {
+                if (expanded && pressure.value < 0.55f) pressure.snapTo(0.55f)
+                pressure.animateTo(0f, com.bytelog.app.ui.theme.FluidMotion.release())
+            }
+        }
+    }
     Box(modifier.fillMaxSize()) {
-        if (expanded) QuickActionSheet(items) { onExpandedChange(false) }
+        if (expanded && !launching) QuickActionSheet(items) { onExpandedChange(false) }
         val open by animateFloatAsState(if (expanded) 1f else 0f, spec, label = "fab")
         // The add button: tap opens the menu, hold opens on-device voice logging with Balaam's Donkey
         Box(
@@ -744,20 +761,21 @@ fun DiaryFabMenu(
                 .padding(end = 16.dp, bottom = 18.dp)
                 .size(60.dp)
                 .splashLanding()
-                .pressBounce(0.84f)
-                .shadow(5.dp, FlowerShape)
-                .clip(FlowerShape)
-                .background(cs.primary)
                 .pointerInput(expanded, onLongPress != null) {
                     var held = false
                     detectTapGestures(
                         onPress = {
                             held = false
-                            tryAwaitRelease()
-                            // Lifted (or the touch moved to another window): a hold ends here
-                            if (held) { held = false; onLongPressEnd?.invoke() }
+                            pressed = true
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                pressed = false
+                                if (held) { held = false; onLongPressEnd?.invoke() }
+                            }
                         },
-                        onTap = { onExpandedChange(!expanded) },
+                        // A second tap before the modal appears must not cancel the queued open.
+                        onTap = { if (!expanded) onExpandedChange(true) },
                         onLongPress = if (onLongPress == null) null else { _ ->
                             held = true
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -766,6 +784,11 @@ fun DiaryFabMenu(
                         },
                     )
                 }
+                // One detector owns tap, hold and press feedback. Its hit area stays still.
+                .bounceLayer(0.84f) { pressure.value }
+                .shadow(5.dp, FlowerShape)
+                .clip(FlowerShape)
+                .background(cs.primary)
                 .semantics { role = androidx.compose.ui.semantics.Role.Button; onClick { onExpandedChange(!expanded); true } }
                 .semantics { contentDescription = if (expanded) "Close menu" else "Add food" },
             contentAlignment = Alignment.Center

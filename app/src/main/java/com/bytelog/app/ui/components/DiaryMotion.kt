@@ -121,12 +121,15 @@ fun Modifier.pressBounce(scaleDown: Float = 0.955f): Modifier = composed {
                 }
             }
         }
-    }.graphicsLayer {
-        val amount = (1f - scaleDown) * pressure.value
-        scaleX = 1f - amount * 1.65f
-        scaleY = 1f - amount * 2.1f
-        translationY = amount * 29.dp.toPx()
-    }
+    }.bounceLayer(scaleDown) { pressure.value }
+}
+
+/** Visual feedback only, for controls that already handle their own press lifecycle. */
+internal fun Modifier.bounceLayer(scaleDown: Float, pressure: () -> Float) = graphicsLayer {
+    val amount = (1f - scaleDown) * pressure()
+    scaleX = 1f - amount * 1.65f
+    scaleY = 1f - amount * 2.1f
+    translationY = amount * 29.dp.toPx()
 }
 
 /** List rows pop up a little the first time they appear (once per key), overshooting like the header does. */
