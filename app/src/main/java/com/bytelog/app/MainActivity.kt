@@ -37,6 +37,9 @@ import com.bytelog.app.ui.screens.FastSearchScreen
 import com.bytelog.app.ui.screens.SettingsScreen
 import com.bytelog.app.ui.screens.ChatScreen
 import com.bytelog.app.ui.splash.AnimatedSplashScreen
+import com.bytelog.app.ui.splash.LocalSplashFab
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.layout.LayoutCoordinates
 import com.bytelog.app.ui.theme.ByteLogTheme
 import com.bytelog.app.ui.theme.LocalReduceMotion
 import com.bytelog.app.ui.navigation.NavMotion
@@ -196,22 +199,25 @@ class MainActivity : ComponentActivity() {
                         return@Surface
                     }
 
-                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-                        androidx.compose.foundation.layout.Box(
-                            if (showAnimatedSplash) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()
-                        ) {
-                            ByteLogNavHost(
-                                app = app,
-                                foodRepo = foodRepo,
-                                settingsRepo = settingsRepo,
-                                sharedText = sharedText.value,
-                                onSharedTextConsumed = { sharedText.value = null },
-                                widgetDestination = widgetDestination.value,
-                                onWidgetDestinationConsumed = { widgetDestination.value = null }
-                            )
-                        }
-                        if (showAnimatedSplash) {
-                            AnimatedSplashScreen(onSplashFinished = { showAnimatedSplash = false })
+                    val landing = if (showAnimatedSplash) remember { mutableStateOf<LayoutCoordinates?>(null) } else null
+                    CompositionLocalProvider(LocalSplashFab provides landing) {
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                            androidx.compose.foundation.layout.Box(
+                                if (showAnimatedSplash) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()
+                            ) {
+                                ByteLogNavHost(
+                                    app = app,
+                                    foodRepo = foodRepo,
+                                    settingsRepo = settingsRepo,
+                                    sharedText = sharedText.value,
+                                    onSharedTextConsumed = { sharedText.value = null },
+                                    widgetDestination = widgetDestination.value,
+                                    onWidgetDestinationConsumed = { widgetDestination.value = null }
+                                )
+                            }
+                            if (showAnimatedSplash) {
+                                AnimatedSplashScreen(onSplashFinished = { showAnimatedSplash = false })
+                            }
                         }
                     }
                 }

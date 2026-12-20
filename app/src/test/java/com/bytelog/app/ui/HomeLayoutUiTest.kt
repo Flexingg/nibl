@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
@@ -140,6 +141,31 @@ class HomeLayoutUiTest {
                 DiaryScreen(diaryVm, recipesVm, onOpenReports = onOpenReports, onOpenRecipe = {}, onImportRecipe = {}, onNavigateToSearch = { _, _, _ -> }, onNavigateToBarcode = { _, _, _ -> }, onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})
             }
         }
+    }
+
+    @Test
+    fun firstTouchOpensShortcutsAfterLoadingDiaryUnderSplash() {
+        val target = mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null)
+        var showing by mutableStateOf(true)
+        compose.setContent {
+            ByteLogTheme(darkTheme = false) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.bytelog.app.ui.splash.LocalSplashFab provides if (showing) target else null
+                ) {
+                    androidx.compose.foundation.layout.Box {
+                        DiaryScreen(diaryVm, recipesVm, onOpenRecipe = {}, onImportRecipe = {},
+                            onNavigateToSearch = { _, _, _ -> }, onNavigateToBarcode = { _, _, _ -> },
+                            onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})
+                        if (showing) com.bytelog.app.ui.splash.AnimatedSplashScreen { showing = false }
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2000)
+        waitFor { compose.onAllNodesWithText("0-day streak").fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { assertTrue(!showing) }
+        compose.onNodeWithContentDescription("Add food").performTouchInput { click() }
+        waitFor { compose.onAllNodesWithText("Picture").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

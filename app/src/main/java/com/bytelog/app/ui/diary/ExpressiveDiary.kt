@@ -122,6 +122,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.bytelog.app.data.local.model.DailySummary
 import com.bytelog.app.ui.components.pressBounce
+import com.bytelog.app.ui.splash.splashLanding
 import com.bytelog.app.ui.theme.LocalByteExtraColors
 import com.bytelog.app.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.launch
@@ -130,8 +131,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // Expressive spring tokens
-private const val FAST_DAMPING = 0.38f
-private const val FAST_STIFFNESS = 600f
+private const val FAST_DAMPING = 0.6f
+private const val FAST_STIFFNESS = 800f
 
 private fun <T> fastSpatial() = spring<T>(dampingRatio = FAST_DAMPING, stiffness = FAST_STIFFNESS)
 private fun <T> spatial() = spring<T>(dampingRatio = 0.29f, stiffness = 420f)
@@ -311,29 +312,15 @@ private fun WaterBadge(oz: Float, size: androidx.compose.ui.unit.Dp) {
     val x = LocalByteExtraColors.current
     var shape by remember { mutableStateOf(BlobShape.CIRCLE) }
     var last by remember { mutableFloatStateOf(oz) }
-    val reduce = LocalReduceMotion.current
-    val lift = remember { Animatable(0f) }
     LaunchedEffect(oz) {
         if (oz != last) {
             shape = if (oz > last) BlobShape.SUNNY12 else BlobShape.CLOVER4
             last = oz
-            if (!reduce) {
-                launch {
-                    lift.snapTo(1f)
-                    lift.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = 380f))
-                }
-                kotlinx.coroutines.delay(420)
-            }
+            kotlinx.coroutines.delay(420)
             shape = BlobShape.CIRCLE
         }
     }
-    Box(Modifier.size(size).graphicsLayer {
-        val t = if (reduce) 0f else lift.value
-        scaleX = 1f + t * 0.24f
-        scaleY = 1f + t * 0.34f
-        translationY = -8.dp.toPx() * t
-        rotationZ = -20f * t
-    }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         MorphingBlob(shape, x.waterContainer, Modifier.fillMaxSize(), spinDegrees = 30f, fill = 0.95f)
         Icon(Icons.Default.WaterDrop, contentDescription = null, tint = x.water, modifier = Modifier.size(size * 0.45f))
     }
@@ -756,6 +743,7 @@ fun DiaryFabMenu(
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 18.dp)
                 .size(60.dp)
+                .splashLanding()
                 .pressBounce(0.84f)
                 .shadow(5.dp, FlowerShape)
                 .clip(FlowerShape)
