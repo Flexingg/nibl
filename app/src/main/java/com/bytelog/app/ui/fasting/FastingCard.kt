@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.fasting
 
+import com.bytelog.app.ui.diary.WavyLinearProgress
 import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,7 +89,6 @@ fun FastingCard(
         (FastingProtocol.fromCode(defaultProtocolCode).fastHours * 3_600_000L).toLong()
     }
     val rawProgress = if (isFasting && targetMs > 0L) (elapsedMs.toFloat() / targetMs.toFloat()).coerceIn(0f, 1f) else 0f
-    val animatedProgress = animateBouncy(rawProgress, "fasting_card_progress").coerceIn(0f, 1f)
     val percentage = (rawProgress * 100f).roundToInt()
 
     val zone = MetabolicZone.forElapsedMillis(elapsedMs)
@@ -202,22 +202,7 @@ fun FastingCard(
             }
         }
 
-        // Progress bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(ByteSurfaceVariantDark)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedProgress)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(accentColor)
-            )
-        }
+        WavyLinearProgress(rawProgress, accentColor, Modifier.fillMaxWidth())
 
         // Action row: Start/End Fast + Details
         Row(

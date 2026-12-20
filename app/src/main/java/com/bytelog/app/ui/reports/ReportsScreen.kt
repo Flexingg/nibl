@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.reports
 
+import com.bytelog.app.ui.components.pressBounce
+import com.bytelog.app.ui.theme.cardMotif
 import com.bytelog.app.ui.theme.FlowerShape
 import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.foundation.Canvas
@@ -295,7 +297,8 @@ internal fun ReportCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .saltPanel(accent, featured = onOpen != null)
+            .then(if (onOpen != null) Modifier.pressBounce(0.975f) else Modifier)
+            .saltPanel(accent, featured = onOpen != null, motif = cardMotif(title))
             .then(if (onOpen == null) Modifier else Modifier.clickable(onClick = onOpen))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -534,67 +537,20 @@ private fun WeightTdeeReportCard(data: WeightTdeeReportData) {
         title = "Weight & TDEE",
         subtitle = data.latestBodyFatPct?.let {
             String.format(Locale.US, "Body fat %.1f%% · %s", it, data.adaptiveTdee?.confidence ?: "")
-        } ?: (data.adaptiveTdee?.explanation ?: "Weight trend & expenditure"),
+        } ?: "7-day weight trend · ${data.weightUnit}",
         icon = Icons.AutoMirrored.Filled.ShowChart,
         accent = MacroCarbs
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatChip("Trend Δ", deltaText, MacroCarbs, Modifier.weight(1f))
+            StatChip("Trend change", deltaText, MacroCarbs, Modifier.weight(1f))
             StatChip("Rate", rateText, ByteCream, Modifier.weight(1f))
             StatChip("TDEE", tdeeText, extra.success, Modifier.weight(1f))
         }
 
         WeightStats(data)
-        val validWeights = data.points.mapNotNull { it.actualWeight }
-        if (validWeights.size >= 2) {
-            val minW = validWeights.min() - 1f
-            val maxW = validWeights.max() + 1f
-            val span = (maxW - minW).coerceAtLeast(2f)
-            val lineColor = MacroCarbs
-            val cardBg = ByteCardDark
-
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-            ) {
-                val count = data.points.size.coerceAtLeast(1)
-                val slotW = size.width / count
-                val pts = mutableListOf<Offset>()
-                data.points.forEachIndexed { idx, p ->
-                    val w = p.smoothedWeight ?: p.actualWeight
-                    if (w != null) {
-                        val x = slotW * idx + slotW / 2f
-                        val norm = ((w - minW) / span).coerceIn(0f, 1f)
-                        val y = size.height * 0.12f + (1f - norm) * (size.height * 0.76f)
-                        pts += Offset(x, y)
-                    }
-                }
-                if (pts.size >= 2) {
-                    val path = Path().apply {
-                        moveTo(pts.first().x, pts.first().y)
-                        for (i in 1 until pts.size) {
-                            val p0 = pts[i - 1]
-                            val p1 = pts[i]
-                            val midX = (p0.x + p1.x) / 2f
-                            cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
-                        }
-                    }
-                    drawPath(path, color = lineColor, style = Stroke(width = 4f, cap = StrokeCap.Round))
-                }
-                data.points.forEachIndexed { idx, p ->
-                    p.actualWeight?.let { w ->
-                        val x = slotW * idx + slotW / 2f
-                        val norm = ((w - minW) / span).coerceIn(0f, 1f)
-                        val y = size.height * 0.12f + (1f - norm) * (size.height * 0.76f)
-                        drawCircle(color = cardBg, radius = 6f, center = Offset(x, y))
-                        drawCircle(color = lineColor, radius = 4f, center = Offset(x, y))
-                    }
-                }
-            }
-            Text("Dots show weigh-ins. The line shows the 7-day smoothed trend.", color = ByteTextSecondary, fontSize = 12.sp)
-        } else if (validWeights.isNotEmpty()) {
-            Text("Log at least 2 weigh-ins to view your weight trend.", color = ByteTextSecondary, fontSize = 12.sp)
+        WeightPlot(data, detailed = true)
+        data.adaptiveTdee?.explanation?.takeIf { it.isNotBlank() }?.let {
+            Text(it, color = ByteTextSecondary, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

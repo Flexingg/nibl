@@ -11,9 +11,8 @@ import android.widget.RemoteViews
 import com.bytelog.app.ByteLogApplication
 import com.bytelog.app.MainActivity
 import com.bytelog.app.R
-import com.bytelog.app.ui.theme.DarkExtraColors
-import com.bytelog.app.ui.theme.LightExtraColors
 import com.bytelog.app.ui.theme.byteColorSchemeFor
+import com.bytelog.app.ui.theme.extras
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -57,11 +56,12 @@ object WidgetUpdater {
         val app = context.applicationContext as ByteLogApplication
         val d = data ?: WidgetDataLoader.load(app)
         val mgr = AppWidgetManager.getInstance(context)
+        val style = app.settingsRepository.colorStyle.first()
         val themeColor = app.settingsRepository.themeColor.first()
         val dynamic = themeColor == com.bytelog.app.ui.theme.ThemeColor.Device
         val seed = (themeColor as? com.bytelog.app.ui.theme.ThemeColor.Custom)?.let { androidx.compose.ui.graphics.Color(it.argb) }
-        val light = WidgetColors.from(byteColorSchemeFor(context, false, dynamic, seedColor = seed), LightExtraColors, dark = false)
-        val dark = WidgetColors.from(byteColorSchemeFor(context, true, dynamic, seedColor = seed), DarkExtraColors, dark = true)
+        val light = WidgetColors.from(byteColorSchemeFor(context, false, dynamic, seedColor = seed, colorStyle = style), style.extras(false), dark = false)
+        val dark = WidgetColors.from(byteColorSchemeFor(context, true, dynamic, seedColor = seed, colorStyle = style), style.extras(true), dark = true)
 
         val frames = if (kind == WidgetKind.WATER) waterFrames(context) else 1
         lock.withLock { ids.forEach { id ->

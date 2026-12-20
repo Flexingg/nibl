@@ -1,6 +1,7 @@
 package com.bytelog.app.ui.dashboard
 
 import androidx.compose.animation.core.animateFloatAsState
+import com.bytelog.app.ui.diary.WavyLinearProgress
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -53,7 +54,7 @@ sealed interface TileChart {
     /** A bar a day (or a person); [goal] as a dashed line; [labels] under the bars; the [highlight] bar stands out (-2: all do). */
     data class Bars(val values: List<Float>, val goal: Float? = null, val labels: List<String> = emptyList(), val highlight: Int = values.lastIndex) : TileChart
     /** A smooth line through [points], ending in a dot. */
-    data class Spark(val points: List<Float>) : TileChart
+    data class Spark(val points: List<WeightSample>) : TileChart
     /** How full, 0..1, with [caption] beside it. */
     data class Meter(val fraction: Float, val caption: String? = null) : TileChart
     /** Protein, carbs and fat: label, how far to goal (0..1), grams, colour. */
@@ -121,27 +122,33 @@ private fun BarsView(chart: TileChart.Bars, accent: Color, modifier: Modifier) {
     }
 }
 
+data class WeightSample(val day: Long, val value: Float)
+
+/** Preserve elapsed days and give even a flat series room above and below. */
 @Composable
-private fun SparkView(points: List<Float>, accent: Color, modifier: Modifier) {
+internal fun SparkView(points: List<WeightSample>, accent: Color, modifier: Modifier) {
     val reveal = rememberEntrance()
     Canvas(modifier) {
         if (points.size < 2) return@Canvas
-        val lo = points.min(); val hi = points.max(); val span = (hi - lo).takeIf { it > 0.01f } ?: 1f
-        val pad = 4.dp.toPx()
-        val stepX = (size.width - pad * 2) / (points.size - 1)
-        val pts = points.indices.map { i -> Offset(pad + i * stepX, size.height - pad - (points[i] - lo) / span * (size.height - pad * 2)) }
+        val lo = points.minOf { it.value }
+        val hi = points.maxOf { it.value }
+        val span = (hi - lo).coerceAtLeast(1f) * 1.15f
+        val pad = 5.dp.toPx()
+        val duration = (points.last().day - points.first().day).coerceAtLeast(1)
+        val pts = points.map {
+            Offset(pad + (size.width - pad * 2) * (it.day - points.first().day) / duration,
+                size.height / 2 - (it.value - (lo + hi) / 2) / span * (size.height - pad * 2))
+        }
         val path = Path().apply {
-            moveTo(pts[0].x, pts[0].y)
-            for (i in 0 until pts.lastIndex) {
-                val p0 = pts[maxOf(0, i - 1)]; val p1 = pts[i]; val p2 = pts[i + 1]; val p3 = pts[minOf(pts.lastIndex, i + 2)]
-                cubicTo(p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f, p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f, p2.x, p2.y)
-            }
+            moveTo(pts.first().x, pts.first().y)
+            pts.drop(1).forEach { lineTo(it.x, it.y) }
         }
         val area = Path().apply { addPath(path); lineTo(pts.last().x, size.height); lineTo(pts.first().x, size.height); close() }
         clipRectReveal(reveal) {
             drawPath(area, Brush.verticalGradient(listOf(accent.copy(alpha = 0.25f), accent.copy(alpha = 0f))))
             drawPath(path, accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
+        pts.forEach { drawCircle(accent, 2.dp.toPx(), it) }
         drawCircle(accent, 4.dp.toPx(), pts.last())
         drawCircle(Color.White.copy(alpha = 0.9f), 1.6.dp.toPx(), pts.last())
     }
@@ -157,14 +164,11 @@ private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.clipRectReve
 @Composable
 private fun MeterView(chart: TileChart.Meter, accent: Color, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
-    val p by animateFloatAsState(chart.fraction.coerceIn(0f, 1f), spring(dampingRatio = 0.8f, stiffness = 200f), label = "meter")
     Column(modifier, verticalArrangement = Arrangement.Bottom) {
         chart.caption?.let {
             Text(it, color = cs.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(cs.surfaceContainerHighest)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(p).clip(RoundedCornerShape(50)).background(accent))
-        }
+        WavyLinearProgress(chart.fraction, accent, Modifier.fillMaxWidth(), height = 10.dp)
     }
 }
 
@@ -173,12 +177,10 @@ private fun MacrosView(chart: TileChart.Macros, modifier: Modifier, large: Boole
     val cs = MaterialTheme.colorScheme
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (large) 8.dp else 2.dp, Alignment.Bottom)) {
         chart.parts.forEach { part ->
-            val p by animateFloatAsState(part.fraction.coerceIn(0f, 1f), spring(dampingRatio = 0.8f, stiffness = 200f), label = "macro_${part.label}")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(part.label, color = part.color, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(12.dp))
-                Box(Modifier.weight(1f).height(if (large) 8.dp else 6.dp).clip(RoundedCornerShape(50)).background(cs.surfaceContainerHighest)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(p).clip(RoundedCornerShape(50)).background(part.color))
-                }
+                WavyLinearProgress(part.fraction, part.color, Modifier.weight(1f),
+                    height = if (large) 10.dp else 7.dp, wavelength = 16.dp, stroke = 3.dp)
                 Text("${part.grams}g", color = cs.onSurfaceVariant, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.End, modifier = Modifier.width(34.dp))
             }

@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.recipes
 
+import com.bytelog.app.ui.diary.BlobShape
 import com.bytelog.app.ui.theme.saltPanel
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -398,7 +399,7 @@ private fun KitchenRecipeCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .saltPanel(cs.primary, featured = true)
+            .saltPanel(cs.primary, featured = true, motif = BlobShape.SQUIRCLE)
             .clickable(onClick = onOpen)
     ) {
         if (heroImage != null) {

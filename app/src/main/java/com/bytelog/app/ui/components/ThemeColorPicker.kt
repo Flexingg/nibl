@@ -53,7 +53,7 @@ import com.bytelog.app.ui.theme.ThemeColor
 import com.bytelog.app.ui.theme.supportsDeviceColors
 
 /**
- * Theme colour, for every skin: the wallpaper's colours, the skin's own, or any colour picked from the swatches or
+ * Theme colour: wallpaper, Salt's own, or any colour picked from the swatches or
  * the hue and vividness sliders. The whole app (and the widgets) re-colour from the one choice.
  */
 @Composable
@@ -62,9 +62,10 @@ fun ThemeColorPicker(color: ThemeColor, onColor: (ThemeColor) -> Unit, modifier:
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Theme colour", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         val custom = color as? ThemeColor.Custom
+        val builtIn = color == ThemeColor.Default || (!supportsDeviceColors && custom == null)
         val options = buildList {
             if (supportsDeviceColors) add(Triple("Device", color == ThemeColor.Device, ThemeColor.Device))
-            add(Triple("Built-in", color == ThemeColor.Default, ThemeColor.Default))
+            add(Triple("Built-in", builtIn, ThemeColor.Default))
             add(Triple("Custom", custom != null, custom ?: ThemeColor.Custom(ThemeColor.Presets.first())))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -88,9 +89,9 @@ fun ThemeColorPicker(color: ThemeColor, onColor: (ThemeColor) -> Unit, modifier:
             }
         }
         Text(
-            when (color) {
+            when (if (builtIn) ThemeColor.Default else color) {
                 ThemeColor.Device -> "Colours from your wallpaper."
-                ThemeColor.Default -> "Each skin's own colours."
+                ThemeColor.Default -> "Salt’s built-in tomato accent."
                 is ThemeColor.Custom -> "Your colour, with matching tones for every surface."
             } + if (!supportsDeviceColors) " Wallpaper colours need Android 12 or later." else "",
             color = cs.onSurfaceVariant, fontSize = 12.sp

@@ -49,8 +49,8 @@ class SettingsRepository(
         val KEY_DEVICE_COLORS = androidx.datastore.preferences.core.booleanPreferencesKey("device_colors")
         val KEY_REDUCE_TRANSPARENCY = androidx.datastore.preferences.core.booleanPreferencesKey("reduce_transparency")
         val KEY_UI_SIZE = stringPreferencesKey("ui_size")
-        val KEY_APP_SKIN = stringPreferencesKey("app_skin")
-        /** A colour the user picked for the theme (ARGB); absent when the accent comes from the device or the skin. */
+        val KEY_COLOR_STYLE = stringPreferencesKey("color_style")
+        /** A colour the user picked for the theme (ARGB); absent when the accent comes from the device or Salt. */
         val KEY_THEME_SEED = androidx.datastore.preferences.core.intPreferencesKey("theme_seed_color")
         val KEY_PHOTO_UPLOAD_QUALITY = stringPreferencesKey("photo_upload_quality")
         val KEY_HOME_LAYOUT = stringPreferencesKey("home_layout")
@@ -225,9 +225,6 @@ class SettingsRepository(
             ?: com.bytelog.app.ui.theme.ThemeMode.SYSTEM
     }
 
-    /** Use the device's wallpaper colours (Material You) where available. On by default. */
-    val useDeviceColors: Flow<Boolean> = context.dataStore.data.map { it[KEY_DEVICE_COLORS] ?: true }
-
     suspend fun saveThemeMode(mode: com.bytelog.app.ui.theme.ThemeMode) {
         context.dataStore.edit { it[KEY_THEME_MODE] = mode.name }
     }
@@ -246,17 +243,15 @@ class SettingsRepository(
         context.dataStore.edit { it[KEY_UI_SIZE] = size.name }
     }
 
-    /** Which skin draws the app (Settings → Appearance → Skin): Classic, Expressive or Liquid. Classic by default. */
-    val appSkin: Flow<com.bytelog.app.ui.skin.AppSkin> = context.dataStore.data.map { com.bytelog.app.ui.skin.AppSkin.fromName(it[KEY_APP_SKIN]) }
-
-    suspend fun saveAppSkin(skin: com.bytelog.app.ui.skin.AppSkin) {
-        context.dataStore.edit { it[KEY_APP_SKIN] = skin.name }
+    val colorStyle = context.dataStore.data.map { prefs ->
+        com.bytelog.app.ui.theme.ColorStyle.entries.firstOrNull { it.name == prefs[KEY_COLOR_STYLE] }
+            ?: com.bytelog.app.ui.theme.ColorStyle.BALANCED
     }
 
-    /**
-     * Where the accent colour comes from, for every skin (Settings → Appearance → Theme colour): a picked colour wins,
-     * then the wallpaper's colours when [useDeviceColors] is on, else the skin's built-in colours.
-     */
+    suspend fun saveColorStyle(style: com.bytelog.app.ui.theme.ColorStyle) {
+        context.dataStore.edit { it[KEY_COLOR_STYLE] = style.name }
+    }
+
     val themeColor: Flow<com.bytelog.app.ui.theme.ThemeColor> = context.dataStore.data.map { p ->
         val seed = p[KEY_THEME_SEED]
         when {
@@ -357,10 +352,6 @@ class SettingsRepository(
 
     suspend fun saveDismissedUpdate(version: String) {
         context.dataStore.edit { it[KEY_UPDATE_DISMISSED] = version }
-    }
-
-    suspend fun saveUseDeviceColors(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_DEVICE_COLORS] = enabled; it.remove(KEY_THEME_SEED) }
     }
 
     suspend fun saveResearchProvider(provider: com.bytelog.app.research.ProviderId) {

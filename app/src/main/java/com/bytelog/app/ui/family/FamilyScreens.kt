@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.family
 
+import com.bytelog.app.ui.diary.BlobShape
 import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.foundation.background
 import com.bytelog.app.ui.theme.fluidBackdrop
@@ -476,7 +477,7 @@ private fun MacroLine(label: String, value: Float, goal: Float?, color: Color) {
 private fun WeekBars(week: List<Pair<String, Float?>>, goal: Float?) {
     val cs = MaterialTheme.colorScheme
     val top = maxOf(goal ?: 0f, week.maxOf { it.second ?: 0f }, 1f)
-    Column(Modifier.fillMaxWidth().saltPanel(cs.secondary, featured = true).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().saltPanel(cs.secondary, featured = true, motif = BlobShape.CLOVER4).padding(16.dp)) {
         Text("LAST 7 DAYS", color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {

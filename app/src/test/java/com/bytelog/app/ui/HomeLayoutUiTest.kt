@@ -1,5 +1,8 @@
 package com.bytelog.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
@@ -94,7 +97,11 @@ class HomeLayoutUiTest {
 
     @After
     fun tearDown() {
-        runBlocking { settings.saveHomeTiles(HomeTiles.DEFAULT) }
+        runBlocking {
+            settings.saveHomeTiles(HomeTiles.DEFAULT)
+            settings.saveFabMenuLayout(com.bytelog.app.data.repository.FabMenuLayout.DEFAULT)
+            settings.saveColorStyle(com.bytelog.app.ui.theme.ColorStyle.BALANCED)
+        }
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
@@ -149,8 +156,9 @@ class HomeLayoutUiTest {
             })
         }
         val dark = androidx.compose.runtime.mutableStateOf(false)
+        var style by mutableStateOf(com.bytelog.app.ui.theme.ColorStyle.BALANCED)
         compose.setContent {
-            ByteLogTheme(darkTheme = dark.value, seedColor = androidx.compose.ui.graphics.Color(0xFF126747)) {
+            ByteLogTheme(darkTheme = dark.value, colorStyle = style, seedColor = androidx.compose.ui.graphics.Color(0xFF126747)) {
                 DiaryScreen(diaryVm, recipesVm, onOpenRecipe = {}, onImportRecipe = {}, onNavigateToSearch = { _, _, _ -> }, onNavigateToBarcode = { _, _, _ -> }, onNavigateToChat = {}, onNavigateToSettings = {}, onOpenRecentMeals = {})
             }
         }
@@ -158,6 +166,13 @@ class HomeLayoutUiTest {
         compose.mainClock.advanceTimeBy(1200)
         assertTrue(top("9-day streak") < top("PROTEIN"))
         shot("dashboard_light")
+        compose.runOnIdle { style = com.bytelog.app.ui.theme.ColorStyle.MONOTONE }
+        compose.mainClock.advanceTimeBy(600)
+        shot("monotone")
+        compose.runOnIdle { style = com.bytelog.app.ui.theme.ColorStyle.VIVID }
+        compose.mainClock.advanceTimeBy(600)
+        shot("vivid")
+        compose.runOnIdle { style = com.bytelog.app.ui.theme.ColorStyle.BALANCED }
         compose.runOnIdle { dark.value = true }
         compose.mainClock.advanceTimeBy(1200)
         shot("dashboard_dark")
@@ -204,6 +219,45 @@ class HomeLayoutUiTest {
     }
 
     @Test
+    fun shortcutGridUsesBothSavedOrders() {
+        val layout = com.bytelog.app.data.repository.FabMenuLayout.DEFAULT.move(3, 0).move(7, 4)
+        runBlocking { settings.saveFabMenuLayout(layout) }
+        diary()
+        waitFor { compose.onAllNodesWithText("0-day streak").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Add food").performClick()
+        waitFor { compose.onAllNodesWithText("Settings").fetchSemanticsNodes().isNotEmpty() }
+        fun bounds(label: String) = compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("quick-actions")))
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds("Donkey").left < bounds("Search").left)
+        assertTrue(bounds("Search").top < bounds("Picture").top)
+        assertTrue(bounds("Reports").top < bounds("Water").top)
+        shot("reordered")
+    }
+
+    @Test
+    fun themeColourPickerSwitchesBetweenDeviceBuiltInAndCustom() {
+        var picked by androidx.compose.runtime.mutableStateOf<com.bytelog.app.ui.theme.ThemeColor>(com.bytelog.app.ui.theme.ThemeColor.Default)
+        compose.setContent {
+            val seed = (picked as? com.bytelog.app.ui.theme.ThemeColor.Custom)?.let { androidx.compose.ui.graphics.Color(it.argb) }
+            ByteLogTheme(darkTheme = false, dynamicColor = false, seedColor = seed) {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.background(androidx.compose.material3.MaterialTheme.colorScheme.surface).padding(16.dp)) {
+                    com.bytelog.app.ui.components.ThemeColorPicker(picked, { picked = it })
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Salt’s built-in tomato accent.").assertExists()
+        compose.onNodeWithContentDescription("Theme colour #1E88E5").performClick()
+        compose.waitForIdle()
+        assertEquals(com.bytelog.app.ui.theme.ThemeColor.Custom(0xFF1E88E5.toInt()), picked)
+        compose.onNodeWithText("Pick any colour").assertExists()
+        compose.onNodeWithText("#1E88E5", substring = true).assertExists()
+        shot("theme_picker")
+        compose.onNodeWithText("Built-in").performClick()
+        assertEquals(com.bytelog.app.ui.theme.ThemeColor.Default, picked)
+    }
+
+    @Test
     fun settingsKeepsNavigationAndTonalGroups() {
         var returned = false
         compose.runOnUiThread { compose.activity.actionBar?.hide() }
@@ -216,6 +270,28 @@ class HomeLayoutUiTest {
         }
         compose.onNodeWithText("Settings").assertExists()
         shot("settings_light")
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
+        compose.onNodeWithText("Monotone").performScrollTo().performClick()
+        waitFor { runBlocking { settings.colorStyle.first() } == com.bytelog.app.ui.theme.ColorStyle.MONOTONE }
+        assertTrue(compose.onAllNodesWithText("Theme colour").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Vivid").performClick()
+        waitFor { runBlocking { settings.colorStyle.first() } == com.bytelog.app.ui.theme.ColorStyle.VIVID }
+        compose.onNodeWithText("Theme colour").performScrollTo()
+        shot("appearance")
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
+        compose.onNodeWithText("Add menu").performScrollTo().performClick()
+        compose.onNodeWithText("Smaller shortcuts").performScrollTo()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Move Picture up").performClick()
+        compose.waitForIdle()
+        waitFor { runBlocking { settings.fabMenuLayout.first() }.order.first().key == "photo" }
+        compose.onNodeWithText("Large cards").assertExists()
+        compose.onNodeWithContentDescription("Move Settings up").performScrollTo()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Move Water up").performClick()
+        compose.waitForIdle()
+        waitFor { runBlocking { settings.fabMenuLayout.first() }.order[4].key == "water" }
+        shot("order_settings")
         compose.onNodeWithContentDescription("Back").performClick()
         assertTrue(returned)
     }

@@ -1,5 +1,8 @@
 package com.bytelog.app.ui.diary
 
+import com.bytelog.app.ui.components.popIn
+import com.bytelog.app.ui.components.pressBounce
+import com.bytelog.app.ui.theme.cardMotif
 import com.bytelog.app.ui.theme.FlowerShape
 import com.bytelog.app.ui.theme.SaltSheet
 import androidx.compose.foundation.background
@@ -32,8 +35,8 @@ internal fun QuickActionSheet(items: List<FabMenuItem>, dismiss: () -> Unit) {
             Modifier.testTag("quick-actions").fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val primary = FabAction.primary.mapNotNull { action -> items.firstOrNull { it.action == action } }
-            val secondary = items.filterNot { it.action in FabAction.primary }
+            val (primary, secondary) = items.partition { it.action in FabAction.primary }
+            val shown = androidx.compose.runtime.remember { mutableSetOf<Any>() }
             primary.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { item ->
@@ -47,7 +50,8 @@ internal fun QuickActionSheet(items: List<FabMenuItem>, dismiss: () -> Unit) {
                         }
                         Surface(
                             onClick = { dismiss(); item.onClick() },
-                            modifier = Modifier.weight(1f).saltPanel(accent, featured = true),
+                            modifier = Modifier.weight(1f).popIn(item.action, shown, primary.indexOf(item) * 35L).pressBounce(0.93f)
+                                .saltPanel(accent, featured = true, motif = cardMotif(item.action.key)),
                             color = Color.Transparent, contentColor = colors.onSurface,
                             shape = MaterialTheme.shapes.extraLarge
                         ) {
@@ -69,7 +73,7 @@ internal fun QuickActionSheet(items: List<FabMenuItem>, dismiss: () -> Unit) {
                 Column {
                     secondary.forEachIndexed { i, item ->
                         if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), color = colors.outlineVariant)
-                        Surface(onClick = { dismiss(); item.onClick() }, color = Color.Transparent) {
+                        Surface(modifier = Modifier.pressBounce(), onClick = { dismiss(); item.onClick() }, color = Color.Transparent) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Icon(item.icon, null, Modifier.size(34.dp).background(colors.secondaryContainer, RoundedCornerShape(50)).padding(7.dp), tint = colors.onSecondaryContainer)

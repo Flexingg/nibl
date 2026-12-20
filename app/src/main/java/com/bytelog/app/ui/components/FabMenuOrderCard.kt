@@ -37,12 +37,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bytelog.app.data.repository.FabAction
 import com.bytelog.app.data.repository.FabMenuLayout
 import com.bytelog.app.ui.diary.fabActionIcon
 
-/**
- * Only the secondary rows can be reordered.
- */
+/** Keep each shortcut in its group as the user changes the reading order. */
 @Composable
 fun FabMenuOrderCard(saved: FabMenuLayout, onChange: (FabMenuLayout) -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
@@ -54,10 +53,10 @@ fun FabMenuOrderCard(saved: FabMenuLayout, onChange: (FabMenuLayout) -> Unit, mo
     fun move(from: Int, to: Int) { update(layout.move(from, to)); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
 
     CollapsibleCard("Add menu", androidx.compose.material.icons.Icons.Default.AddCircleOutline, modifier,
-        summary = if (layout.isDefault) "The + button's menu, as it comes" else "The + button's menu, your order", spacing = 6.dp) {
+        summary = "Reorder large cards and smaller shortcuts", spacing = 6.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Search, Picture, Scan and Donkey stay at the top. Arrange the smaller shortcuts below.", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                Text("Cards fill each row from left to right. Use the arrows to reorder each group.", color = cs.onSurfaceVariant, fontSize = 12.sp)
             }
             if (!layout.isDefault) {
                 Text(
@@ -67,7 +66,12 @@ fun FabMenuOrderCard(saved: FabMenuLayout, onChange: (FabMenuLayout) -> Unit, mo
             }
         }
         layout.order.forEachIndexed { index, action ->
-            if (action in com.bytelog.app.data.repository.FabAction.primary) return@forEachIndexed
+            val split = FabAction.primary.size
+            val card = index < split
+            if (index == 0 || index == split) {
+                Text(if (card) "Large cards" else "Smaller shortcuts", style = MaterialTheme.typography.titleSmall,
+                    color = cs.primary, modifier = Modifier.padding(vertical = 6.dp))
+            }
             val shown = action !in layout.hidden
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh).padding(start = 12.dp, end = 4.dp),
@@ -81,15 +85,15 @@ fun FabMenuOrderCard(saved: FabMenuLayout, onChange: (FabMenuLayout) -> Unit, mo
                     action.label, modifier = Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium,
                     color = if (shown) cs.onSurface else cs.onSurfaceVariant
                 )
-                IconButton(onClick = { move(index, index - 1) }, enabled = index > com.bytelog.app.data.repository.FabAction.primary.size) {
+                IconButton(onClick = { move(index, index - 1) }, enabled = index != 0 && index != split) {
                     Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move ${action.label} up")
                 }
-                IconButton(onClick = { move(index, index + 1) }, enabled = index < layout.order.lastIndex) {
+                IconButton(onClick = { move(index, index + 1) }, enabled = index != split - 1 && index < layout.order.lastIndex) {
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move ${action.label} down")
                 }
                 if (action.hideable) {
                     Switch(checked = shown, onCheckedChange = { update(layout.toggle(action, it)) })
-                } else {
+                } else if (!card) {
                     Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Lock, contentDescription = "Always shown", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }

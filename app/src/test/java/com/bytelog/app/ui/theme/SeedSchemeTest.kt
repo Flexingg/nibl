@@ -18,8 +18,8 @@ class SeedSchemeTest {
     private val seeds = ThemeColor.Presets.map { Color(it) } + listOf(Color(0xFFFFFF00), Color(0xFF00FFFF), Color(0xFF808080), Color.Black, Color.White)
 
     @Test fun onColoursContrastForEverySeed() {
-        for (seed in seeds) for (dark in listOf(false, true)) {
-            val s = SeedScheme.scheme(seed, dark)
+        for (seed in seeds) for (dark in listOf(false, true)) for (style in ColorStyle.entries) {
+            val s = SeedScheme.scheme(seed, dark, style)
             val what = "seed #%08X dark=$dark".format(seed.value.toLong() ushr 32)
             assertTrue("primary $what", contrast(s.primary, s.onPrimary) >= 4.5f)
             assertTrue("primary container $what", contrast(s.primaryContainer, s.onPrimaryContainer) >= 4.5f)

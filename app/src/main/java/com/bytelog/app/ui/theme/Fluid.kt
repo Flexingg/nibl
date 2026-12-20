@@ -58,11 +58,11 @@ object FluidMotion {
     /** Pressing down: quick, no wobble. */
     fun <T> press(): AnimationSpec<T> = spring(dampingRatio = 0.8f, stiffness = 800f)
     /** Letting go: one visible overshoot, settles in about 400 ms. */
-    fun <T> release(): AnimationSpec<T> = spring(dampingRatio = 0.55f, stiffness = 450f)
+    fun <T> release(): AnimationSpec<T> = spring(dampingRatio = 0.48f, stiffness = 520f)
     /** Container changes: menus, sheets, a pill growing into a page. */
-    fun <T> morph(): AnimationSpec<T> = spring(dampingRatio = 0.82f, stiffness = 380f)
+    fun <T> morph(): AnimationSpec<T> = spring(dampingRatio = 0.68f, stiffness = 380f)
     /** A list row gliding to a new place (the morph spring, for positions). */
-    fun placement(): FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 0.82f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)
+    fun placement(): FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 0.68f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)
     /** Fades, colour and glow. */
     fun <T> gentle(): AnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 200f)
 }
@@ -110,9 +110,6 @@ val LocalFluid = staticCompositionLocalOf { LightFluid }
 
 /** Solid surfaces instead of glass (accessibility setting, or a device without blur). */
 val LocalReduceTransparency = compositionLocalOf { false }
-
-/** A skin's own page background (see ui/skin); when set, [fluidBackdrop] paints it instead of the Living Flow blooms. */
-val LocalSkinBackground = compositionLocalOf<Color?> { null }
 
 /** The content that floating glass on this screen blurs; null where nothing is set up to blur. */
 val LocalHazeState = compositionLocalOf<HazeState?> { null }
@@ -211,7 +208,7 @@ fun Modifier.touchGlow(color: Color? = null): Modifier = composed {
 /** Marks content that floating glass on the same screen blurs. */
 fun Modifier.blurSource(state: HazeState): Modifier = if (blurSupported) this.then(Modifier.hazeSource(state)) else this
 
-/** Shared with full-bleed screens, including those using an alternate skin. */
+/** Shared background for full-bleed screens. */
 fun Modifier.fluidBackdrop(): Modifier = composed {
-    background(LocalSkinBackground.current ?: androidx.compose.material3.MaterialTheme.colorScheme.surface)
+    background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
 }

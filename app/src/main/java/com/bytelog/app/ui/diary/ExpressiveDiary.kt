@@ -134,7 +134,7 @@ private const val FAST_DAMPING = 0.6f
 private const val FAST_STIFFNESS = 800f
 
 private fun <T> fastSpatial() = spring<T>(dampingRatio = FAST_DAMPING, stiffness = FAST_STIFFNESS)
-private fun <T> spatial() = spring<T>(dampingRatio = 0.8f, stiffness = 380f)
+private fun <T> spatial() = spring<T>(dampingRatio = 0.6f, stiffness = 380f)
 
 // ======================================================================
 // Calories (the shape flies between the card and its strip in the home header), water, weight
@@ -171,7 +171,7 @@ fun CalorieHero(eaten: Int, goal: Int, progress: Float, shape: BlobShape, fracti
             val r = size.minDimension / 2
             if (ringAlpha > 0f) {
                 drawWavyRing(animatedProgress, phase.value, primary.copy(alpha = ringAlpha), track.copy(alpha = ringAlpha * track.alpha),
-                    ringRadius = r * 0.9f, stroke = 11.dp.toPx(), amplitude = 2.6.dp.toPx())
+                    ringRadius = r * 0.88f, stroke = 7.dp.toPx(), amplitude = 3.dp.toPx(), waves = 13)
             }
             // Folded, the shape becomes a glass filled to how far the day is towards the calorie goal.
             val glass = clamp01((f - 0.3f) / 0.45f)
@@ -247,7 +247,7 @@ fun HeroMacros(
 @Composable
 private fun MacroRow(label: String, value: Float, target: Float, color: Color) {
     val cs = MaterialTheme.colorScheme
-    val p by animateFloatAsState(if (target > 0) value / target else 0f, spring(dampingRatio = 0.8f, stiffness = 200f), label = "macro_$label")
+    val p = if (target > 0) value / target else 0f
     Column {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(label, color = cs.onSurfaceVariant, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, modifier = Modifier.weight(1f))
@@ -340,7 +340,6 @@ fun WaterExpanded(
     val x = LocalByteExtraColors.current
     val haptic = LocalHapticFeedback.current
     val progress = if (targetOz > 0) currentOz / targetOz else 0f
-    val p by animateFloatAsState(progress, spatial(), label = "water_bar")
     Column(Modifier.fillMaxWidth().clickable(onClick = onCustom).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WaterBadge(currentOz, 40.dp)
@@ -351,7 +350,7 @@ fun WaterExpanded(
             }
             Text("${(clamp01(progress) * 100).roundToInt()}%", color = x.water, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
-        GoalBar(p, x.water)
+        GoalBar(progress, x.water)
         ConnectedButtonGroup(
             listOf(
                 GroupButton(
@@ -409,7 +408,7 @@ fun WaterPill(
     val haptic = LocalHapticFeedback.current
     val cs = MaterialTheme.colorScheme
     val x = LocalByteExtraColors.current
-    val p by animateFloatAsState(if (targetOz > 0) currentOz / targetOz else 0f, spatial(), label = "water_pill")
+    val p = if (targetOz > 0) currentOz / targetOz else 0f
     Row(Modifier.fillMaxSize().padding(start = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         WaterBadge(currentOz, 34.dp)
         Column(Modifier.weight(1f)) {
@@ -444,7 +443,7 @@ private fun WeightBadge(size: androidx.compose.ui.unit.Dp, shape: BlobShape) {
 
 /** Full weight card: today's weight, change and a sparkline of recent weigh-ins. */
 @Composable
-fun WeightExpanded(weight: Float?, unit: String, delta: Float?, recent: List<Float>, shape: BlobShape, onOpen: () -> Unit) {
+fun WeightExpanded(weight: Float?, unit: String, delta: Float?, recent: List<com.bytelog.app.ui.dashboard.WeightSample>, shape: BlobShape, onOpen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         WeightBadge(40.dp, shape)
@@ -462,7 +461,7 @@ fun WeightExpanded(weight: Float?, unit: String, delta: Float?, recent: List<Flo
             if (delta != null) DeltaChip(delta)
         }
         Spacer(Modifier.weight(1f))
-        if (recent.size >= 2) Sparkline(recent, Modifier.width(96.dp).height(44.dp))
+        if (recent.size >= 2) com.bytelog.app.ui.dashboard.SparkView(recent, cs.tertiary, Modifier.width(96.dp).height(44.dp))
     }
 }
 
@@ -475,36 +474,6 @@ private fun DeltaChip(delta: Float) {
         color = color, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp)
     )
-}
-
-@Composable
-private fun Sparkline(points: List<Float>, modifier: Modifier) {
-    val color = MaterialTheme.colorScheme.tertiary
-    Canvas(modifier) {
-        val lo = points.min(); val hi = points.max(); val span = (hi - lo).takeIf { it > 0.01f } ?: 1f
-        val pad = 6.dp.toPx()
-        val stepX = (size.width - pad * 2) / (points.size - 1)
-        val pts = points.indices.map { i -> Offset(pad + i * stepX, size.height - pad - (points[i] - lo) / span * (size.height - pad * 2)) }
-        // Smooth curve through the points (Catmull-Rom as cubic Béziers), so the line reads soft and round.
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(pts[0].x, pts[0].y)
-            for (i in 0 until pts.lastIndex) {
-                val p0 = pts[maxOf(0, i - 1)]; val p1 = pts[i]; val p2 = pts[i + 1]; val p3 = pts[minOf(pts.lastIndex, i + 2)]
-                cubicTo(
-                    p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f,
-                    p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f,
-                    p2.x, p2.y
-                )
-            }
-        }
-        val area = androidx.compose.ui.graphics.Path().apply {
-            addPath(path); lineTo(pts.last().x, size.height); lineTo(pts.first().x, size.height); close()
-        }
-        drawPath(area, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), color.copy(alpha = 0f))))
-        drawPath(path, color, style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-        drawCircle(color, 5.dp.toPx(), pts.last())
-        drawCircle(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), 2.dp.toPx(), pts.last())
-    }
 }
 
 /** Narrow weight pill. */

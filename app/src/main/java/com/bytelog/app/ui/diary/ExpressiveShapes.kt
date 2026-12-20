@@ -8,6 +8,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -186,33 +188,42 @@ fun rememberWavePhase(): State<Float> {
     return t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "wave_phase")
 }
 
-/**
- * Living Flow progress bar: a thick rounded track with a luminous fill and a soft glow at its leading edge
- * (the "comet"). Name kept from the earlier wavy bar so every caller picks up the new look.
- */
+/** The projected length carries the value. Taper the wave at the ends to meet the track. */
 @Composable
 fun WavyLinearProgress(
     progress: Float,
     color: Color,
     modifier: Modifier = Modifier,
-    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    trackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f),
     height: Dp = 12.dp,
-    @Suppress("UNUSED_PARAMETER") amplitude: Dp = 2.4.dp,
-    @Suppress("UNUSED_PARAMETER") wavelength: Dp = 18.dp,
-    stroke: Dp = 6.dp
+    amplitude: Dp = 2.8.dp,
+    wavelength: Dp = 22.dp,
+    stroke: Dp = 4.dp
 ) {
-    Canvas(modifier.height(height)) {
-        val w = size.width; val y = size.height / 2
-        val sw = max(stroke.toPx(), 6.dp.toPx()).coerceAtMost(size.height)
-        drawLine(trackColor, Offset(sw / 2, y), Offset(w - sw / 2, y), sw, StrokeCap.Round)
-        val end = progress.coerceIn(0f, 1f) * (w - sw) + sw / 2
-        if (progress > 0.001f) {
-            drawLine(
-                androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(color.copy(alpha = 0.55f), color), startX = 0f, endX = end),
-                Offset(sw / 2, y), Offset(end, y), sw, StrokeCap.Round
-            )
-            drawFlowGlow(color, Offset(end, y), sw * 1.6f)
+    val target = progress.coerceIn(0f, 1f)
+    val animated = com.bytelog.app.ui.components.animateBouncy(target, "goal")
+    Canvas(modifier.height(height).progressSemantics(target)) {
+        if (size.minDimension <= 0f) return@Canvas
+        val sw = min(stroke.toPx(), size.minDimension * 0.5f)
+        val left = sw / 2
+        val right = size.width - left
+        val y = size.height / 2
+        val length = (right - left) * animated.coerceIn(0f, 1f)
+        val start = if (length > 0f) left + length + sw + 3.dp.toPx() else left
+        if (start < right) drawLine(trackColor, Offset(start, y), Offset(right, y), sw, StrokeCap.Round)
+        if (length <= 0f) return@Canvas
+        val wave = wavelength.toPx().coerceAtLeast(1f)
+        val amp = min(amplitude.toPx(), y - left)
+        val steps = kotlin.math.ceil(length * 16 / wave).toInt().coerceAtLeast(1)
+        val path = Path().apply {
+            moveTo(left, y)
+            for (i in 1..steps) {
+                val x = length * i / steps
+                val fade = min(1f, min(x, length - x) * 4 / wave)
+                lineTo(left + x, y - amp * fade * sin(x * 2 * PI / wave).toFloat())
+            }
         }
+        drawPath(path, color, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
@@ -225,23 +236,32 @@ fun DrawScope.drawFlowGlow(color: Color, at: Offset, radius: Float) {
     drawCircle(Color.White.copy(alpha = 0.55f), radius * 0.16f, at)
 }
 
-/** Living Flow progress ring: smooth arc with a luminous gradient and a glowing head. */
-fun DrawScope.drawWavyRing(progress: Float, @Suppress("UNUSED_PARAMETER") phase: Float, color: Color, track: Color, ringRadius: Float, stroke: Float, @Suppress("UNUSED_PARAMETER") amplitude: Float, @Suppress("UNUSED_PARAMETER") waves: Int = 16) {
-    val topLeft = Offset(center.x - ringRadius, center.y - ringRadius)
-    val sz = androidx.compose.ui.geometry.Size(ringRadius * 2, ringRadius * 2)
-    drawArc(track, 0f, 360f, false, topLeft, sz, style = Stroke(stroke, cap = StrokeCap.Round))
-    val p = progress.coerceIn(0f, 1f)
-    if (p <= 0.001f) return
-    val sweep = 360f * p
-    // The gradient runs from the start of the arc (12 o'clock) to its head, brightest at the head
-    rotate(-90f, center) {
-        drawArc(
-            androidx.compose.ui.graphics.Brush.sweepGradient(0f to color.copy(alpha = 0.5f), p to color, center = center),
-            0f, sweep, false, topLeft, sz, style = Stroke(stroke, cap = StrokeCap.Round)
-        )
+/** Angle stays proportional to progress, including when the wave moves. */
+fun DrawScope.drawWavyRing(
+    progress: Float, phase: Float, color: Color, track: Color, ringRadius: Float,
+    stroke: Float, amplitude: Float, waves: Int = 16
+) {
+    val p = clamp01(progress)
+    val gap = ((stroke + 3.dp.toPx()) / ringRadius * 180 / PI).toFloat()
+    val start = if (p == 0f) 0f else p * 360f + gap
+    val remaining = if (p == 0f) 360f else 360f - start - gap
+    if (remaining > 0f) drawArc(track, start - 90f, remaining, false,
+        center - Offset(ringRadius, ringRadius), androidx.compose.ui.geometry.Size(ringRadius * 2, ringRadius * 2),
+        style = Stroke(stroke, cap = StrokeCap.Round))
+    if (p <= 0f) return
+    val steps = kotlin.math.ceil(p * waves * 20).toInt().coerceAtLeast(1)
+    val path = Path()
+    for (i in 0..steps) {
+        val t = p * i / steps
+        val angle = 2 * PI * t
+        val fade = if (p == 1f) 1f else min(1f, min(t, p - t) * waves * 4)
+        val radius = ringRadius + amplitude * fade * sin(angle * waves + phase).toFloat()
+        val x = center.x + radius * sin(angle).toFloat()
+        val y = center.y - radius * cos(angle).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
-    val a = ((sweep - 90f) / 180f * PI).toFloat()
-    drawFlowGlow(color, Offset(center.x + cos(a) * ringRadius, center.y + sin(a) * ringRadius), stroke * 1.8f)
+    if (p == 1f) path.close()
+    drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** Loading: a comet of light running round a soft ring (name kept for its callers). */

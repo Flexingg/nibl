@@ -230,35 +230,8 @@ object AdaptiveTdeeEngine {
 
         val dateList = (0 until rangeDays).map { startDate.plusDays(it.toLong()) }
 
-        val interpolated = mutableMapOf<String, Float>()
-        for (date in dateList) {
-            val dStr = date.format(dateFormatter)
-            val direct = weightsByDate[dStr]?.weight
-            if (direct != null) {
-                interpolated[dStr] = direct
-            } else {
-                val prev = sortedWeights.lastOrNull { it.entryDate < dStr }?.weight
-                val next = sortedWeights.firstOrNull { it.entryDate > dStr }?.weight
-                if (prev != null && next != null) {
-                    interpolated[dStr] = (prev + next) / 2f
-                } else if (prev != null) {
-                    interpolated[dStr] = prev
-                } else if (next != null) {
-                    interpolated[dStr] = next
-                }
-            }
-        }
-
-        val smoothed = mutableMapOf<String, Float>()
-        for (i in 0 until rangeDays) {
-            val dStr = dateList[i].format(dateFormatter)
-            val windowStart = (i - 6).coerceAtLeast(0)
-            val sub = (windowStart..i).mapNotNull { interpolated[dateList[it].format(dateFormatter)] }
-            if (sub.isNotEmpty()) {
-                smoothed[dStr] = sub.sum() / sub.size
-            }
-        }
-
+        // Only plot on weigh-in days. A trailing window can include readings just
+        // before the visible range, so changing ranges does not move an existing point.
         val todayStr = LocalDate.now().format(dateFormatter)
 
         return dateList.map { date ->
@@ -266,7 +239,10 @@ object AdaptiveTdeeEngine {
             val disp = date.format(displayFormatter)
             val cal = caloriesByDate[dStr] ?: 0f
             val actWeight = weightsByDate[dStr]?.weight
-            val smWeight = smoothed[dStr] ?: actWeight
+            val smWeight = actWeight?.let {
+                (0L..6L).mapNotNull { ago -> weightsByDate[date.minusDays(ago).format(dateFormatter)]?.weight }
+                    .average().toFloat()
+            }
 
             DayChartPoint(
                 date = dStr,

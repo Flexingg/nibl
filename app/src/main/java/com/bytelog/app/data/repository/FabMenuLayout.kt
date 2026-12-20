@@ -1,6 +1,6 @@
 package com.bytelog.app.data.repository
 
-/** The four large shortcuts are fixed. Saved preferences apply to the smaller rows. */
+/** The large cards and the smaller rows each have their own order. */
 enum class FabAction(val key: String, val label: String, val hideable: Boolean = true) {
     SEARCH("search", "Search", hideable = false),
     PHOTO("photo", "Picture", hideable = false),
@@ -29,7 +29,7 @@ data class FabMenuLayout private constructor(val order: List<FabAction>, val hid
 
     fun move(from: Int, to: Int): FabMenuLayout {
         if (from !in order.indices || to !in order.indices || from == to ||
-            order[from] in FabAction.primary || order[to] in FabAction.primary) return this
+            (order[from] in FabAction.primary) != (order[to] in FabAction.primary)) return this
         val list = order.toMutableList()
         list.add(to, list.removeAt(from))
         return copy(order = list)
@@ -61,7 +61,10 @@ data class FabMenuLayout private constructor(val order: List<FabAction>, val hid
                 if (t.startsWith("-") && action.hideable) hidden += action
             }
             FabAction.entries.forEachIndexed { i, a -> if (a !in order) order.add(i.coerceAtMost(order.size), a) }
-            return FabMenuLayout(FabAction.primary + order.filterNot { it in FabAction.primary }, hidden)
+            // Legacy saves mixed both groups. Keep their row order without reviving an old grid.
+            val cards = order.take(FabAction.primary.size).takeIf { it.containsAll(FabAction.primary) }
+                ?: FabAction.primary
+            return FabMenuLayout(cards + order.filterNot { it in FabAction.primary }, hidden)
         }
     }
 }

@@ -374,8 +374,11 @@ fun DiaryScreen(
     androidx.activity.compose.BackHandler(enabled = fabMenuOpen) { fabMenuOpen = false }
     val allWeights by viewModel.allWeights.collectAsState()
     val recentWeights = remember(allWeights, selectedDate, weightUnit) {
-        allWeights.filter { it.entryDate <= selectedDate }.sortedBy { it.entryDate }.takeLast(7)
-            .map { com.bytelog.app.ui.components.displayWeight(it, weightUnit) }
+        allWeights.filter { it.entryDate <= selectedDate && it.weight > 0 }.sortedBy { it.entryDate }.takeLast(7)
+            .mapNotNull { entry ->
+                val day = runCatching { LocalDate.parse(entry.entryDate).toEpochDay() }.getOrNull() ?: return@mapNotNull null
+                com.bytelog.app.ui.dashboard.WeightSample(day, com.bytelog.app.ui.components.displayWeight(entry, weightUnit))
+            }
     }
     val dayDate = remember(selectedDate) { runCatching { LocalDate.parse(selectedDate) }.getOrElse { LocalDate.now() } }
     val heroShape = com.bytelog.app.ui.diary.BlobShape.forDay(dayDate.toEpochDay())
@@ -409,6 +412,14 @@ fun DiaryScreen(
 
     val headerFraction = com.bytelog.app.ui.components.rememberHeaderFraction(headerState)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // A late arrival (e.g. Sunday’s weekly rewind) can insert a row before
+    // the first meal. Keep the top visible instead of following that meal
+    // down the list and accidentally folding the streak and dashboard.
+    androidx.compose.runtime.DisposableEffect(listState, listTiles.firstOrNull()?.tile, expandedTile) {
+        if (!listState.isScrollInProgress && listState.firstVisibleItemIndex == 0 &&
+            listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+        onDispose {}
+    }
     // Whenever the list comes to rest, however it was scrolled (a finger, or the list moving by itself after
     // logging), the header settles to full cards or slim strips: it never stays half folded
     // Restored list positions and accessibility jumps bypass nested scroll. Give the

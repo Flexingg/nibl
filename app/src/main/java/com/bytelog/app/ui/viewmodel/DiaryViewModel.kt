@@ -465,13 +465,13 @@ class DiaryViewModel(
     }
 
     /**
-     * Foods on this phone matching [query] (ones you've logged first, then saved foods), for the skins' inline
+     * Foods on this phone matching [query] (ones you've logged first, then saved foods), for inline
      * search. Instant and offline; the full search page adds USDA and Open Food Facts.
      */
     fun searchFoods(query: String): kotlinx.coroutines.flow.Flow<List<FoodItem>> =
         foodRepository.searchOnDevice(query).map { (logged, saved) -> (logged + saved).map { it.food }.distinctBy { it.id } }
 
-    /** Logs one [food] at its usual portion to [mealName] on the day shown (the skins' one-tap add). */
+    /** Logs one [food] at its usual portion to [mealName] on the day shown. */
     fun logFood(food: FoodItem, mealTypeId: String, mealName: String, onLogged: (LoggedBatch) -> Unit = {}) {
         viewModelScope.launch {
             val p = com.bytelog.app.ui.logging.Portions.defaultFor(food)

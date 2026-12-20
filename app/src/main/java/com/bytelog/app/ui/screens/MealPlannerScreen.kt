@@ -1,5 +1,7 @@
 package com.bytelog.app.ui.screens
 
+import com.bytelog.app.ui.diary.WavyLinearProgress
+import com.bytelog.app.ui.diary.BlobShape
 import com.bytelog.app.ui.theme.FlowerShape
 import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.animation.AnimatedVisibility
@@ -255,7 +257,7 @@ private fun DayCard(
     val past = day.date.isBefore(today)
     var addOpen by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().saltPanel(if (past) cs.outline else cs.primary, featured = !past)
+        Modifier.fillMaxWidth().saltPanel(if (past) cs.outline else cs.primary, featured = !past, motif = BlobShape.COOKIE9)
             .animateContentSize().padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -277,8 +279,8 @@ private fun DayCard(
             if (state.config.showGoal && goal > 0f) {
                 val frac = (day.calories / goal).coerceIn(0f, 1.2f)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LinearProgressIndicator(
-                        progress = { frac.coerceAtMost(1f) }, modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)),
+                    WavyLinearProgress(
+                        progress = frac, modifier = Modifier.weight(1f), height = 10.dp,
                         color = if (frac > 1.05f) cs.error else cs.primary, trackColor = cs.surfaceContainerHighest
                     )
                     Spacer(Modifier.width(10.dp))

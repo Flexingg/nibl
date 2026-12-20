@@ -1,5 +1,6 @@
 package com.bytelog.app.ui.components
 
+import com.bytelog.app.ui.diary.WavyLinearProgress
 import com.bytelog.app.ui.theme.saltPanel
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -74,24 +75,7 @@ fun DailyMacroHeader(
             }
         }
 
-        // Calorie Progress Bar
-        val animatedCalProgress = animateBouncy(summary.calorieProgress, "cal_progress").coerceIn(0f, 1f)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 16.dp)
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(ByteSurfaceVariantDark)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedCalProgress)
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(MacroCalories)
-            )
-        }
+        WavyLinearProgress(summary.calorieProgress, MacroCalories, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp))
 
         // Macros Breakdown Row (Protein, Carbs, Fat)
         Row(
@@ -132,7 +116,6 @@ fun MacroMiniPill(
     modifier: Modifier = Modifier
 ) {
     val progress = if (target > 0f) (current / target).coerceIn(0f, 1f) else 0f
-    val animatedProgress = animateBouncy(progress, "macro_progress").coerceIn(0f, 1f)
 
     Column(
         modifier = modifier
@@ -164,21 +147,6 @@ fun MacroMiniPill(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
         )
-        // Progress Track
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(ByteSurfaceDark)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedProgress)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(color)
-            )
-        }
+        WavyLinearProgress(progress, color, Modifier.fillMaxWidth(), height = 8.dp, stroke = 3.dp)
     }
 }
