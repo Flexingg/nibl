@@ -103,7 +103,8 @@ fun MultiAddTray(
     onAdd: (() -> Unit)? = null,
     /** When the tray's food was eaten ("Today · now"); tapping it opens [onPickEatenAt]. Null hides it. */
     eatenAtLabel: String? = null,
-    onPickEatenAt: () -> Unit = {}
+    onPickEatenAt: () -> Unit = {},
+    destinationLabel: String = targetMealName,
 ) {
     if (stagedEntries.isEmpty()) {
         header?.let { Box(modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 10.dp)) { it() } }
@@ -196,7 +197,7 @@ fun MultiAddTray(
             { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLogAll() },
             Modifier.weight(1f).height(56.dp),
             cs.primary,
-            description = "$verb ${stagedEntries.size} to $targetMealName" + if (planDayCount > 0) " on $planDayCount days" else ""
+            description = "$verb ${stagedEntries.size} to $destinationLabel" + if (planDayCount > 0) " on $planDayCount days" else ""
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(20.dp))
@@ -206,7 +207,7 @@ fun MultiAddTray(
                     if (stagedEntries.size == 1) verb else "$verb all ${stagedEntries.size}",
                     color = cs.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
                 ) else Text(
-                    (if (stagedEntries.size == 1) "$verb to $targetMealName" else "$verb ${stagedEntries.size} to $targetMealName") +
+                    (if (stagedEntries.size == 1) "$verb to $destinationLabel" else "$verb ${stagedEntries.size} to $destinationLabel") +
                         (if (planDayCount > 1) " · $planDayCount days" else if (planDayCount == 1) " · 1 day" else ""),
                     color = cs.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)

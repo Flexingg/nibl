@@ -185,6 +185,12 @@ fun DiaryScreen(
     val family by (familyViewModel?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(com.bytelog.app.ui.viewmodel.FamilyState(loading = false)) }).collectAsState()
     LaunchedEffect(family.members.size) { appCtx.familyTableRepository.refresh() }
     val selectedDate by viewModel.selectedDate.collectAsState()
+    val familyDays = if (selectedDate == LocalDate.now().toString()) family.today else {
+        val members = family.members.filter { it.canViewDiary }
+        val days = remember(selectedDate, family.owner, family.revision) { mutableStateOf(emptyMap<String, com.bytelog.app.ui.viewmodel.MemberToday>()) }
+        LaunchedEffect(days) { days.value = familyViewModel?.days(members, selectedDate).orEmpty() }
+        days.value
+    }
     val dailySummary by viewModel.dailySummary.collectAsState()
     val entries by viewModel.entriesForDate.collectAsState()
     val mealTypes by viewModel.mealTypes.collectAsState()
@@ -568,7 +574,7 @@ fun DiaryScreen(
             nowMs = clock,
             caffeine = caffeineNow,
             batches = activeBatches,
-            family = family.members.map { m -> family.today[m.userId].let { t -> Triple(m.displayName, t?.calories ?: 0f, t?.goal) } },
+            family = family.members.map { m -> familyDays[m.userId].let { t -> Triple(m.displayName, t?.calories ?: 0f, t?.goal) } },
             planned = plannedEntries,
             weekPlan = weekPlan,
             shopping = weekShopping.first,
@@ -698,7 +704,7 @@ fun DiaryScreen(
                             }
             com.bytelog.app.data.repository.HomeTile.FAMILY -> {
                               Box(Modifier) {
-                                com.bytelog.app.ui.family.FamilyStrip(family.members, family.today, onOpenFamilyMember, onOpenFamily)
+                                com.bytelog.app.ui.family.FamilyStrip(family.members, familyDays, onOpenFamilyMember, onOpenFamily, date = selectedDate)
                               }
                             }
             com.bytelog.app.data.repository.HomeTile.PLANNED -> {

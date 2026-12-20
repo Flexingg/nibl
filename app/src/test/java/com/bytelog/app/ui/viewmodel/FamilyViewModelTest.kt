@@ -61,6 +61,22 @@ class FamilyViewModelTest {
     }
 
     @Test
+    fun relationshipsAreAccountScopedAndAmbiguityDoesNotPickSomeone() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var account = "alice"
+        val prefs = context.getSharedPreferences("test_relations", Context.MODE_PRIVATE)
+        val relations = com.bytelog.app.data.family.Relations(prefs) { account }
+        relations.set("sam", "My Wife")
+        assertEquals("Wife", relations.get("sam"))
+        account = "bob"
+        assertEquals("", relations.get("sam"))
+        val first = FamilyMember("a", "Alex", null, emptyMap(), relation = "daughter")
+        val other = first.copy(userId = "b", name = "Sam")
+        assertTrue(runCatching { com.bytelog.app.data.family.resolveMember(listOf(first, other), "my daughter") }.isFailure)
+        assertEquals(first, com.bytelog.app.data.family.resolveMember(listOf(first), "My Daughter"))
+    }
+
+    @Test
     fun reloadsAutomaticallyWhenAccountRestoresAndClearsOnSignOut() {
         val today = LocalDate.now().toString()
         val kathy = FamilyMember("kathy", "Kathy Randall", null, mapOf("can_manage_diary" to true, "can_view_reports" to true, "is_family" to true))

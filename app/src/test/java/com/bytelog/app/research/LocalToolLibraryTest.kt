@@ -64,7 +64,7 @@ class LocalToolLibraryTest {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val settings = SettingsRepository(context)
         val foods = FoodRepository(db.foodDao(), db.foodEntryDao(), db.mealTypeDao(), NoAi, online, settings, scope)
-        backend = FakeFamily(listOf(FamilyMember(sam, "Sam Rivera", null, mapOf("is_family" to true, "can_manage_diary" to true))))
+        backend = FakeFamily(listOf(FamilyMember(sam, "Sam Rivera", null, mapOf("is_family" to true, "can_manage_diary" to true), relation = "husband")))
         tools = LocalToolBackend(
             foods, db.foodDao(), db.foodEntryDao(), online, WaterRepository(db.waterLogDao(), settings, scope),
             WeightRepository(db.weightDao(), settings, scope), db.weightDao(), settings, today = { day },
@@ -164,6 +164,18 @@ class LocalToolLibraryTest {
         assertTrue(last, last.contains("31–33 of 33"))
         assertTrue(call("salt_browse_library", "kind" to "recipes").text.contains("recipe_id=tpl"))
         assertTrue(ToolCatalog.isRead("salt_browse_library", args()))
+    }
+
+    @Test fun providerToolsRespectTheRecipientAndRejectSelfWrites() = runBlocking {
+        val member = backend.members().getOrThrow().single()
+        val scope = FamilyTools(tools, member) { true }
+        val food = args("action" to "log_food", "food_name" to "Burrito Bowl")
+        assertTrue(scope.call("salt_manage_food", food).getOrThrow().isError)
+        val request = args("action" to "log_for_member", "member" to "my husband", "food_name" to "Burrito Bowl")
+        assertEquals("Log for Sam Rivera", tools.describeChange("salt_manage_family", request)!!.verb)
+        assertTrue(!scope.call("salt_manage_family", request).getOrThrow().isError)
+        assertEquals(sam, backend.sent.single().first)
+        assertTrue(db.foodEntryDao().getEntriesForDateOnce(day.toString()).isEmpty())
     }
 
     @Test fun logsForAFamilyMember() {

@@ -75,6 +75,7 @@ fun BarcodeScannerScreen(
     viewModel: FastSearchViewModel,
     onNavigateBack: () -> Unit
 ) {
+    val recipient by viewModel.targetMember.collectAsState()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -148,7 +149,8 @@ fun BarcodeScannerScreen(
     androidx.activity.compose.BackHandler(enabled = stagedEntries.isNotEmpty()) { confirmLeave = true }
     if (confirmLeave) {
         com.bytelog.app.ui.components.LeaveTrayDialog(
-            count = stagedEntries.size, verb = if (viewModel.isPlanning) "Plan" else "Log", mealName = viewModel.targetMealName,
+            count = stagedEntries.size, verb = if (viewModel.isPlanning) "Plan" else "Log",
+            mealName = recipient?.let { "${it.displayName.substringBefore(' ')}’s ${viewModel.targetMealName}" } ?: viewModel.targetMealName,
             onLog = { confirmLeave = false; viewModel.commitStagedTray { onNavigateBack() } },
             onDiscard = { confirmLeave = false; onNavigateBack() },
             onKeepAdding = { confirmLeave = false }
@@ -161,6 +163,7 @@ fun BarcodeScannerScreen(
             MultiAddTray(
                 stagedEntries = stagedEntries,
                 targetMealName = viewModel.targetMealName,
+                destinationLabel = recipient?.let { "${it.displayName.substringBefore(' ')}’s ${viewModel.targetMealName}" } ?: viewModel.targetMealName,
                 onLogAll = {
                     viewModel.commitStagedTray {
                         onNavigateBack()

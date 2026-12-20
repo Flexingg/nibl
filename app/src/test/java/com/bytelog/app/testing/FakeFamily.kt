@@ -25,6 +25,13 @@ class FakeFamily(
     /** Entries sent, by user id. */
     val sent = CopyOnWriteArrayList<Pair<String, FoodEntry>>()
 
+    private val badges = mutableMapOf<String, com.bytelog.app.data.family.FamilyBadge>()
+    override suspend fun badge(uid: String) = badges[uid]
+    override suspend fun saveBadge(uid: String, badge: com.bytelog.app.data.family.FamilyBadge): Result<Unit> {
+        badges[uid] = badge
+        return Result.success(Unit)
+    }
+
     override val howToJoin = "Ask them to share their diary with you."
     override suspend fun members() = Result.success(people)
     override suspend fun entries(member: FamilyMember, date: String) =

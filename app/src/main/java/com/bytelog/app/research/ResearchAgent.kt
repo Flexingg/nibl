@@ -376,7 +376,7 @@ class ResearchAgent(
             append("  Say the meal and date when you log. Default to today, and to the meal that fits the user's local time when they don't say. Afterwards tell the user exactly what was logged: food, amount, meal, calories and macros.\n")
             append("  To log a whole meal (several foods to the same meal and day), make one salt_manage_food log_meal call with every food in items. ")
             append("Foods for different meals or days go in separate calls, all sent together in one step: the user approves them in one go.\n")
-            append("- To log food for someone in the user's family (\"log a banana for Sam\"), use salt_manage_family log_for_member with a food from the user's library, found the same way.\n")
+            append("- To log food for someone in the user's family (\"log a banana for Sam\"), use salt_manage_family log_for_member with a food from the user's library, found the same way. For relationships like 'my wife', use list_members and only use an explicitly assigned relationship. Ask when missing or ambiguous. Never substitute the user's own diary. Confirm the recipient by name.\n")
             append("- Earlier answers may end with a note of what you did then (tools, ids). Use those ids for follow-ups such as \"make that 2 servings\" or \"delete it\" instead of searching again.\n")
             append("- Only change the user's data when they asked for it. Never delete or edit anything you weren't asked to.\n")
         }

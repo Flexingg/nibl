@@ -51,7 +51,21 @@ class FastSearchViewModel(
     private val familyRepository: com.bytelog.app.data.family.FamilyRepository? = null,
     initialFamilyMembers: List<com.bytelog.app.data.remote.FamilyMember> = emptyList(),
     private val account: StateFlow<com.bytelog.app.cloud.Account?>? = null,
+    recipient: com.bytelog.app.data.remote.FamilyMember? = null,
+    ownerUid: String? = account?.value?.uid,
 ) : ViewModel() {
+
+    private val _recipient = MutableStateFlow(recipient)
+    val targetMember = _recipient.asStateFlow()
+    private var targetOwner = ownerUid
+
+    fun switchDiary(member: com.bytelog.app.data.remote.FamilyMember?) {
+        if (_sending.value || isPlanning || (member != null && !member.canWriteDiary)) return
+        targetOwner = account?.value?.uid
+        _recipient.value = member
+        _sendError.value = null
+        sentDate = null
+    }
 
     /**
      * Days to plan the tray on, all in one go ("the same breakfast Monday to Friday"). Empty: just the day being
@@ -60,10 +74,17 @@ class FastSearchViewModel(
     private val _planDays = MutableStateFlow<Set<String>>(emptySet())
     val planDays: StateFlow<Set<String>> = _planDays.asStateFlow()
     fun setPlanDays(days: Set<String>) { _planDays.value = days }
-    val canPlan: Boolean get() = plans != null
+    val canPlan: Boolean get() = plans != null && targetMember.value == null
+    var sentDate: String? = null
+        private set
+    private val _sending = MutableStateFlow(false)
+    val sending = _sending.asStateFlow()
+    private val _sendError = MutableStateFlow<String?>(null)
+    val sendError = _sendError.asStateFlow()
+    fun dismissSendError() { _sendError.value = null }
 
     /** True when the tray plans instead of logging: adding to a day after today, or to days picked to plan. */
-    val isPlanning: Boolean get() = plans != null && (_planDays.value.isNotEmpty() || com.bytelog.app.data.repository.PlanRepository.isFuture(targetDate))
+    val isPlanning: Boolean get() = canPlan && (_planDays.value.isNotEmpty() || com.bytelog.app.data.repository.PlanRepository.isFuture(targetDate))
 
     var targetMealTypeId: String = "breakfast"
     var targetMealName: String = "Breakfast"
@@ -522,7 +543,7 @@ class FastSearchViewModel(
     fun updateStagedEntry(entry: FoodEntry, newQuantity: Float, newUnit: String) = updateStagedPortion(entry.id, Portion(newQuantity, newUnit))
 
     /**
-     * Commits all staged items in 1 frame and clears tray.
+     * Capture the destination before starting a write. Leave the tray intact on remote failure.
      */
     fun commitStagedTray(onSuccess: () -> Unit) {
         // Always the meal and day this screen is logging to (the ones on the Log button)
@@ -532,10 +553,26 @@ class FastSearchViewModel(
         }
         if (entriesToCommit.isEmpty()) return
 
+        val recipient = targetMember.value
+        val ownerUid = targetOwner
+        if (recipient != null && !_sending.compareAndSet(false, true)) return
         viewModelScope.launch {
             val planner = plans
             val days = _planDays.value
-            if (planner != null && days.isNotEmpty()) planner.planOn(entriesToCommit, days)
+            if (recipient != null) {
+                val result = try {
+                    familyRepository?.logTray(recipient.userId, entriesToCommit) {
+                        ownerUid != null && account?.value?.uid == ownerUid
+                    }
+                } finally {
+                    _sending.value = false
+                }
+                if (result == null || result.isFailure) {
+                    _sendError.value = result?.exceptionOrNull()?.message ?: "Could not send to ${recipient.displayName}"
+                    return@launch
+                }
+                sentDate = entriesToCommit.first().entryDate
+            } else if (planner != null && days.isNotEmpty()) planner.planOn(entriesToCommit, days)
             else if (planner != null && isPlanning) planner.plan(entriesToCommit)
             else {
                 foodRepository.commitMultiAdd(entriesToCommit)
@@ -558,6 +595,11 @@ class FastSearchViewModel(
      * Returns what was logged, for an undo.
      */
     fun logNow(food: FoodItem, onLogged: (List<FoodEntry>) -> Unit) {
+        // Family writes are remote. Stage swipes for review instead of offering a local undo.
+        if (targetMember.value != null) {
+            stageFood(food)
+            return
+        }
         val p = portionFor(food)
         val m = Portions.macros(food, p)
         val entry = FoodEntry(

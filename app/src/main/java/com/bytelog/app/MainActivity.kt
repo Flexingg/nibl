@@ -335,7 +335,7 @@ fun ByteLogNavHost(
                 },
                 familyViewModel = familyViewModel.takeIf { hasFamily },
                 onOpenFamily = { navController.navigate("family") { launchSingleTop = true } },
-                onOpenFamilyMember = { id -> navController.navigate("family/${android.net.Uri.encode(id)}") { launchSingleTop = true } },
+                onOpenFamilyMember = { id -> navController.navigate("family/${android.net.Uri.encode(id)}?date=${diaryViewModel.selectedDate.value}") { launchSingleTop = true } },
                 openShareFor = shareRequest,
                 onShareRequestHandled = { shareRequest = null },
                 onOpenShoppingList = { navController.navigate("shopping") { launchSingleTop = true } },
@@ -513,15 +513,15 @@ fun ByteLogNavHost(
                 backStackEntry.savedStateHandle[FOOD_EDIT_RESULT] = null
             }
 
-            FastSearchScreen(
-                viewModel = fastSearchViewModel,
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToBarcode = {
-                    navController.navigate("barcode/$mealTypeId/$mealName/$date")
-                },
-                onEditFood = { id -> navController.navigate("food/${android.net.Uri.encode(id)}") { launchSingleTop = true } },
-                startWithPhoto = startWithPhoto
-            )
+            com.bytelog.app.ui.family.LoggingSession(fastSearchViewModel, familyViewModel.takeIf { hasFamily }) {
+                FastSearchScreen(
+                    viewModel = fastSearchViewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToBarcode = { navController.navigate("barcode/$mealTypeId/$mealName/$date") },
+                    onEditFood = { id -> navController.navigate("food/${android.net.Uri.encode(id)}") { launchSingleTop = true } },
+                    startWithPhoto = startWithPhoto
+                )
+            }
         }
 
         // 3. Continuous Burst Barcode Scanner
@@ -540,15 +540,18 @@ fun ByteLogNavHost(
             // The scanner adds to the same tray as the search it was opened from, so scanning and searching mix freely
             // (opened on its own, e.g. from a widget, it has a tray of its own)
             val fastSearchViewModel: FastSearchViewModel = viewModel(viewModelStoreOwner = com.bytelog.app.ui.navigation.rememberTrayOwner(navController, backStackEntry)) {
-                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository).apply {
+                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, app.planRepository,
+                    familyRepository = familyRepo.takeIf { hasFamily }, account = app.accountManager.account).apply {
                     initContext(mealTypeId, mealName, date)
                 }
             }
 
-            BarcodeScannerScreen(
-                viewModel = fastSearchViewModel,
-                onNavigateBack = { navController.popBackStack() }
-            )
+            com.bytelog.app.ui.family.LoggingSession(fastSearchViewModel, familyViewModel.takeIf { hasFamily }) {
+                BarcodeScannerScreen(
+                    viewModel = fastSearchViewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
         }
 
         // 4. Settings Screen
@@ -582,15 +585,57 @@ fun ByteLogNavHost(
             )
         }
         page(
-            route = "family/{userId}?add={add}",
+            route = "family/{userId}?add={add}&date={date}",
             arguments = listOf(
                 navArgument("userId") { type = NavType.StringType },
-                navArgument("add") { type = NavType.BoolType; defaultValue = false }
+                navArgument("add") { type = NavType.BoolType; defaultValue = false },
+                navArgument("date") { type = NavType.StringType; defaultValue = "" }
             )
         ) { entry ->
             val userId = entry.arguments?.getString("userId").orEmpty()
-            val vm: MemberViewModel = viewModel { MemberViewModel(familyRepo, foodRepo, userId) }
-            com.bytelog.app.ui.family.MemberDiaryScreen(viewModel = vm, onBack = { navController.popBackStack() }, startAdding = entry.arguments?.getBoolean("add") == true)
+            val date = entry.arguments?.getString("date").orEmpty().ifBlank { java.time.LocalDate.now().toString() }
+            val account by app.accountManager.account.collectAsState()
+            val owner = account?.uid ?: return@page
+            val vm: MemberViewModel = viewModel(key = "member-$owner") { MemberViewModel(familyRepo, foodRepo, userId, date) }
+            val state by vm.state.collectAsState()
+            val sent by entry.savedStateHandle.getStateFlow<String?>("loggedDay", null).collectAsState()
+            LaunchedEffect(sent) {
+                sent?.let {
+                    vm.setDate(it)
+                    entry.savedStateHandle["loggedDay"] = null
+                    android.widget.Toast.makeText(app, "Logged for ${state.member?.displayName ?: "family"}", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            com.bytelog.app.ui.family.FamilyTheme(state.member) {
+                com.bytelog.app.ui.family.MemberDiaryScreen(viewModel = vm, onBack = { navController.popBackStack() },
+                    startAdding = entry.arguments?.getBoolean("add") == true,
+                    onLog = { navController.navigate("logFor/${android.net.Uri.encode(owner)}/${android.net.Uri.encode(userId)}/${state.date}") })
+            }
+        }
+        page("logFor/{owner}/{userId}/{date}") { entry ->
+            val owner = entry.arguments?.getString("owner")
+            val uid = entry.arguments?.getString("userId")
+            val date = entry.arguments?.getString("date").orEmpty()
+            val account by app.accountManager.account.collectAsState()
+            val family by familyViewModel.state.collectAsState()
+            val member = family.members.singleOrNull { it.userId == uid && it.canWriteDiary }
+            if (owner == null || owner != account?.uid || family.owner != owner || member == null) {
+                LaunchedEffect(owner, account, family.loading, member) {
+                    if (owner != account?.uid || !family.loading) navController.popBackStack()
+                }
+                return@page
+            }
+            val tray: FastSearchViewModel = viewModel {
+                FastSearchViewModel(foodRepo, app.mealTemplateRepository.templates, familyRepository = familyRepo,
+                    initialFamilyMembers = family.members, account = app.accountManager.account, recipient = member, ownerUid = owner).apply {
+                    val meal = com.bytelog.app.data.repository.ChatRepository.mealAt(java.time.LocalTime.now())
+                    initContext(meal.lowercase(), meal, date)
+                }
+            }
+            com.bytelog.app.ui.family.FamilyLogScreen(tray, close = { navController.popBackStack() }) { day ->
+                navController.previousBackStackEntry?.savedStateHandle?.set("loggedDay", day)
+                navController.popBackStack()
+            }
         }
 
         // 4b. The user's own foods

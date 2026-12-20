@@ -67,11 +67,12 @@ class FamilyScreensRenderTest {
         )
         backend = com.bytelog.app.testing.FakeFamily(
             listOf(
-                com.bytelog.app.data.remote.FamilyMember(sam, "Sam Rivera", "sam@x.com", mapOf("can_manage_diary" to true)),
+                com.bytelog.app.data.remote.FamilyMember(sam, "Sam Rivera", "sam@x.com", mapOf("can_manage_diary" to true), badge = com.bytelog.app.data.family.FamilyBadge("🦊", 2), relation = "wife"),
                 com.bytelog.app.data.remote.FamilyMember(kim, "Kim Lee", "kim@x.com", mapOf("can_view_reports" to true))
             ),
             mapOf(
-                sam to listOf(e("e1", "Greek Yogurt", "Breakfast", 170f, "g", 100f, 17f, 6f, 1f), e("e2", "Chicken Burrito Bowl", "Lunch", 1f, "bowl", 820f, 52f, 88f, 28f)),
+                sam to listOf(e("historic", "Oatmeal", "Breakfast", 1f, "cup", 200f, 4f, 25f, 3f)
+                    .copy(entryDate = java.time.LocalDate.parse(today).minusDays(1).toString()), e("e1", "Greek Yogurt", "Breakfast", 170f, "g", 100f, 17f, 6f, 1f), e("e2", "Chicken Burrito Bowl", "Lunch", 1f, "bowl", 820f, 52f, 88f, 28f)),
                 kim to listOf(e("k1", "Salad", "Lunch", 1f, "bowl", 340f, 12f, 30f, 18f))
             )
         )
@@ -100,6 +101,77 @@ class FamilyScreensRenderTest {
         root.draw(android.graphics.Canvas(bmp))
         File(dir).mkdirs()
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun switchKeepsTheTrayAndExcludesViewOnlyMembers() {
+        val vm = FamilyViewModel(family)
+        val account = kotlinx.coroutines.flow.MutableStateFlow<com.bytelog.app.cloud.Account?>(com.bytelog.app.cloud.Account("me", null, null, null))
+        kotlinx.coroutines.runBlocking {
+            db.mealTypeDao().insertMealTypes(com.bytelog.app.data.local.model.MealType.DEFAULT_MEAL_TYPES)
+        }
+        val tray = com.bytelog.app.ui.viewmodel.FastSearchViewModel(food, familyRepository = family, account = account)
+        tray.initContext("lunch", "Lunch", today)
+        tray.stageFood(com.bytelog.app.data.local.model.FoodItem(id = "abc", name = "Sourdough toast", calories = 94f))
+        tray.closeStagedEditor()
+        compose.runOnUiThread { compose.activity.actionBar?.hide() }
+        compose.setContent {
+            ByteLogTheme(darkTheme = false) {
+                com.bytelog.app.ui.family.LoggingSession(tray, vm) {
+                    com.bytelog.app.ui.screens.FastSearchScreen(tray, {}, {})
+                }
+            }
+        }
+        waitFor { vm.state.value.today.size == 2 }
+        compose.onNodeWithText("Logging for me").performClick()
+        compose.onNodeWithText("Kim Lee").assertDoesNotExist()
+        compose.onNodeWithText("Sam Rivera").performClick()
+        compose.onNodeWithText("Logging for Sam Rivera").assertExists()
+        assertEquals(sam, tray.targetMember.value?.userId)
+        assertEquals(1, tray.stagedEntries.value.size)
+        shot("family_switch")
+        compose.onNodeWithText("Logging for Sam Rivera").performClick()
+        compose.onNodeWithText("My diary").performClick()
+        assertEquals(null, tray.targetMember.value)
+        assertEquals(1, tray.stagedEntries.value.size)
+    }
+
+    @Test fun historicDayUsesOnlyFoodsFromThatDate() {
+        val yesterday = java.time.LocalDate.parse(today).minusDays(1).toString()
+        val vm = FamilyViewModel(family)
+        waitFor { vm.state.value.today.size == 2 }
+        val members = vm.state.value.members
+        val days = kotlinx.coroutines.runBlocking { vm.days(members, yesterday) }
+        assertEquals(listOf("Oatmeal"), days.getValue(sam).foods)
+        assertEquals(200f, days.getValue(sam).calories)
+        val detail = MemberViewModel(family, food, sam, yesterday)
+        waitFor { detail.state.value.day != null }
+        assertEquals("Oatmeal", detail.state.value.day!!.entries.single().foodName)
+        compose.setContent {
+            ByteLogTheme(darkTheme = false) {
+                com.bytelog.app.ui.family.FamilyStrip(members, days, {}, {}, date = yesterday)
+            }
+        }
+        compose.onNodeWithText("Oatmeal").assertExists()
+        shot("family_history")
+        compose.onNodeWithText("Greek Yogurt", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun picksAnAvatarAndColorForMyOwnAccount() {
+        val account = kotlinx.coroutines.flow.MutableStateFlow<com.bytelog.app.cloud.Account?>(com.bytelog.app.cloud.Account("me", null, null, null))
+        val vm = FamilyViewModel(family, account)
+        waitFor { vm.state.value.owner == "me" && vm.state.value.today.size == 2 }
+        compose.setContent {
+            ByteLogTheme(darkTheme = false) {
+                com.bytelog.app.ui.family.BadgeEditor("me", null, vm)
+            }
+        }
+        compose.onNodeWithText("Edit").performClick()
+        compose.onNodeWithText("🐻").performClick()
+        compose.onNodeWithContentDescription("Blue").performClick()
+        compose.onNodeWithText("Save").performClick()
+        waitFor { vm.state.value.badge != null }
+        assertEquals(com.bytelog.app.data.family.FamilyBadge("🐻", 1), kotlinx.coroutines.runBlocking { family.badge("me") })
+        assertEquals(null, kotlinx.coroutines.runBlocking { family.badge(sam) })
     }
 
     @Test fun familyListShowsEachPersonsDay() {

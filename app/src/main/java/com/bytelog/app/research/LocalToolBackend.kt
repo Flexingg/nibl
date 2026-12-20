@@ -74,6 +74,9 @@ class LocalToolBackend(
 
     override suspend fun call(name: String, args: JsonObject): Result<ToolOutput> = runCatching {
         val action = args.s("action")?.lowercase()
+        if (name == FOOD.name && (args.s("member") != null || args.s("member_id") != null)) {
+            error("To log for someone else, use salt_manage_family log_for_member.")
+        }
         val text = when (name) {
             SEARCH.name -> searchFoods(args)
             LIBRARY.name -> browseLibrary(args)
@@ -203,7 +206,10 @@ class LocalToolBackend(
                 else -> null
             }
             FAMILY.name -> if (action == "log_for_member") savedFood(args)?.let { f ->
-                logCard("Log for ${args.s("member")?.replaceFirstChar { it.titlecase() } ?: "family"}", f, args, where)
+                val member = memberNamed(args)
+                val label = args.s("member")?.takeIf { it.equals(member.displayName.substringBefore(' '), true) }
+                    ?.replaceFirstChar { it.titlecase() } ?: member.displayName
+                logCard("Log for $label", f, args, where)
             } else null
             RECIPES.name -> {
                 val t = mealTemplateDao?.getTemplateById(args.s("recipe_id") ?: return@runCatching null)?.first() ?: return@runCatching null
@@ -768,15 +774,7 @@ class LocalToolBackend(
         val all = members()
         if (all.isEmpty()) error("The user has no family members yet.")
         val key = args.s("member") ?: args.s("member_id") ?: error("member is required (a name from list_members)")
-        all.firstOrNull { it.userId == key }?.let { return it }
-        val k = key.lowercase()
-        val hits = all.filter { m -> m.displayName.lowercase() == k || m.email?.lowercase() == k }
-            .ifEmpty { all.filter { m -> m.displayName.lowercase().startsWith(k) || m.displayName.lowercase().split(' ').any { it == k } } }
-        return when (hits.size) {
-            1 -> hits.first()
-            0 -> error("No family member called \"$key\". Family: " + all.joinToString(", ") { it.displayName })
-            else -> error("Several family members match \"$key\": " + hits.joinToString(", ") { "${it.displayName} (member_id=${it.userId})" })
-        }
+        return com.bytelog.app.data.family.resolveMember(all, key)
     }
 
     private suspend fun listMembers(): String {
@@ -785,6 +783,7 @@ class LocalToolBackend(
         return "Family & friends:\n" + all.joinToString("\n") { m ->
             val can = buildList {
                 if (m.isFamily) add("family")
+                if (m.relation.isNotBlank()) add("relationship: ${m.relation}")
                 if (m.canViewDiary) add("can see their diary")
                 if (m.canWriteDiary) add("can log food for them")
                 if (m.canUseFoods) add("their foods are in the user's library")
@@ -962,11 +961,11 @@ class LocalToolBackend(
         val FAMILY = ToolSpec(
             "salt_manage_family",
             "The user's family & friends in Salt. list_members: who they are and what the user may do. get_member_diary: member, date. " +
-                "log_for_member: log a food from the user's library into a family member's diary — member (name or member_id), " +
+                "log_for_member: log a food from the user's library into a family member's diary — member (relationship such as my wife, name or member_id), " +
                 "food_id (or food_name of a saved food), quantity (servings), meal, date. Search the library first, as for the user's own logging.",
             schema(
                 listOf("action"), "action" to actions("list_members", "get_member_diary", "log_for_member"),
-                "member" to p("string", "Their name or member_id from list_members"), "food_id" to p("string", "From salt_search_foods"),
+                "member" to p("string", "Relationship, name or member_id from list_members"), "food_id" to p("string", "From salt_search_foods"),
                 "food_name" to p("string", "Name of a saved food, when you have no food_id"), "quantity" to p("number", "Servings (default 1)"),
                 "meal" to p("string", "Breakfast, Lunch, Dinner or Snacks"), "date" to p("string", "YYYY-MM-DD, default today"),
             ),
