@@ -606,12 +606,19 @@ class HomeLayoutUiTest {
                 }
             }
         }
-        waitFor { compose.onAllNodesWithText("BODYWEIGHT").fetchSemanticsNodes().isNotEmpty() }
-        val comfortable = top("BODYWEIGHT")
+        // Log history arrives asynchronously. Measure the same stack of cards at both densities.
+        fun bodyweightTop(): Float {
+            waitFor {
+                compose.onAllNodesWithText("0-day streak").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText("BODYWEIGHT").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.waitForIdle()
+            return top("BODYWEIGHT")
+        }
+        val comfortable = bodyweightTop()
         shot("size_comfortable")
-        size = com.bytelog.app.ui.theme.UiSize.COMPACT
-        compose.waitForIdle()
-        val compact = top("BODYWEIGHT")
+        compose.runOnIdle { size = com.bytelog.app.ui.theme.UiSize.COMPACT }
+        val compact = bodyweightTop()
         shot("size_compact")
         assertTrue("compact moves the cards up ($comfortable -> $compact)", compact < comfortable * 0.95f)
     }
