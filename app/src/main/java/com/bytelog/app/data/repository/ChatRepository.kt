@@ -37,6 +37,8 @@ class ChatRepository(
     /** Logs plain requests ("2 eggs for breakfast") from saved foods on the phone, without the AI. */
     private val quickLog: com.bytelog.app.assistant.QuickLogRouter? = null,
     /** Optional recipe builder backend so the assistant can read, check, and save recipes + check pantry gaps. */
+    private val family: com.bytelog.app.data.family.FamilyRepository? = null,
+    private val accountId: () -> String? = { null },
     private val recipeBackend: com.bytelog.app.research.RecipeBackend? = null,
 ) {
     private val _messages = MutableStateFlow<List<ChatMessageOutput>>(emptyList())
@@ -151,11 +153,25 @@ class ChatRepository(
             ?: currentList.dropLast(1).takeLast(RECENT_PHOTO_MESSAGES).lastOrNull { it.role == "user" && !it.imageBase64.isNullOrBlank() }?.imageBase64
         // Balaam's Donkey only does a quick local search for short, exact / very close saved-food logs.
         // Anything with a picture attached, anything more involved, or Web search goes straight to Claude.
+        val owner = accountId()
+        val request = com.bytelog.app.assistant.FamilyRequest.read(trimmed)?.takeIf {
+            Regex("""(?i)\b(log|add|track|record|ate|had|drank|for my)\b|^\d""").containsMatchIn(trimmed)
+        }
+        val recipient = if (request == null) null else runCatching {
+            val members = family?.members()?.getOrThrow() ?: error("Open Family to enable shared logging.")
+            com.bytelog.app.data.family.resolveMember(members, request.who).also {
+                check(it.canWriteDiary) { "You don't have permission to log for ${it.displayName}." }
+            }
+        }.getOrElse {
+            _isLoading.value = false
+            addAssistant(it.message ?: "I couldn't identify the recipient. Nothing logged.")
+            return
+        }
         val plan = if (!webResearch && photo.isNullOrBlank() && trimmed.isNotBlank() && trimmed.length <= 120) {
-            runCatching { quickLog?.plan(trimmed, today(), clock()) }.getOrNull()
+            runCatching { quickLog?.plan(request?.foodText ?: trimmed, today(), clock()) }.getOrNull()
         } else null
         if (plan != null && plan.complete) {
-            logOnPhone(plan)
+            logOnPhone(plan, recipient, owner)
             return
         }
         val question = trimmed.ifBlank { "(The user sent this photo.)" }
@@ -167,24 +183,41 @@ class ChatRepository(
                 "next time I can log it here. To look up new foods from chat, add an AI key in Settings → Balaam's Donkey.")
             return
         }
-        runWebResearch(question, priorMessages = currentList.dropLast(1), images = listOfNotNull(photo?.let { it to "image/jpeg" }))
+        runWebResearch(question, recipient = recipient, owner = owner, priorMessages = currentList.dropLast(1), images = listOfNotNull(photo?.let { it to "image/jpeg" }))
     }
 
     /** Logs [plan] from saved foods, asking first when the user wants that. No AI is involved. */
-    private suspend fun logOnPhone(plan: com.bytelog.app.assistant.QuickLogPlan) {
+    private suspend fun logOnPhone(plan: com.bytelog.app.assistant.QuickLogPlan, recipient: com.bytelog.app.data.remote.FamilyMember?, owner: String?) {
+        val destination = recipient?.let { "${it.displayName}’s ${plan.meal}" } ?: plan.meal
         val config = settingsRepository?.researchConfig?.first() ?: com.bytelog.app.research.ResearchConfig()
         val lines = plan.matches.map { plan.line(it) }
         val day = if (plan.date == today()) "" else " on ${plan.date}"
         try {
             val approved = !config.askBeforeWriting || askUser(com.bytelog.app.research.PendingAction(
-                toolName = "salt_manage_food",
-                summary = "Log ${if (lines.size == 1) "this" else "these ${lines.size} foods"} to ${plan.meal}$day?",
+                toolName = if (recipient == null) "salt_manage_food" else "salt_manage_family",
+                summary = "Log ${if (lines.size == 1) "this" else "these ${lines.size} foods"} to $destination$day?",
                 argsPreview = lines.joinToString("\n"),
                 note = "Found in your foods on this phone.",
                 items = lines,
             ))
             if (!approved) {
                 addAssistant("Okay, I didn't log anything.")
+                return
+            }
+            if (recipient != null) {
+                val entries = plan.matches.map { match ->
+                    val food = match.food
+                    val n = match.servings.toFloat()
+                    com.bytelog.app.data.local.model.FoodEntry(
+                        id = UUID.randomUUID().toString(), foodId = food.id, foodName = food.name, brandName = food.brand,
+                        mealTypeId = plan.meal.lowercase(), mealName = plan.meal, entryDate = plan.date.toString(),
+                        quantity = food.servingSize * n, unit = food.servingUnit, calories = food.calories * n,
+                        protein = food.protein * n, carbs = food.carbs * n, fat = food.fat * n
+                    )
+                }
+                val outcome = requireNotNull(family).logTray(recipient.userId, entries) { owner != null && owner == accountId() }
+                if (outcome.isSuccess) addAssistant("Logged to $destination$day.\n" + lines.joinToString("\n"), tools = listOf("salt_manage_family"))
+                else addAssistant(outcome.exceptionOrNull()?.message ?: "Couldn't confirm the log for ${recipient.displayName}.")
                 return
             }
             val done = mutableListOf<String>()
@@ -219,7 +252,13 @@ class ChatRepository(
      * Answers with the web research assistant: the user's chosen model (their own API key) searches the web and
      * can use their data on the phone. Changes to their data need approval unless they turned that off.
      */
-    private suspend fun runWebResearch(question: String, priorMessages: List<ChatMessageOutput>, images: List<Pair<String, String>> = emptyList()) {
+    private suspend fun runWebResearch(
+        question: String,
+        recipient: com.bytelog.app.data.remote.FamilyMember?,
+        owner: String?,
+        priorMessages: List<ChatMessageOutput>,
+        images: List<Pair<String, String>> = emptyList(),
+    ) {
         val settings = settingsRepository
         val config = settings?.researchConfig?.first() ?: com.bytelog.app.research.ResearchConfig()
         val provider = com.bytelog.app.research.ResearchFactory.provider(config, providerHttp, providerBaseUrl)
@@ -230,17 +269,21 @@ class ChatRepository(
         }
         val agent = com.bytelog.app.research.ResearchAgent(
             provider = provider,
-            data = toolBackend,
+            data = if (recipient == null) toolBackend else com.bytelog.app.research.FamilyTools(toolBackend, recipient) {
+                owner != null && owner == accountId()
+            },
             search = com.bytelog.app.research.ResearchFactory.searchBackend(config, providerHttp, providerBaseUrl),
             fetcher = webFetcher,
             askBeforeWriting = config.askBeforeWriting,
             confirm = { action -> askUser(action) },
             onProgress = { _researchStatus.value = it },
             planReader = planRepository?.let { repo -> { repo.upcoming(today()) } },
-            userContext = { researchContext() },
+            userContext = {
+                listOfNotNull(researchContext(), recipient?.let { "Only log food for ${it.displayName} (member_id=${it.userId}) using salt_manage_family log_for_member." }).joinToString("\n")
+            },
             onText = { _streamingText.value = it.ifEmpty { null } },
             appName = appName,
-            recipeTools = recipeBackend?.let { com.bytelog.app.research.RecipeTools(it) },
+            recipeTools = recipeBackend?.takeIf { recipient == null }?.let { com.bytelog.app.research.RecipeTools(it) },
         )
         val history = researchHistory(priorMessages)
 

@@ -114,6 +114,7 @@ fun FastSearchScreen(
     startWithPhoto: Boolean = false
 ) {
     val availableMealTypes by viewModel.availableMealTypes.collectAsState()
+    val recipient by viewModel.targetMember.collectAsState()
     val selectedMealName by viewModel.selectedMealName.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
@@ -141,7 +142,10 @@ fun FastSearchScreen(
     val together by viewModel.together.collectAsState()
     val hasFamilyMembers by viewModel.hasFamilyMembers.collectAsState()
     val familyMealLoading by viewModel.familyMealLoading.collectAsState()
-    val familyMealGroups by viewModel.familyMealGroups.collectAsState()
+    val groups by viewModel.familyMealGroups.collectAsState()
+    val familyMealGroups = remember(groups, recipient) {
+        groups.filterNot { it.member.userId == recipient?.userId }
+    }
     val stagedFamilySourceIds by viewModel.stagedFamilySourceIds.collectAsState()
 
     // The tab last used (Suggested, Recents, Favorites or Family) is where the next search opens
@@ -254,7 +258,7 @@ fun FastSearchScreen(
     val overageScope = androidx.compose.runtime.rememberCoroutineScope()
 
     fun commitOrWarn() {
-        if (viewModel.isPlanning || !disciplineCfg.preLogWarningEnabled || appCtx == null) {
+        if (recipient != null || viewModel.isPlanning || !disciplineCfg.preLogWarningEnabled || appCtx == null) {
             viewModel.commitStagedTray { onNavigateBack() }
             return
         }
@@ -291,7 +295,8 @@ fun FastSearchScreen(
     androidx.activity.compose.BackHandler(enabled = stagedEntries.isNotEmpty()) { confirmLeave = true }
     if (confirmLeave) {
         com.bytelog.app.ui.components.LeaveTrayDialog(
-            count = stagedEntries.size, verb = if (viewModel.isPlanning) "Plan" else "Log", mealName = selectedMealName,
+            count = stagedEntries.size, verb = if (viewModel.isPlanning) "Plan" else "Log",
+            mealName = recipient?.let { "${it.displayName.substringBefore(' ')}’s $selectedMealName" } ?: selectedMealName,
             onLog = { confirmLeave = false; commitOrWarn() },
             onDiscard = { confirmLeave = false; onNavigateBack() },
             onKeepAdding = { confirmLeave = false }
@@ -305,6 +310,7 @@ fun FastSearchScreen(
             MultiAddTray(
                 stagedEntries = stagedEntries,
                 targetMealName = selectedMealName,
+                destinationLabel = recipient?.let { "${it.displayName.substringBefore(' ')}’s $selectedMealName" } ?: selectedMealName,
                 onLogAll = { commitOrWarn() },
                 onRemoveEntry = { viewModel.removeStagedEntry(it) },
                 onEditEntry = { entry ->

@@ -56,6 +56,18 @@ internal class FirestoreFamilyBackend(
         withTimeout(TIMEOUT_MS) { block() }
     }
 
+    override suspend fun badge(uid: String) = io {
+        val doc = appDoc(uid).get().await()
+        doc.getLong("familyColor")?.let { com.bytelog.app.data.family.FamilyBadge.from(doc.getString("familyAvatar"), it) }
+    }.getOrNull()
+
+    override suspend fun saveBadge(uid: String, badge: com.bytelog.app.data.family.FamilyBadge) = io {
+        check(me().uid == uid) { "Sign in again to save your profile" }
+        appDoc(uid).set(mapOf("familyAvatar" to badge.avatar, "familyColor" to badge.color),
+            com.google.firebase.firestore.SetOptions.merge()).await()
+        Unit
+    }
+
     override suspend fun members(): Result<List<FamilyMember>> = io {
         val current = me()
         val byUid = linkedMapOf<String, FamilyMember>()

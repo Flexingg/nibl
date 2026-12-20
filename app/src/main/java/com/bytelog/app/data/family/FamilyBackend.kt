@@ -51,6 +51,8 @@ interface FamilyBackend {
     /** Short help for an empty family page: how someone gives the user access. */
     val howToJoin: String
 
+    suspend fun badge(uid: String): FamilyBadge? = null
+    suspend fun saveBadge(uid: String, badge: FamilyBadge): Result<Unit> = Result.failure(UnsupportedOperationException())
     suspend fun members(): Result<List<FamilyMember>>
     suspend fun entries(member: FamilyMember, date: String): Result<List<FoodEntry>>
     suspend fun goals(member: FamilyMember, date: String): Result<UserMacroGoals?>

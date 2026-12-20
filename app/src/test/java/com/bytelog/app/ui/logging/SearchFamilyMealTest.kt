@@ -84,6 +84,39 @@ class SearchFamilyMealTest {
     }
 
     @Test
+    fun directTrayIsBoundToOneAccountAndOneRecipient() {
+        val member = FamilyMember("a", "Alex", null, mapOf("can_manage_diary" to true))
+        val backend = FakeFamily(listOf(member))
+        val account = kotlinx.coroutines.flow.MutableStateFlow<com.bytelog.app.cloud.Account?>(com.bytelog.app.cloud.Account("me", null, null, null))
+        val tray = FastSearchViewModel(repo, familyRepository = FamilyRepository(backend, repo), account = account, recipient = member)
+        val yesterday = LocalDate.now().minusDays(1).toString()
+        tray.initContext("lunch", "Lunch", yesterday)
+        val food = com.bytelog.app.data.local.model.FoodItem(id = "egg", name = "Egg", calories = 72f)
+        tray.logNow(food) { error("No local swipe writes") }
+        assertEquals(1, tray.stagedEntries.value.size)
+        account.value = null
+        tray.commitStagedTray { error("Signed out") }
+        waitFor { tray.sendError.value != null }
+        assertTrue(backend.sent.isEmpty())
+        assertEquals(1, tray.stagedEntries.value.size)
+        account.value = com.bytelog.app.cloud.Account("me", null, null, null)
+        tray.dismissSendError()
+        backend.refuseFor = member.userId
+        tray.commitStagedTray { error("Revoked access") }
+        waitFor { tray.sendError.value != null }
+        assertTrue(backend.sent.isEmpty())
+        backend.refuseFor = null
+        tray.dismissSendError()
+        tray.commitStagedTray {}
+        waitFor { tray.sentDate == yesterday }
+        assertEquals("a", backend.sent.single().first)
+        assertEquals("Lunch", backend.sent.single().second.mealName)
+        assertEquals(yesterday, backend.sent.single().second.entryDate)
+        assertTrue(tray.stagedEntries.value.isEmpty())
+        assertTrue(runBlocking { db.foodEntryDao().getEntriesForDateOnce(yesterday).isEmpty() })
+    }
+
+    @Test
     fun familyTabShowsSameDayAndMealUpdatesOnMealSwitchAndSearchesFamilyItems() {
         compose.setContent { ByteLogTheme(darkTheme = true) { FastSearchScreen(vm, onNavigateBack = {}, onNavigateToBarcode = {}) } }
         waitFor { vm.familyMealGroups.value.isNotEmpty() }

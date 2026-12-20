@@ -32,26 +32,27 @@ import com.bytelog.app.ui.diary.WavyLinearProgress
 import com.bytelog.app.ui.viewmodel.MemberToday
 import kotlin.math.roundToInt
 
-/** Family at a glance on the Diary: each person with today's calories against their goal. Tap one to open their day. */
+/** Each member’s meals and calories for the date selected on the dashboard. */
 @Composable
 fun FamilyStrip(
     members: List<FamilyMember>,
     today: Map<String, MemberToday>,
     onOpenMember: (String) -> Unit,
     onOpenFamily: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    date: String = java.time.LocalDate.now().toString()
 ) {
     val cs = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().saltPanel().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onOpenFamily).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("FAMILY TODAY", color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+            Text(if (date == java.time.LocalDate.now().toString()) "FAMILY TODAY" else "FAMILY · ${java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy"))}", color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
             Icon(Icons.Default.ChevronRight, contentDescription = "Open family", tint = cs.onSurfaceVariant)
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(members, key = { it.userId }) { m ->
                 val t = today[m.userId]
                 Column(
-                    Modifier.width(132.dp).clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainerHigh)
+                    Modifier.width(156.dp).clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainerHigh)
                         .clickable { onOpenMember(m.userId) }.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -62,6 +63,8 @@ fun FamilyStrip(
                     }
                     if (t != null) {
                         Text("${t.calories.roundToInt()} kcal", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        if (t.foods.isNotEmpty()) Text(t.foods.joinToString(" · "), maxLines = 2,
+                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         val goal = t.goal ?: 0f
                         if (goal > 0f) WavyLinearProgress((t.calories / goal).coerceIn(0f, 1f), cs.primary, Modifier.fillMaxWidth(), height = 8.dp, amplitude = 1.6.dp, wavelength = 12.dp)
                     } else {

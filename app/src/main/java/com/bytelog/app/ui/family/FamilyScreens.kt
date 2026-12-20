@@ -78,8 +78,9 @@ import kotlin.math.roundToInt
 @Composable
 fun Avatar(member: FamilyMember, size: Int = 44) {
     val cs = MaterialTheme.colorScheme
-    Box(Modifier.size(size.dp).clip(CircleShape).background(cs.tertiaryContainer), contentAlignment = Alignment.Center) {
-        Text(member.initial, color = cs.onTertiaryContainer, fontSize = (size * 0.42f).sp, fontWeight = FontWeight.SemiBold)
+    val badge = member.badge
+    Box(Modifier.size(size.dp).clip(CircleShape).background(badge?.tint ?: cs.tertiaryContainer), contentAlignment = Alignment.Center) {
+        Text(badge?.avatar?.ifBlank { member.initial } ?: member.initial, color = if (badge != null) Color.White else cs.onTertiaryContainer, fontSize = (size * 0.42f).sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -172,6 +173,9 @@ fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (
                 state = list, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
                 modifier = Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                s.owner?.let { uid ->
+                    item("identity") { BadgeEditor(uid, s.badge, viewModel) }
+                }
                 item("circles-bar") {
                     androidx.compose.foundation.lazy.LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -215,7 +219,10 @@ fun FamilyScreen(viewModel: FamilyViewModel, onBack: () -> Unit, onOpenMember: (
                         }
                     }
                     else -> itemsIndexed(visibleMembers, key = { _, m -> "${activeCircle.id}_${m.userId}" }) { i, m ->
-                        MemberCard(m, s.today[m.userId], Modifier.popIn(m.userId, popped, (i.coerceAtMost(6) * 40).toLong())) { onOpenMember(m.userId) }
+                        Column {
+                            MemberCard(m, s.today[m.userId], Modifier.popIn(m.userId, popped, (i.coerceAtMost(6) * 40).toLong())) { onOpenMember(m.userId) }
+                            RelationEditor(m, viewModel)
+                        }
                     }
                 }
                 if (!activeCircle.isBuiltInFamily && s.members.isNotEmpty()) {
@@ -335,7 +342,7 @@ private fun MacroDot(letter: String, grams: Float, color: Color) {
 
 /** One family member's diary: a day at a time, their goals, the week, and a button to copy a meal to your own diary. */
 @Composable
-fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit, startAdding: Boolean = false) {
+fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit, startAdding: Boolean = false, onLog: (() -> Unit)? = null) {
     val s by viewModel.state.collectAsState()
     val cs = MaterialTheme.colorScheme
     val x = LocalByteExtraColors.current
@@ -364,7 +371,7 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit, startAddin
         snackbarHost = { com.bytelog.app.ui.components.SwipeableSnackbarHost(snackbar) },
         floatingActionButton = {
             if (member?.canWriteDiary == true) {
-                MorphButton({ adding = true }, Modifier.height(56.dp), cs.primary, description = "Add food for ${member.displayName}") {
+                MorphButton(onLog ?: { adding = true }, Modifier.height(56.dp), cs.primary, description = "Add food for ${member.displayName}") {
                     Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Add, null, tint = cs.onPrimary, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
@@ -376,8 +383,9 @@ fun MemberDiaryScreen(viewModel: MemberViewModel, onBack: () -> Unit, startAddin
         topBar = {
             ScreenHeader(
                 title = member?.displayName ?: "Family",
-                subtitle = if (member?.canWriteDiary == true) "You can log meals for them" else "Their diary",
+                subtitle = if (member?.canWriteDiary == true) "Logging for ${member.displayName}" else "Their diary",
                 onBack = onBack, fraction = rememberScrollFraction(list),
+                actions = { if (onLog != null) TextButton(onClick = onBack) { Text("Done") } },
                 leading = member?.let { { Avatar(it, 40) } }
             )
         }

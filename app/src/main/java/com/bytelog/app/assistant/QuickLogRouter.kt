@@ -53,6 +53,8 @@ class QuickLogRouter(
 ) {
     /** The plan for [text], or null when it isn't a plain request to log food. */
     suspend fun plan(text: String, today: LocalDate, now: LocalTime): QuickLogPlan? {
+        // Voice and launcher shortcuts can commit directly to self. Hand recipient phrases to chat.
+        if (FamilyRequest.read(text) != null) return null
         val parsed = reader.read(text) ?: return null
         val matches = mutableListOf<FoodMatch>()
         val misses = mutableListOf<ParsedItem>()

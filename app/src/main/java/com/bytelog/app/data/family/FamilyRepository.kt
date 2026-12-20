@@ -45,6 +45,7 @@ class FamilyRepository(
     private val backend: FamilyBackend,
     private val foodRepository: FoodRepository,
     private val mealTemplateDao: MealTemplateDao? = null,
+    val relations: Relations? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     @Volatile private var lastLibrarySyncMs: Long? = null
@@ -52,7 +53,28 @@ class FamilyRepository(
     val managesShares: Boolean get() = backend.managesShares
     val howToJoin: String get() = backend.howToJoin
 
-    suspend fun members(): Result<List<FamilyMember>> = backend.members()
+    suspend fun members(): Result<List<FamilyMember>> = backend.members().map { list ->
+        list.map { it.copy(relation = relations?.get(it.userId) ?: it.relation) }
+    }
+
+    private val _logged = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val logged: kotlinx.coroutines.flow.SharedFlow<Unit> = _logged
+
+    suspend fun badge(uid: String) = backend.badge(uid)
+    suspend fun saveBadge(uid: String, badge: FamilyBadge) = backend.saveBadge(uid, badge)
+
+    /** Direct log. A missing or revoked grant must never become a personal diary write. */
+    suspend fun logTray(uid: String, entries: List<FoodEntry>, accountStillActive: () -> Boolean): Result<Unit> = runCatching {
+        require(entries.isNotEmpty())
+        check(accountStillActive()) { "Account changed. Reopen Family." }
+        val recipient = members().getOrThrow().singleOrNull { it.userId == uid && it.canWriteDiary }
+            ?: error("No permission to log for this person. Check Family and try again.")
+        check(accountStillActive()) { "Account changed. Reopen Family." }
+        val result = backend.sendMeal(entries, listOf(Share(recipient, 100))).singleOrNull()
+        check(result != null && result.ok && result.sent == entries.size) { result?.error ?: "Could not confirm the meal. Check their diary." }
+        _logged.tryEmit(Unit)
+        Unit
+    }
 
     /** A member's day: their entries and their goals. */
     suspend fun memberDay(member: FamilyMember, date: String): Result<MemberDay> = coroutineScope {
@@ -145,7 +167,9 @@ class FamilyRepository(
             calories = food.calories * servings, protein = food.protein * servings, carbs = food.carbs * servings,
             fat = food.fat * servings, entryDate = date,
         )
-        backend.sendMeal(listOf(entry), listOf(Share(member, 100))).firstOrNull()
+        backend.sendMeal(listOf(entry), listOf(Share(member, 100))).firstOrNull()?.also {
+            if (it.ok) _logged.tryEmit(Unit)
+        }
             ?: ShareOutcome(member, 100, 0, "Couldn't reach ${member.displayName}'s diary")
     }
 

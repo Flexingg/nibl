@@ -144,7 +144,9 @@ data class FamilyMember(
     val name: String,
     val email: String?,
     val permissions: Map<String, Boolean>,
-    val accessEnds: String? = null
+    val accessEnds: String? = null,
+    val badge: com.bytelog.app.data.family.FamilyBadge? = null,
+    val relation: String = ""
 ) {
     /** What to call them: their name, else the start of their email. */
     val displayName: String get() = name.ifBlank { email?.substringBefore('@').orEmpty() }.ifBlank { "Family member" }

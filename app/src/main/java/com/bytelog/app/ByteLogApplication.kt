@@ -173,7 +173,8 @@ class ByteLogApplication : Application() {
 
     val familyRepository by lazy {
         com.bytelog.app.data.family.FamilyRepository(
-            com.bytelog.app.cloud.CloudFlavor.familyBackend(accountManager), foodRepository, database.mealTemplateDao()
+            com.bytelog.app.cloud.CloudFlavor.familyBackend(accountManager), foodRepository, database.mealTemplateDao(),
+            relations = com.bytelog.app.data.family.Relations(getSharedPreferences("family_relations", MODE_PRIVATE)) { accountManager.account.value?.uid }
         )
     }
 
@@ -222,6 +223,8 @@ class ByteLogApplication : Application() {
             appName = getString(R.string.app_name),
             historyFile = java.io.File(filesDir, "assistant_chat.json"),
             quickLog = quickLogRouter,
+            family = familyRepository,
+            accountId = { accountManager.account.value?.uid },
             recipeBackend = com.bytelog.app.research.RepositoryRecipeBackend(recipeRepository),
         )
     }

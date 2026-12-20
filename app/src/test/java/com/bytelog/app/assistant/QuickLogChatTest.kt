@@ -51,6 +51,10 @@ class QuickLogChatTest {
     private lateinit var server: MockWebServer
     private lateinit var db: ByteLogDatabase
     private lateinit var settings: SettingsRepository
+    private val family = com.bytelog.app.testing.FakeFamily(listOf(
+        com.bytelog.app.data.remote.FamilyMember("a", "Alex", null, mapOf("can_manage_diary" to true), relation = "wife"),
+        com.bytelog.app.data.remote.FamilyMember("b", "Sam", null, emptyMap(), relation = "dad"),
+    ))
     private lateinit var chat: ChatRepository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val requests = ConcurrentLinkedQueue<String>()
@@ -81,6 +85,7 @@ class QuickLogChatTest {
         chat = ChatRepository(
             foods, scope, settings, toolBackend = tools, providerBaseUrl = server.url("").toString().trimEnd('/'),
             today = { day }, clock = { LocalTime.of(8, 15) },
+            family = com.bytelog.app.data.family.FamilyRepository(family, foods), accountId = { "me" },
             quickLog = QuickLogRouter(candidates = { words ->
                 db.foodDao().searchFoodsByToken(words[0], words.getOrElse(1) { words[0] }, words.getOrElse(2) { words[0] }).first()
             })
@@ -91,6 +96,34 @@ class QuickLogChatTest {
     @After fun tearDown() { server.shutdown(); db.close() }
 
     private fun entries() = runBlocking { db.foodEntryDao().getEntriesForDate(day.toString()).first() }
+
+    @Test fun relationshipRoutesTheWholeMealWithoutWritingToSelf() = runBlocking {
+        settings.saveAskBeforeWriting(false)
+        chat.sendMessage("Log 2 eggs and 2 slices of toast for my wife for dinner yesterday")
+        assertEquals(2, family.sent.size)
+        assertTrue(family.sent.all { (id, entry) -> id == "a" && entry.mealName == "Dinner" && entry.entryDate == day.minusDays(1).toString() })
+        assertTrue(chat.messages.value.last().content.contains("Alex"))
+        assertTrue(entries().isEmpty())
+        assertTrue(db.foodEntryDao().getEntriesForDateOnce(day.minusDays(1).toString()).isEmpty())
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test fun understandsSubjectAndPossessiveRelationships() = runBlocking {
+        settings.saveAskBeforeWriting(false)
+        chat.sendMessage("My wife had two eggs for lunch")
+        chat.sendMessage("Add two eggs to my wife's dinner")
+        assertEquals(listOf("Lunch", "Dinner"), family.sent.map { it.second.mealName })
+        assertTrue(entries().isEmpty())
+    }
+
+    @Test fun unknownAndReadOnlyRecipientsNeverFallBackToSelf() = runBlocking {
+        settings.saveAskBeforeWriting(false)
+        chat.sendMessage("Log two eggs for my dad")
+        chat.sendMessage("Log two eggs for my niece")
+        assertTrue(family.sent.isEmpty())
+        assertTrue(entries().isEmpty())
+        assertTrue(requests.isEmpty())
+    }
 
     @Test fun logsSavedFoodsWithoutTheAi() = runBlocking {
         settings.saveAskBeforeWriting(false)
