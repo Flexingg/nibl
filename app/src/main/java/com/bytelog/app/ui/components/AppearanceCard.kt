@@ -51,7 +51,7 @@ fun AppearanceCard(
     val summary = listOfNotNull(
         when (mode) { ThemeMode.SYSTEM -> "System theme"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" },
         colorStyle.label,
-        if (colorStyle == ColorStyle.MONOTONE) null else when (themeColor) {
+        if (!colorStyle.usesSeed) null else when (themeColor) {
             com.bytelog.app.ui.theme.ThemeColor.Device -> if (supportsDeviceColors) "device colours" else null
             com.bytelog.app.ui.theme.ThemeColor.Default -> null
             is com.bytelog.app.ui.theme.ThemeColor.Custom -> "custom colour"
@@ -103,7 +103,7 @@ fun AppearanceCard(
                 Box(
                     Modifier.weight(1f).height(44.dp).pressBounce(0.94f).clip(if (selected) RoundedCornerShape(outer) else shape).background(bg)
                         .semantics { role = Role.RadioButton; this.selected = selected }
-                        .pressBounce(0.93f).clickable { onUiSize(size) },
+                        .clickable { onUiSize(size) },
                     contentAlignment = Alignment.Center
                 ) {
                     // Each option is drawn at its own size, so the choice previews itself
@@ -115,21 +115,22 @@ fun AppearanceCard(
         Text("Smaller sizes fit more on screen. Your phone's own text size still applies.", color = cs.onSurfaceVariant, fontSize = 12.sp)
         Text("Colour style", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            ColorStyle.entries.forEach { style ->
+            ColorStyle.entries.filterNot { it.isMaterial }.forEach { style ->
                 val selected = colorStyle == style
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).pressBounce()
                     .clip(RoundedCornerShape(if (selected) 26.dp else 14.dp))
                     .background(if (selected) cs.primary else cs.surfaceContainerHigh)
                     .semantics { this.selected = selected }
-                    .pressBounce(0.93f).clickable(role = Role.RadioButton) { onStyle(style) }.padding(vertical = 8.dp),
+                    .clickable(role = Role.RadioButton) { onStyle(style) }.padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center) {
                     Text(style.label, color = if (selected) cs.onPrimary else cs.onSurface,
                         fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
+        MaterialStylePicker(colorStyle, themeColor, onStyle)
         Text(colorStyle.description, color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        if (colorStyle != ColorStyle.MONOTONE) ThemeColorPicker(themeColor, onThemeColor)
+        if (colorStyle.usesSeed) ThemeColorPicker(themeColor, onThemeColor)
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onReduceTransparency(!reduceTransparency) }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically

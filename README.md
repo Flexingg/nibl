@@ -28,7 +28,9 @@ same build.
   build, **Import food history** (Settings > Health Connect) brings in the food other apps logged there: each record
   becomes a diary entry on the day and meal it was eaten, and each named food is saved to My Foods with its calories
   and macros. Food this app wrote, and food already in your diary that day, isn't added again.
-- **Appearance** keeps the folding dashboard and offers Monotone, Balanced and Vivid colour styles.
+- **Settings → Appearance** offers Monotone, Balanced and Vivid. Open **Material styles** to preview ten more
+  palettes based on your wallpaper, Salt’s accent or a custom colour. These change Salt and its widgets without
+  changing your phone’s system theme. See [Material Color Utilities](third_party/material-color-utilities).
   **Settings → Add menu** reorders the four large cards and the smaller rows independently.
 - Widgets, Quick Settings tiles, launcher commands (`salt://ask?q=…`, `salt://food?q=…`; older `nibl://` links still
   work), and a Wear OS app with a tile and complication.

@@ -57,11 +57,12 @@ object SeedScheme {
     fun neutralVariant(seed: Seed) = Palette(seed.hue, 8f)
 
     fun scheme(seedColor: Color, dark: Boolean, style: ColorStyle = ColorStyle.BALANCED): ColorScheme {
+        if (style.isMaterial) return materialPalette(style, seedColor, dark)
         val seed = seedOf(seedColor)
         fun palette(standard: Palette, vivid: Float) = when (style) {
             ColorStyle.MONOTONE -> Palette(0f, 0f)
-            ColorStyle.BALANCED -> standard
             ColorStyle.VIVID -> Palette(standard.hue, max(vivid, standard.chroma * 1.4f))
+            else -> standard
         }
         val p = palette(primary(seed), 90f)
         val s = palette(secondary(seed), 42f)

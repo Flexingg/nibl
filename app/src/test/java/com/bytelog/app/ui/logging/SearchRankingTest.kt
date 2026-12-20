@@ -1,6 +1,19 @@
 package com.bytelog.app.ui.logging
 
 import androidx.lifecycle.viewModelScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.bytelog.app.ui.screens.FoodSearchRowContent
 import kotlinx.coroutines.cancel
 import android.content.Context
 import android.graphics.Bitmap
@@ -172,6 +185,39 @@ class SearchRankingTest {
         waitFor { ids().contains("off_222") }
         assertTrue("came from the cache", System.currentTimeMillis() - start < 1_000)
         job.cancel()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h720dp-xhdpi")
+    fun searchCaloriesFitAtLargeFontScale() {
+        val samples = listOf(0, 7, 83, 175, 1280, 1390)
+        compose.setContent {
+            ByteLogTheme(darkTheme = false, dynamicColor = false) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.35f)) {
+                    Column {
+                        samples.forEach { kcal ->
+                            FoodSearchRowContent(
+                                yogurt.copy(name = "Greek yogurt with berries", calories = kcal.toFloat()),
+                                RoundedCornerShape(12.dp), Modifier, Portion(170f, "g"),
+                                inTray = kcal == samples.last(), onQuickAdd = {}, onToggleFavorite = {}, onEdit = {}
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        shot("search_calories")
+        samples.forEach { kcal ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("$kcal kcal", useUnmergedTree = true).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            // Compose can lay out the paragraph at the row's maximum width. Check the actual glyph line.
+            assertEquals(1, layout.lineCount)
+            assertEquals("$kcal kcal".length, layout.getLineEnd(0, visibleEnd = true))
+            assertTrue(layout.getLineLeft(0) >= 0 && layout.getLineRight(0) <= layout.size.width + 1)
+            assertTrue(layout.getLineBottom(0) <= layout.size.height + 1)
+        }
     }
 
     @Test

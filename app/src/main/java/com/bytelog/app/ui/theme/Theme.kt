@@ -113,12 +113,31 @@ val supportsDeviceColors: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION
 enum class ColorStyle(val label: String, val description: String) {
     MONOTONE("Monotone", "Neutral greys with colour for status and alerts."),
     BALANCED("Balanced", "Soft surfaces with your usual accent colours."),
-    VIVID("Vivid", "Stronger colours on cards, controls and charts.")
+    VIVID("Vivid", "Stronger colours on cards, controls and charts."),
+    NEUTRAL("Neutral", "A light wash of your accent across quiet greys."),
+    MONOCHROME("Monochrome", "Black, white and grey with high-contrast controls."),
+    TONAL_SPOT("Tonal Spot", "Soft accents with gently tinted surfaces."),
+    VIBRANT("Vibrant", "A saturated main colour with bright companion tones."),
+    RAINBOW("Rainbow", "Colourful accents on neutral backgrounds."),
+    EXPRESSIVE("Expressive", "A surprising shift in hue with contrasting accents."),
+    FIDELITY("Fidelity", "Stays close to your colour and adds a complement."),
+    CONTENT("Content", "Pairs your colour with neighbouring hues."),
+    FRUIT_SALAD("Fruit Salad", "Shifts the first two accents and keeps your original hue."),
+    CMF("CMF", "A coordinated family of shades from your chosen colour.");
+
+    val isMaterial get() = this != MONOTONE && this != BALANCED && this != VIVID
+    val usesSeed get() = this != MONOTONE && this != MONOCHROME
 }
 
-fun ColorStyle.extras(dark: Boolean): ByteExtraColors {
+fun ColorStyle.extras(dark: Boolean, scheme: ColorScheme): ByteExtraColors {
     val base = if (dark) DarkExtraColors else LightExtraColors
     if (this == ColorStyle.BALANCED) return base
+    if (this == ColorStyle.MONOCHROME) return ColorStyle.MONOTONE.extras(dark, scheme)
+    if (isMaterial) return base.copy(
+        protein = scheme.primary, carbs = scheme.secondary, fat = scheme.tertiary,
+        water = scheme.tertiary, waterContainer = scheme.tertiaryContainer,
+        onWaterContainer = scheme.onTertiaryContainer
+    )
     fun accent(color: Color, tone: Int): Color {
         val seed = SeedScheme.seedOf(color)
         return if (this == ColorStyle.MONOTONE) SeedScheme.Palette(0f, 0f).tone(if (dark) 120 - tone else tone)
@@ -144,6 +163,12 @@ fun byteColorScheme(darkTheme: Boolean, dynamicColor: Boolean, solid: Boolean = 
 fun byteColorSchemeFor(context: android.content.Context, darkTheme: Boolean, dynamicColor: Boolean,
                        solid: Boolean = true, seedColor: Color? = null,
                        colorStyle: ColorStyle = ColorStyle.BALANCED): ColorScheme {
+    if (colorStyle.isMaterial) {
+        val seed = seedColor ?: if (dynamicColor && supportsDeviceColors) {
+            Color(context.getColor(android.R.color.system_accent1_500))
+        } else BrandTomato
+        return materialPalette(colorStyle, seed, darkTheme)
+    }
     val device = if (dynamicColor && supportsDeviceColors && seedColor == null) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else null
@@ -189,7 +214,7 @@ fun ByteLogTheme(
 
     CompositionLocalProvider(
         LocalReduceMotion provides rememberReduceMotion(),
-        LocalByteExtraColors provides androidx.compose.runtime.remember(colorStyle, darkTheme) { colorStyle.extras(darkTheme) },
+        LocalByteExtraColors provides androidx.compose.runtime.remember(colorStyle, darkTheme, colorScheme) { colorStyle.extras(darkTheme, colorScheme) },
         LocalFluid provides (if (darkTheme) DarkFluid else LightFluid).copy(
             solidThin = colorScheme.surfaceContainerHigh, solidThick = colorScheme.surfaceContainerLow,
             glassThin = colorScheme.surfaceContainerHigh.copy(alpha = 0.87f),
