@@ -147,6 +147,7 @@ class HomeLayoutUiTest {
     fun firstTouchOpensShortcutsAfterLoadingDiaryUnderSplash() {
         val target = mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null)
         var showing by mutableStateOf(true)
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             ByteLogTheme(darkTheme = false) {
                 androidx.compose.runtime.CompositionLocalProvider(
@@ -161,11 +162,17 @@ class HomeLayoutUiTest {
                 }
             }
         }
-        compose.mainClock.advanceTimeBy(2000)
-        waitFor { compose.onAllNodesWithText("0-day streak").fetchSemanticsNodes().isNotEmpty() }
-        compose.runOnIdle { assertTrue(!showing) }
+        // No waiting for the streak, sync or preferences before the first tap.
+        compose.mainClock.advanceTimeBy(1584)
+        compose.waitForIdle()
+        assertTrue(showing)
         compose.onNodeWithContentDescription("Add food").performTouchInput { click() }
-        waitFor { compose.onAllNodesWithText("Picture").fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.advanceTimeBy(48)
+        compose.onNodeWithText("Picture").assertDoesNotExist()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue(!showing)
+        compose.onNodeWithText("Picture").assertExists()
     }
 
     @Test

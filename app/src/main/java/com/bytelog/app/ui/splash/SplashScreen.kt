@@ -32,6 +32,7 @@ import kotlin.math.*
 
 private const val DURATION_MS = 1720
 private const val REVEAL = 1.12f
+private const val FLIGHT = 0.36f
 private const val PI_F = PI.toFloat()
 private val Cream = Color(0xFFFFF7E8)
 private val Purple = Color(0xFFBF9AFF)
@@ -88,10 +89,15 @@ fun AnimatedSplashScreen(onSplashFinished: () -> Unit) {
         val style = TextStyle(fontFamily = SaltDisplay, fontWeight = FontWeight.ExtraBold, fontSize = textSize)
         "Salt".map { measurer.measure(it.toString(), style) }
     }
-    Canvas(Modifier.fillMaxSize()
+    // Once the grain lands, only its decorative spring remains. Let the actual controls
+    // own the entire gesture, including a hold that continues after the splash leaves.
+    val landed by remember(landing) {
+        derivedStateOf { clock.value >= REVEAL + FLIGHT && landing?.value?.isAttached == true }
+    }
+    val input = if (landed) Modifier else Modifier
         .semantics { contentDescription = "${Brand.APP}. Tap to skip" }
         .clickable(remember { MutableInteractionSource() }, indication = null, onClick = ::finish)
-    ) {
+    Canvas(Modifier.fillMaxSize().then(input)) {
         val t = clock.value
         val unit = min(size.width / 800f, size.height / 860f)
         if (unit <= 0f) return@Canvas
@@ -227,8 +233,8 @@ private fun DrawScope.drawCrystal(t: Float, end: Offset?, endRadius: Float, acce
                 return
             }
             val dt = t - REVEAL
-            val p = ease(dt / 0.36f)
-            val settle = (dt - 0.36f).coerceAtLeast(0f)
+            val p = ease(dt / FLIGHT)
+            val settle = (dt - FLIGHT).coerceAtLeast(0f)
             val hop = sin(31 * settle) * exp(-14 * settle)
             pos = Offset(648f, 930f) * (1 - p) + end * p + Offset(24f, -94f) * sin(PI_F * p) - Offset(0f, 18f * hop)
             radius = 25 + (endRadius - 25) * springAt(dt, 12f, 26f) + 6 * hop

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import com.bytelog.app.ui.splash.AnimatedSplashScreen
 import com.bytelog.app.ui.theme.ByteLogTheme
 import org.junit.Assert.assertFalse
@@ -87,6 +88,75 @@ class SplashScreenTest {
         compose.mainClock.advanceTimeBy(32)
         compose.waitForIdle()
         assertEquals(1, completions)
+    }
+
+    private fun startLanding(
+        at: Long,
+        onHold: (() -> Unit)? = null,
+        onRelease: (() -> Unit)? = null,
+        onOpen: () -> Unit,
+    ): androidx.compose.runtime.State<Boolean> {
+        val target = mutableStateOf<LayoutCoordinates?>(null)
+        val showing = mutableStateOf(true)
+        val expanded = mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            ByteLogTheme(darkTheme = false, dynamicColor = false) {
+                CompositionLocalProvider(LocalSplashFab provides if (showing.value) target else null) {
+                    Box {
+                        DiaryFabMenu(expanded.value, {
+                            expanded.value = it
+                            if (it) onOpen()
+                        }, emptyList(), onLongPress = onHold, onLongPressEnd = onRelease)
+                        if (showing.value) AnimatedSplashScreen { showing.value = false }
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(at)
+        compose.waitForIdle()
+        assertTrue(showing.value)
+        return showing
+    }
+
+    @Test
+    fun repeatedTapsOnLandedPlusOpenOnlyOnce() {
+        var opens = 0
+        val showing = startLanding(1584) { opens++ }
+        val fab = compose.onNodeWithContentDescription("Add food")
+        fab.performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(32)
+        compose.onNodeWithContentDescription("Close menu").performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        assertFalse(showing.value)
+        assertEquals(1, opens)
+        compose.onNodeWithContentDescription("Close menu").assertExists()
+    }
+
+    @Test
+    fun pressCrossingSplashRemovalStillOpensOnce() {
+        var opens = 0
+        val showing = startLanding(1680) { opens++ }
+        val fab = compose.onNodeWithContentDescription("Add food")
+        fab.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(128)
+        compose.waitForIdle()
+        assertFalse(showing.value)
+        fab.performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(200)
+        compose.waitForIdle()
+        assertEquals(1, opens)
+    }
+
+    @Test
+    fun holdOnLandingStartsAndReleasesVoiceWithoutOpeningShortcuts() {
+        val events = mutableListOf<String>()
+        startLanding(1584, { events += "hold" }, { events += "release" }) { events += "open" }
+        compose.onNodeWithContentDescription("Add food").performTouchInput { longClick() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(listOf("hold", "release"), events)
     }
 
     @Test
