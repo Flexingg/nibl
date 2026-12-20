@@ -25,6 +25,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollToIndexAction
+import com.bytelog.app.ui.theme.ColorStyle
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -176,6 +179,13 @@ class HomeLayoutUiTest {
         compose.runOnIdle { dark.value = true }
         compose.mainClock.advanceTimeBy(1200)
         shot("dashboard_dark")
+        if (System.getProperty("bytelog.screenshots") != null) {
+            for (palette in listOf(ColorStyle.EXPRESSIVE, ColorStyle.FRUIT_SALAD, ColorStyle.TONAL_SPOT)) {
+                compose.runOnIdle { style = palette }
+                compose.mainClock.advanceTimeBy(600)
+                shot("dashboard_${palette.name}")
+            }
+        }
     }
 
     @Test
@@ -258,6 +268,29 @@ class HomeLayoutUiTest {
     }
 
     @Test
+    fun materialStylesPreviewAndApply() {
+        var style by mutableStateOf(ColorStyle.BALANCED)
+        val source = com.bytelog.app.ui.theme.ThemeColor.Custom(0xFF6665BF.toInt())
+        compose.runOnUiThread { compose.activity.actionBar?.hide() }
+        compose.setContent {
+            ByteLogTheme(darkTheme = true, seedColor = androidx.compose.ui.graphics.Color(source.argb), colorStyle = style) {
+                Surface {
+                    com.bytelog.app.ui.components.MaterialStylePicker(style, source) { style = it }
+                }
+            }
+        }
+        compose.onNodeWithText("Material styles").performClick()
+        compose.onNodeWithText("Tonal Spot").assertExists()
+        shot("material_styles")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("CMF"))
+        shot("material_styles_bottom")
+        compose.onNodeWithText("Fruit Salad").performClick()
+        compose.waitForIdle()
+        assertEquals(ColorStyle.FRUIT_SALAD, style)
+        compose.onNodeWithText("Fruit Salad").assertExists()
+    }
+
+    @Test
     fun settingsKeepsNavigationAndTonalGroups() {
         var returned = false
         compose.runOnUiThread { compose.activity.actionBar?.hide() }
@@ -278,6 +311,10 @@ class HomeLayoutUiTest {
         waitFor { runBlocking { settings.colorStyle.first() } == com.bytelog.app.ui.theme.ColorStyle.VIVID }
         compose.onNodeWithText("Theme colour").performScrollTo()
         shot("appearance")
+        compose.onNodeWithText("Material styles").performScrollTo().performClick()
+        compose.onNodeWithText("Expressive").performClick()
+        waitFor { runBlocking { settings.colorStyle.first() } == ColorStyle.EXPRESSIVE }
+        compose.waitForIdle()
         compose.onNodeWithText("Appearance").performScrollTo().performClick()
         compose.onNodeWithText("Add menu").performScrollTo().performClick()
         compose.onNodeWithText("Smaller shortcuts").performScrollTo()

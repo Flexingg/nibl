@@ -238,7 +238,7 @@ internal fun FoodSearchRowContent(
             com.bytelog.app.ui.foods.FoodThumb(food.imagePath, 40.dp)
             Spacer(Modifier.width(10.dp))
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = food.name,
@@ -274,13 +274,14 @@ internal fun FoodSearchRowContent(
             // Calories for the amount a tap adds, with a + (or a check once it is in the tray)
             Row(
                 modifier = Modifier
-                    .clip(if (inTray) RoundedCornerShape(50) else FlowerShape)
+                    .clip(RoundedCornerShape(50))
                     .background(if (inTray) cs.primary else cs.primaryContainer)
                     .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "$kcal kcal",
+                    maxLines = 1,
                     color = if (inTray) cs.onPrimary else cs.onPrimaryContainer,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold

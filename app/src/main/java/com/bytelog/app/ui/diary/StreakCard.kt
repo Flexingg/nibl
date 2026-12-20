@@ -29,7 +29,7 @@ internal fun StreakCard(viewModel: DiaryViewModel, onReports: () -> Unit) {
     if (open) ProgressSheet(viewModel, onReports) { open = false }
     val goal = flameColor(Flame.GOAL)
     val logged = flameColor(Flame.LOGGED)
-    Surface(onClick = { open = true }, shape = MaterialTheme.shapes.extraLarge, color = androidx.compose.ui.graphics.lerp(colors.surfaceContainer.copy(alpha = 1f), colors.primary, 0.085f)) {
+    Surface(onClick = { open = true }, contentColor = colors.onSurface, shape = MaterialTheme.shapes.extraLarge, color = androidx.compose.ui.graphics.lerp(colors.surfaceContainer.copy(alpha = 1f), colors.primary, 0.085f)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${streak.count}-day streak", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontFamily = SaltDisplay)

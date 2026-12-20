@@ -22,6 +22,7 @@ val hasReleaseKey = releaseStoreFile?.exists() == true && signing("NIBL_STORE_PA
 android {
     namespace = "com.bytelog.app"
     compileSdk = 36
+    sourceSets.getByName("main").java.srcDir(rootProject.file("third_party/material-color-utilities/kotlin"))
 
     defaultConfig {
         applicationId = "com.cor925.salt"

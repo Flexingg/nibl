@@ -60,8 +60,12 @@ object WidgetUpdater {
         val themeColor = app.settingsRepository.themeColor.first()
         val dynamic = themeColor == com.bytelog.app.ui.theme.ThemeColor.Device
         val seed = (themeColor as? com.bytelog.app.ui.theme.ThemeColor.Custom)?.let { androidx.compose.ui.graphics.Color(it.argb) }
-        val light = WidgetColors.from(byteColorSchemeFor(context, false, dynamic, seedColor = seed, colorStyle = style), style.extras(false), dark = false)
-        val dark = WidgetColors.from(byteColorSchemeFor(context, true, dynamic, seedColor = seed, colorStyle = style), style.extras(true), dark = true)
+        val light = byteColorSchemeFor(context, false, dynamic, seedColor = seed, colorStyle = style).let {
+            WidgetColors.from(it, style.extras(false, it), dark = false)
+        }
+        val dark = byteColorSchemeFor(context, true, dynamic, seedColor = seed, colorStyle = style).let {
+            WidgetColors.from(it, style.extras(true, it), dark = true)
+        }
 
         val frames = if (kind == WidgetKind.WATER) waterFrames(context) else 1
         lock.withLock { ids.forEach { id ->
