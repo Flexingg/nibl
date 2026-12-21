@@ -160,6 +160,23 @@ class SplashScreenTest {
     }
 
     @Test
+    fun cancelledHoldReleasesVoiceAndNextTapStillWorks() {
+        val events = mutableListOf<String>()
+        startLanding(1584, { events += "hold" }, { events += "release" }) { events += "tap" }
+        val fab = compose.onNodeWithContentDescription("Add food")
+        fab.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(800)
+        compose.waitForIdle()
+        assertEquals(listOf("hold"), events)
+        fab.performTouchInput { cancel() }
+        compose.mainClock.advanceTimeBy(32)
+        assertEquals(listOf("hold", "release"), events)
+        fab.performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(32)
+        assertEquals(listOf("hold", "release", "tap"), events)
+    }
+
+    @Test
     fun landsOnTheRealButtonAndReleasesIt() {
         val target = mutableStateOf<LayoutCoordinates?>(null)
         val showing = mutableStateOf(true)

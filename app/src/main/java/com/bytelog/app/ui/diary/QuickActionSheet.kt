@@ -1,21 +1,16 @@
 package com.bytelog.app.ui.diary
 
-import com.bytelog.app.ui.components.popIn
 import com.bytelog.app.ui.components.pressBounce
 import com.bytelog.app.ui.theme.cardMotif
 import com.bytelog.app.ui.theme.FlowerShape
 import com.bytelog.app.ui.theme.SheetGrip
 import com.bytelog.app.ui.theme.SheetShape
-import com.bytelog.app.ui.theme.LocalReduceMotion
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -47,14 +42,9 @@ import com.bytelog.app.data.repository.FabAction
 @Composable
 internal fun QuickActionSheet(items: List<FabMenuItem>, dismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val reduce = LocalReduceMotion.current
-    val entrance = remember { Animatable(if (reduce) 0f else 1f) }
     val close by rememberUpdatedState(dismiss)
     val scroll = rememberScrollState()
     var drag by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(reduce) {
-        if (reduce) entrance.snapTo(0f) else entrance.animateTo(0f, spring(0.65f, 580f))
-    }
     // Stay in the activity window. Put the actions on screen on the first frame,
     // independent of animation progress or a modal sheet's measured anchors.
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -97,7 +87,7 @@ internal fun QuickActionSheet(items: List<FabMenuItem>, dismiss: () -> Unit) {
                         }
                     }
                 }
-                .graphicsLayer { translationY = drag + entrance.value * 24.dp.toPx() },
+                .graphicsLayer { translationY = drag },
             shape = SheetShape,
             color = colors.surfaceContainerLow,
             contentColor = colors.onSurface
@@ -118,7 +108,6 @@ private fun QuickActionItems(items: List<FabMenuItem>, scroll: ScrollState, dism
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         val (primary, secondary) = items.partition { it.action in FabAction.primary }
-        val shown = remember { mutableSetOf<Any>() }
         primary.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { item ->
@@ -132,7 +121,7 @@ private fun QuickActionItems(items: List<FabMenuItem>, scroll: ScrollState, dism
                     }
                     Surface(
                         onClick = { dismiss(); item.onClick() },
-                        modifier = Modifier.weight(1f).popIn(item.action, shown, 105L + primary.indexOf(item) * 55L).pressBounce(0.93f)
+                        modifier = Modifier.weight(1f).pressBounce(0.93f)
                             .saltPanel(accent, featured = true, motif = cardMotif(item.action.key)),
                         color = Color.Transparent, contentColor = colors.onSurface,
                         shape = MaterialTheme.shapes.extraLarge
@@ -151,7 +140,7 @@ private fun QuickActionItems(items: List<FabMenuItem>, scroll: ScrollState, dism
                 }
             }
         }
-        Surface(modifier = Modifier.popIn("rows", shown, 310L), shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
             Column {
                 secondary.forEachIndexed { i, item ->
                     if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), color = colors.outlineVariant)

@@ -1306,10 +1306,7 @@ fun DiaryScreen(
         )
         if (!editingHome) com.bytelog.app.ui.diary.DiaryFabMenu(
             expandedState = fabMenuOpen,
-            onExpandedChange = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                fabMenuOpen.value = it
-            },
+            onExpandedChange = { fabMenuOpen.value = it },
             onLongPress = { voiceHeld = true; showVoiceLog = true },
             onLongPressEnd = { voiceHeld = false },
             items = com.bytelog.app.ui.diary.diaryMenuItems(
