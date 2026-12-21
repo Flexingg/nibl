@@ -21,6 +21,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
@@ -172,7 +174,20 @@ class HomeLayoutUiTest {
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertTrue(!showing)
-        compose.onNodeWithText("Picture").assertExists()
+        compose.onNodeWithText("Picture").assertIsDisplayed()
+        // A pressed + alone is not success. The shortcuts must be in the activity's
+        // existing Compose root and ready to receive touches without a window handoff.
+        repeat(3) {
+            compose.onRoot().assertExists()
+            compose.onNodeWithTag("quick-actions").assertIsDisplayed()
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithTag("quick-actions").assertDoesNotExist()
+            val add = compose.onNodeWithContentDescription("Add food")
+            add.performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(80)
+            add.performTouchInput { up() }
+            compose.onNodeWithText("Picture").assertIsDisplayed()
+        }
     }
 
     @Test
@@ -342,6 +357,7 @@ class HomeLayoutUiTest {
         assertTrue(compose.onAllNodesWithText("Theme colour").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("Vivid").performClick()
         waitFor { runBlocking { settings.colorStyle.first() } == com.bytelog.app.ui.theme.ColorStyle.VIVID }
+        waitFor { compose.onAllNodesWithText("Theme colour").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Theme colour").performScrollTo()
         shot("appearance")
         compose.onNodeWithText("Material styles").performScrollTo().performClick()
@@ -380,6 +396,24 @@ class HomeLayoutUiTest {
     }
 
     @Test
+    fun shortcutsDismissAndReopenWithTouch() {
+        diary()
+        val fab = compose.onNodeWithContentDescription("Add food")
+        val menu = compose.onNodeWithTag("quick-actions")
+        fab.performTouchInput { down(center); cancel() }
+        menu.assertDoesNotExist()
+        fab.performTouchInput { click() }
+        menu.assertIsDisplayed()
+        compose.onRoot().performTouchInput { click(topCenter + androidx.compose.ui.geometry.Offset(0f, 40f)) }
+        menu.assertDoesNotExist()
+        fab.performTouchInput { click() }
+        menu.performTouchInput { swipeDown(startY = 10f, endY = centerY) }
+        menu.assertDoesNotExist()
+        fab.performTouchInput { click() }
+        menu.assertIsDisplayed()
+    }
+
+    @Test
     fun shortcutsIncludeWeightAndOpenReports() {
         var opened = false
         diary { opened = true }
@@ -391,7 +425,8 @@ class HomeLayoutUiTest {
         }
         shot("shortcut_sheet")
         compose.onNodeWithText("Weight").assertExists()
-        compose.onNode(hasText("Reports") and hasAnyAncestor(hasTestTag("quick-actions"))).performClick()
+        compose.onNode(hasText("Reports") and hasAnyAncestor(hasTestTag("quick-actions"))).performTouchInput { click() }
+        compose.onNodeWithTag("quick-actions").assertDoesNotExist()
         compose.waitForIdle()
         assertTrue(opened)
     }

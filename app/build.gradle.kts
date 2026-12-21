@@ -28,8 +28,8 @@ android {
         applicationId = "com.cor925.salt"
         minSdk = 26
         targetSdk = 36
-        versionCode = 120
-        versionName = "1.78.0"
+        versionCode = 121
+        versionName = "1.78.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

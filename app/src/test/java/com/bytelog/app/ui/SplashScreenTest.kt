@@ -104,7 +104,7 @@ class SplashScreenTest {
             ByteLogTheme(darkTheme = false, dynamicColor = false) {
                 CompositionLocalProvider(LocalSplashFab provides if (showing.value) target else null) {
                     Box {
-                        DiaryFabMenu(expanded.value, {
+                        DiaryFabMenu(expanded, {
                             expanded.value = it
                             if (it) onOpen()
                         }, emptyList(), onLongPress = onHold, onLongPressEnd = onRelease)
@@ -163,13 +163,13 @@ class SplashScreenTest {
     fun landsOnTheRealButtonAndReleasesIt() {
         val target = mutableStateOf<LayoutCoordinates?>(null)
         val showing = mutableStateOf(true)
-        var opened = false
+        val opened = mutableStateOf(false)
         compose.mainClock.autoAdvance = false
         compose.setContent {
             ByteLogTheme(darkTheme = true, dynamicColor = false) {
                 CompositionLocalProvider(LocalSplashFab provides if (showing.value) target else null) {
                     Box {
-                        DiaryFabMenu(false, { opened = it }, emptyList())
+                        DiaryFabMenu(opened, { opened.value = it }, emptyList())
                         if (showing.value) AnimatedSplashScreen { showing.value = false }
                     }
                 }
@@ -183,6 +183,6 @@ class SplashScreenTest {
         compose.waitForIdle()
         assertFalse(showing.value)
         compose.onNodeWithContentDescription("Add food").performClick()
-        assertTrue(opened)
+        assertTrue(opened.value)
     }
 }

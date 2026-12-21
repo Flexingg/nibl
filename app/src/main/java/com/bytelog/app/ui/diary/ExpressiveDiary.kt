@@ -724,7 +724,7 @@ data class FabMenuItem(val action: com.bytelog.app.data.repository.FabAction, va
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun DiaryFabMenu(
-    expanded: Boolean,
+    expandedState: androidx.compose.runtime.State<Boolean>,
     onExpandedChange: (Boolean) -> Unit,
     items: List<FabMenuItem>,
     modifier: Modifier = Modifier,
@@ -736,15 +736,16 @@ fun DiaryFabMenu(
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val reduce = LocalReduceMotion.current
     val spec = if (reduce) spring<Float>(stiffness = 10_000f) else spatial()
-    // A tap during the final bounce requests the menu immediately, but the modal window
-    // should only take focus after the splash has handed the dashboard back to the app.
+    // Observe visibility here so a tap doesn't recompose the diary or restart its gestures.
+    val expanded by expandedState
+    androidx.activity.compose.BackHandler(enabled = expanded) { onExpandedChange(false) }
     val launching = LocalSplashFab.current != null
     var pressed by remember { mutableStateOf(false) }
     val pressure = remember { Animatable(0f) }
     LaunchedEffect(pressed, expanded, reduce) {
         when {
             reduce -> pressure.snapTo(0f)
-            pressed -> pressure.animateTo(1f, com.bytelog.app.ui.theme.FluidMotion.press())
+            pressed && !expanded -> pressure.animateTo(1f, com.bytelog.app.ui.theme.FluidMotion.press())
             else -> {
                 if (expanded && pressure.value < 0.55f) pressure.snapTo(0.55f)
                 pressure.animateTo(0f, com.bytelog.app.ui.theme.FluidMotion.release())
@@ -752,7 +753,6 @@ fun DiaryFabMenu(
         }
     }
     Box(modifier.fillMaxSize()) {
-        if (expanded && !launching) QuickActionSheet(items) { onExpandedChange(false) }
         val open by animateFloatAsState(if (expanded) 1f else 0f, spec, label = "fab")
         // The add button: tap opens the menu, hold opens on-device voice logging with Balaam's Donkey
         Box(
@@ -761,7 +761,7 @@ fun DiaryFabMenu(
                 .padding(end = 16.dp, bottom = 18.dp)
                 .size(60.dp)
                 .splashLanding()
-                .pointerInput(expanded, onLongPress != null) {
+                .pointerInput(onLongPress != null) {
                     var held = false
                     detectTapGestures(
                         onPress = {
@@ -774,8 +774,8 @@ fun DiaryFabMenu(
                                 if (held) { held = false; onLongPressEnd?.invoke() }
                             }
                         },
-                        // A second tap before the modal appears must not cancel the queued open.
-                        onTap = { if (!expanded) onExpandedChange(true) },
+                        // A second tap before the sheet appears must not cancel the queued open.
+                        onTap = { if (!expandedState.value) onExpandedChange(true) },
                         onLongPress = if (onLongPress == null) null else { _ ->
                             held = true
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -799,6 +799,7 @@ fun DiaryFabMenu(
                 modifier = Modifier.size(32.dp).graphicsLayer { rotationZ = open * 135f }
             )
         }
+        if (expanded && !launching) QuickActionSheet(items) { onExpandedChange(false) }
     }
 }
 
@@ -885,15 +886,14 @@ class DaySwipeState {
 }
 
 @Composable
-fun Modifier.daySwipe(state: DaySwipeState, enabled: Boolean, onCommit: (direction: Int) -> Unit): Modifier {
+fun Modifier.daySwipe(state: DaySwipeState, onCommit: (direction: Int) -> Unit): Modifier {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val dir = LocalLayoutDirection.current
     val insets = WindowInsets.systemGestures
     val edgeInsetPx = maxOf(insets.getLeft(density, dir), insets.getRight(density, dir)).toFloat()
     val commit by androidx.compose.runtime.rememberUpdatedState(onCommit)
-    return this.pointerInput(enabled, edgeInsetPx) {
-        if (!enabled) return@pointerInput
+    return this.pointerInput(edgeInsetPx) {
         state.width = size.width.toFloat()
         val slop = viewConfiguration.touchSlop * 1.5f
         awaitEachGesture {
