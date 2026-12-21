@@ -79,6 +79,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.invisibleToUser
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -373,11 +375,10 @@ fun DiaryScreen(
             (kotlin.math.abs(daySwipe.offset.value) / size.width.coerceAtLeast(1f)).coerceAtMost(0.4f)
     }
     val toolbarScroll = remember { com.bytelog.app.ui.diary.ToolbarScrollState() }
-    var fabMenuOpen by remember { mutableStateOf(false) }
+    val fabMenuOpen = remember { mutableStateOf(false) }
     var showVoiceLog by remember { mutableStateOf(false) }
     var voiceHeld by remember { mutableStateOf(false) }
     var heldTile by remember { mutableStateOf<com.bytelog.app.data.repository.HomeTile?>(null) }
-    androidx.activity.compose.BackHandler(enabled = fabMenuOpen) { fabMenuOpen = false }
     val allWeights by viewModel.allWeights.collectAsState()
     val recentWeights = remember(allWeights, selectedDate, weightUnit) {
         allWeights.filter { it.entryDate <= selectedDate && it.weight > 0 }.sortedBy { it.entryDate }.takeLast(7)
@@ -539,7 +540,7 @@ fun DiaryScreen(
     val startEditing: () -> Unit = {
         if (!editingHome) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            fabMenuOpen = false
+            fabMenuOpen.value = false
             editingHome = true
         }
     }
@@ -948,6 +949,7 @@ fun DiaryScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .semantics { if (fabMenuOpen.value) invisibleToUser() }
                 .then(Modifier.blurSource(haze))
                 .padding(horizontal = 16.dp)
         ) {
@@ -1064,7 +1066,7 @@ fun DiaryScreen(
           Column(
               Modifier
                   .fillMaxSize()
-                  .daySwipe(daySwipe, enabled = !fabMenuOpen) { direction ->
+                  .daySwipe(daySwipe) { direction ->
                       haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                       viewModel.changeDay(direction.toLong())
                   }
@@ -1281,7 +1283,7 @@ fun DiaryScreen(
         // Floating day toolbar (hides while scrolling down) and the add menu
         androidx.compose.runtime.CompositionLocalProvider(com.bytelog.app.ui.theme.LocalHazeState provides haze) {
         com.bytelog.app.ui.diary.DayToolbar(
-            hidden = (toolbarScroll.hidden && !fabMenuOpen) || editingHome,
+            hidden = toolbarScroll.hidden || editingHome,
             dayLabel = describeDay(selectedDate),
             onPrev = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1299,13 +1301,14 @@ fun DiaryScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onOpenRecentMeals()
             },
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 18.dp)
+            modifier = Modifier.align(Alignment.BottomStart).semantics { if (fabMenuOpen.value) invisibleToUser() }
+                .padding(start = 16.dp, bottom = 18.dp)
         )
         if (!editingHome) com.bytelog.app.ui.diary.DiaryFabMenu(
-            expanded = fabMenuOpen,
+            expandedState = fabMenuOpen,
             onExpandedChange = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                fabMenuOpen = it
+                fabMenuOpen.value = it
             },
             onLongPress = { voiceHeld = true; showVoiceLog = true },
             onLongPressEnd = { voiceHeld = false },
