@@ -5,7 +5,10 @@ import com.bytelog.app.ui.theme.FlowerShape
 import com.bytelog.app.ui.theme.SaltMenu
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import com.bytelog.app.util.FabStallCheck
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -121,7 +124,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.bytelog.app.data.local.model.DailySummary
-import com.bytelog.app.ui.components.bounceLayer
 import com.bytelog.app.ui.components.pressBounce
 import com.bytelog.app.ui.splash.LocalSplashFab
 import com.bytelog.app.ui.splash.splashLanding
@@ -137,7 +139,6 @@ private const val FAST_DAMPING = 0.6f
 private const val FAST_STIFFNESS = 800f
 
 private fun <T> fastSpatial() = spring<T>(dampingRatio = FAST_DAMPING, stiffness = FAST_STIFFNESS)
-private fun <T> spatial() = spring<T>(dampingRatio = 0.29f, stiffness = 420f)
 
 // ======================================================================
 // Calories (the shape flies between the card and its strip in the home header), water, weight
@@ -733,27 +734,16 @@ fun DiaryFabMenu(
     onLongPressEnd: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val reduce = LocalReduceMotion.current
-    val spec = if (reduce) spring<Float>(stiffness = 10_000f) else spatial()
-    // Observe visibility here so a tap doesn't recompose the diary or restart its gestures.
     val expanded by expandedState
-    androidx.activity.compose.BackHandler(enabled = expanded) { onExpandedChange(false) }
     val launching = LocalSplashFab.current != null
-    var pressed by remember { mutableStateOf(false) }
-    val pressure = remember { Animatable(0f) }
-    LaunchedEffect(pressed, expanded, reduce) {
-        when {
-            reduce -> pressure.snapTo(0f)
-            pressed && !expanded -> pressure.animateTo(1f, com.bytelog.app.ui.theme.FluidMotion.press())
-            else -> {
-                if (expanded && pressure.value < 0.55f) pressure.snapTo(0.55f)
-                pressure.animateTo(0f, com.bytelog.app.ui.theme.FluidMotion.release())
-            }
-        }
-    }
+    val change by rememberUpdatedState(onExpandedChange)
+    val startVoice by rememberUpdatedState(onLongPress)
+    val endVoice by rememberUpdatedState(onLongPressEnd)
+    val app = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val stallCheck = remember(app, scope) { FabStallCheck(app, scope) }
+    androidx.activity.compose.BackHandler(enabled = expanded) { change(false) }
     Box(modifier.fillMaxSize()) {
-        val open by animateFloatAsState(if (expanded) 1f else 0f, spec, label = "fab")
         // The add button: tap opens the menu, hold opens on-device voice logging with Balaam's Donkey
         Box(
             Modifier
@@ -761,34 +751,34 @@ fun DiaryFabMenu(
                 .padding(end = 16.dp, bottom = 18.dp)
                 .size(60.dp)
                 .splashLanding()
-                .pointerInput(onLongPress != null) {
-                    var held = false
-                    detectTapGestures(
-                        onPress = {
-                            held = false
-                            pressed = true
-                            try {
-                                tryAwaitRelease()
-                            } finally {
-                                pressed = false
-                                if (held) { held = false; onLongPressEnd?.invoke() }
+                .background(cs.primary, FlowerShape)
+                .pointerInput(stallCheck) {
+                    // One sequential gesture. No press coroutine, graphics transform or
+                    // state write on down. Cancellation must never turn into a tap.
+                    awaitEachGesture {
+                        awaitFirstDown().consume()
+                        if (expandedState.value) return@awaitEachGesture
+                        stallCheck.arm()
+                        val hold = startVoice
+                        val finished = if (hold == null) {
+                            waitForUpOrCancellation()?.also { it.consume() } != null
+                        } else withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            waitForUpOrCancellation()?.also { it.consume() } != null
+                        }
+                        when (finished) {
+                            true -> change(true)
+                            false -> Unit
+                            null -> {
+                                hold?.invoke()
+                                try {
+                                    waitForUpOrCancellation()?.consume()
+                                } finally {
+                                    endVoice?.invoke()
+                                }
                             }
-                        },
-                        // A second tap before the sheet appears must not cancel the queued open.
-                        onTap = { if (!expandedState.value) onExpandedChange(true) },
-                        onLongPress = if (onLongPress == null) null else { _ ->
-                            held = true
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                            onExpandedChange(false)
-                            onLongPress()
-                        },
-                    )
+                        }
+                    }
                 }
-                // One detector owns tap, hold and press feedback. Its hit area stays still.
-                .bounceLayer(0.84f) { pressure.value }
-                .shadow(5.dp, FlowerShape)
-                .clip(FlowerShape)
-                .background(cs.primary)
                 .semantics { role = androidx.compose.ui.semantics.Role.Button; onClick { onExpandedChange(!expanded); true } }
                 .semantics { contentDescription = if (expanded) "Close menu" else "Add food" },
             contentAlignment = Alignment.Center
@@ -796,7 +786,7 @@ fun DiaryFabMenu(
             Icon(
                 Icons.Default.Add, contentDescription = null,
                 tint = cs.onPrimary,
-                modifier = Modifier.size(32.dp).graphicsLayer { rotationZ = open * 135f }
+                modifier = Modifier.size(32.dp)
             )
         }
         if (expanded && !launching) QuickActionSheet(items) { onExpandedChange(false) }

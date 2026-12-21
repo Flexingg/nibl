@@ -27,12 +27,28 @@ object CrashLog {
         }
     }
 
-    /** The crash report from an earlier run that the user hasn't dismissed yet. */
+    private fun stallFile(context: Context) = File(context.noBackupFilesDir, "last_fab_stall.txt")
+    const val STALL_PREFIX = "Add button stalled"
+
+    internal fun recordFabStall(context: Context, main: Thread) {
+        runCatching {
+            val error = IllegalStateException("Main thread unresponsive for 3 seconds after touching Add")
+            error.stackTrace = main.stackTrace
+            stallFile(context).writeText(STALL_PREFIX + "\n" + report(main, error))
+        }
+    }
+
+    /** Prioritize real crashes over a slow or blocked Add interaction. */
     fun pending(context: Context): String? =
-        runCatching { File(context.filesDir, FILE).takeIf { it.exists() }?.readText()?.takeIf { it.isNotBlank() } }.getOrNull()
+        runCatching {
+            val crash = File(context.filesDir, FILE)
+            val file = if (crash.exists()) crash else stallFile(context)
+            file.takeIf { it.exists() }?.readText()?.takeIf { it.isNotBlank() }
+        }.getOrNull()
 
     fun clear(context: Context) {
         runCatching { File(context.filesDir, FILE).delete() }
+        runCatching { stallFile(context).delete() }
     }
 
     fun report(thread: Thread, error: Throwable): String {

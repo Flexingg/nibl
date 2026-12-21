@@ -31,15 +31,17 @@ import com.bytelog.app.Brand
 /** Shown on the launch after a crash: what happened, to copy or share, then on to the app. */
 @Composable
 fun CrashReportScreen(report: String, onContinue: () -> Unit) {
+    val stalled = report.startsWith(com.bytelog.app.util.CrashLog.STALL_PREFIX)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("${Brand.APP} closed unexpectedly", style = MaterialTheme.typography.headlineSmall)
+        Text(if (stalled) "Add button stopped responding" else "${Brand.APP} closed unexpectedly", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "This is what went wrong. Copy or share it so it can be fixed. Your diary is safe.",
+            if (stalled) "This local report shows what Salt was doing after you touched Add. Copy it before continuing if you want to share it."
+            else "This is what went wrong. Copy or share it so it can be fixed. Your diary is safe.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Surface(
