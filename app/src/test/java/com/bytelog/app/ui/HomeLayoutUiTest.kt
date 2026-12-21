@@ -357,6 +357,7 @@ class HomeLayoutUiTest {
         assertTrue(compose.onAllNodesWithText("Theme colour").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("Vivid").performClick()
         waitFor { runBlocking { settings.colorStyle.first() } == com.bytelog.app.ui.theme.ColorStyle.VIVID }
+        waitFor { compose.onAllNodesWithText("Theme colour").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Theme colour").performScrollTo()
         shot("appearance")
         compose.onNodeWithText("Material styles").performScrollTo().performClick()
